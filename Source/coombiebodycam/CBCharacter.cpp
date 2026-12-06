@@ -1080,7 +1080,8 @@ void ACBCharacter::FireOnce()
 	const float Mass = (Weapon.Archetype == ECBWeaponArchetype::Pistol) ? 0.7f
 		: ((Weapon.Archetype == ECBWeaponArchetype::LMG || Weapon.Archetype == ECBWeaponArchetype::Shotgun) ? 1.25f : 1.f);
 	RecoilKick += FRotator(P * 0.9f * Mass, Y * 0.6f, FMath::FRandRange(-1.f, 1.f) * P * (0.55f + 0.35f * Mass));
-	WeaponKick += (2.2f + P) * Mass;
+	// visual kick per shot, capped: automatic bursts used to stack it until the gun slammed into the lens
+	WeaponKick = FMath::Min(WeaponKick + (1.6f + P * 0.6f) * Mass, 6.f);
 
 	MuzzleFlash->SetVisibility(true);
 	MuzzleFlashEndTime = Now + 0.045f;
@@ -1522,7 +1523,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		const FVector SprintOff = (Weapon.Archetype == ECBWeaponArchetype::Pistol)
 			? FVector(-2.f, 8.f, -9.f)
 			: FVector(-5.f, 7.f, -8.f);
-		WLoc += SprintOff * SprintAlpha + FVector(-2.f, -3.f, -5.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
+		WLoc += SprintOff * SprintAlpha + FVector(4.f, -5.f, -10.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
 
 		WRot.Pitch += -LagDelta.Pitch * (0.35f + HoldWeight * 0.35f) + WeaponKick * KickMul
 			- SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 8.f : 16.f)
@@ -1531,7 +1532,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			+ SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 18.f : 30.f)
 			+ Rl * 8.f;
 		// CoD-style reload cant: ~20 deg roll toward the support hand, small lift while seating the mag
-		WRot.Roll += Rl * 20.f - Mag * 6.f + SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 6.f : 4.f);
+		WRot.Roll += Rl * 24.f - Mag * 6.f + SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 6.f : 4.f);
 
 		WLoc += HandGunOffset;
 		WRot += HandGunRot;
@@ -1745,7 +1746,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 
 	// shared poses
 	const FCBHandPose Magwell = Pose(GP(Grips.Magwell + FVector(-2.f, -3.f, -11.f)), GD(0.15f, 0.25f, 1.f), GD(1.f, 0.f, 0.f));
-	const FCBHandPose Pouch = Pose(CP(14.f, -17.f, -46.f), CD(0.3f, 0.2f, 1.f), CD(1.f, 0.f, 0.f));
+	const FCBHandPose Pouch = Pose(CP(20.f, -22.f, -52.f), CD(0.3f, 0.2f, 1.f), CD(1.f, 0.f, 0.f));
 	const FVector ChargeAt = Grips.Charge + (Grips.bPistol ? FVector(-2.f, -6.f, 0.f) : FVector(-3.f, -9.f, 1.f));
 	const FCBHandPose Charge = Pose(GP(ChargeAt), GD(0.1f, 1.f, Grips.bPistol ? 0.2f : 0.f), GD(0.f, 0.f, 1.f));
 	FCBHandPose ChargeBack = Charge;
