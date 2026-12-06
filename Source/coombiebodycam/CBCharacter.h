@@ -360,5 +360,7 @@ private:
 	float SprintAlpha = 0.f;
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;
+	/** top of the sights above the weapon root (cm), from the mesh bounds */
+	float AdsSightHeight = 0.f;
 	float SwitchAlpha = 0.f;
 };

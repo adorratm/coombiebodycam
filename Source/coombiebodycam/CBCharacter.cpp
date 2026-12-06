@@ -15,6 +15,8 @@ static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
 static TAutoConsoleVariable<FString> CVarFPHold(TEXT("cb.fp.Hold"), TEXT(""), TEXT("extra hip-hold offset x,y,z (cm, camera space)"));
 static TAutoConsoleVariable<FString> CVarFPHoldRot(TEXT("cb.fp.HoldRot"), TEXT(""), TEXT("extra hip-hold rotation pitch,yaw,roll"));
+static TAutoConsoleVariable<FString> CVarFPAds(TEXT("cb.fp.Ads"), TEXT(""), TEXT("extra ADS offset x,y,z (cm)"));
+static TAutoConsoleVariable<int32> CVarFPForceAim(TEXT("cb.fp.ForceAim"), 0, TEXT("hold ADS (for checking sights)"));
 static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("draw IK targets"));
 #include "AnimationRuntime.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -395,8 +397,19 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 	{
 		// CoD framing: long guns sit further out, a bit more central and higher so the firing hand on the grip is in frame
 		const bool bLong = !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee || Weapon.Archetype == ECBWeaponArchetype::Pistol);
-		if (bLong) OutHipLoc += FVector(6.f, -3.f, 4.f);
+		if (bLong) OutHipLoc += FVector(2.f, -1.f, 0.f); // (+4 z put the stock above the eye line)
 		OutHipLoc += FHoldTweak::Parse(CVarFPHold.GetValueOnGameThread(), FVector::ZeroVector);
+		// ADS: sight top sits a hair under the eye line, gun centred, so the sights / optic are actually usable
+		if (AdsSightHeight > 1.f && !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee))
+		{
+			OutAdsLoc.Y = 0.f;
+			OutAdsLoc.Z = -(AdsSightHeight - 0.3f);
+			OutAdsLoc.Y = -1.2f; // tuned in PIE: aperture + front post on the screen centre
+			OutAdsRot.Roll = 0.f;
+			OutAdsRot.Yaw = 0.f;
+			OutAdsRot.Pitch = 0.f;
+		}
+		OutAdsLoc += FHoldTweak::Parse(CVarFPAds.GetValueOnGameThread(), FVector::ZeroVector);
 		const FVector R = FHoldTweak::Parse(CVarFPHoldRot.GetValueOnGameThread(), FVector::ZeroVector);
 		OutHipRot += FRotator(R.X, R.Y, R.Z);
 	};
@@ -471,6 +484,7 @@ void ACBCharacter::ApplyWeaponMesh()
 	const FCBGunModel* Model = CBWeaponModels::Find(Weapon.Variant, Weapon.bMelee, static_cast<int32>(Weapon.Archetype));
 	UStaticMesh* GunMesh = Model ? CBWeaponModels::LoadMesh(Model->File) : nullptr;
 	const bool bWebModel = GunMesh != nullptr;
+	AdsSightHeight = 0.f;
 	Grips = CBGunHold::Make(nullptr, Weapon, 1.f);
 	HandAct = ECBHandAct::None;
 	bJammed = false;
@@ -514,32 +528,27 @@ void ACBCharacter::ApplyWeaponMesh()
 		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol)
 		{
 			TypeScale = 1.22f;
-			Align.Roll += -6.f;
 			Align.Pitch += 2.f;
 			GripShift += FVector(-1.5f, 0.4f, -0.8f);
 		}
 		else if (Weapon.Archetype == ECBWeaponArchetype::SMG)
 		{
 			TypeScale = 1.18f;
-			Align.Roll += -10.f;
 			GripShift += FVector(-2.5f, 0.8f, -1.5f);
 		}
 		else if (Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::LMG)
 		{
 			TypeScale = 1.14f;
-			Align.Roll += -14.f;
 			GripShift += FVector(-3.5f, 1.2f, -2.2f);
 		}
 		else if (Weapon.Archetype == ECBWeaponArchetype::Sniper)
 		{
 			TypeScale = 1.12f;
-			Align.Roll += -8.f;
 			GripShift += FVector(-2.f, 0.6f, -1.2f);
 		}
 		else
 		{
 			TypeScale = 1.16f;
-			Align.Roll += -11.f;
 			GripShift += FVector(-3.f, 1.f, -1.8f);
 		}
 
@@ -552,6 +561,8 @@ void ACBCharacter::ApplyWeaponMesh()
 		Flashlight->SetRelativeLocation(FVector(MuzzleLocal.X * 0.6f, 3.f, MuzzleLocal.Z - 4.f));
 		CBWeaponModels::PolishMesh(WeaponMesh, Model, Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee);
 		Grips = CBGunHold::Make(Model, Weapon, S);
+		// iron sight / optic top above the weapon root -> ADS puts it on the eye line
+		AdsSightHeight = (B.Max.Z + GripShift.Z) * S;
 	}
 	else if (GunMesh)
 	{
@@ -1479,7 +1490,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	GetViewHold(HipLoc, HipRot, AdsLoc, AdsRot, HoldWeight);
 
 	const float AimSpeed = FMath::Lerp(16.f, 8.5f, HoldWeight);
-	AimAlpha = FMath::FInterpTo(AimAlpha, (bAiming && !bReloading && !bDead) ? 1.f : 0.f, Dt, AimSpeed);
+	AimAlpha = FMath::FInterpTo(AimAlpha, ((bAiming || CVarFPForceAim.GetValueOnGameThread() != 0) && !bReloading && !bDead) ? 1.f : 0.f, Dt, AimSpeed);
 	SprintAlpha = FMath::FInterpTo(SprintAlpha, IsSprinting() ? 1.f : 0.f, Dt, 8.f);
 	ReloadAlpha = FMath::FInterpTo(ReloadAlpha, (bReloading || bDead) ? 1.f : 0.f, Dt, 9.f);
 	WeaponKick = FMath::FInterpTo(WeaponKick, 0.f, Dt, FMath::Lerp(18.f, 9.f, HoldWeight));
