@@ -1523,14 +1523,14 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		const FVector SprintOff = (Weapon.Archetype == ECBWeaponArchetype::Pistol)
 			? FVector(-2.f, 8.f, -9.f)
 			: FVector(-5.f, 7.f, -8.f);
-		WLoc += SprintOff * SprintAlpha + FVector(4.f, -5.f, -10.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
+		WLoc += SprintOff * SprintAlpha + FVector(2.f, -4.f, -3.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
 
 		WRot.Pitch += -LagDelta.Pitch * (0.35f + HoldWeight * 0.35f) + WeaponKick * KickMul
 			- SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 8.f : 16.f)
-			+ Rl * 7.f + Mag * 4.f;
+			+ Rl * 6.f + Mag * 3.f;
 		WRot.Yaw += -LagDelta.Yaw * (0.35f + HoldWeight * 0.3f)
 			+ SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 18.f : 30.f)
-			+ Rl * 8.f;
+			+ Rl * 3.f;
 		// CoD-style reload cant: ~20 deg roll toward the support hand, small lift while seating the mag
 		WRot.Roll += Rl * 24.f - Mag * 6.f + SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 6.f : 4.f);
 
@@ -1745,7 +1745,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	if (HandAct == ECBHandAct::Reload && !bReloading) HandAct = ECBHandAct::None;
 
 	// shared poses
-	const FCBHandPose Magwell = Pose(GP(Grips.Magwell + FVector(-2.f, -3.f, -11.f)), GD(0.15f, 0.25f, 1.f), GD(1.f, 0.f, 0.f));
+	const FCBHandPose Magwell = Pose(GP(Grips.Magwell + FVector(1.f, -3.f, -16.f)), GD(0.15f, 0.25f, 1.f), GD(1.f, 0.f, 0.f));
 	const FCBHandPose Pouch = Pose(CP(20.f, -22.f, -52.f), CD(0.3f, 0.2f, 1.f), CD(1.f, 0.f, 0.f));
 	const FVector ChargeAt = Grips.Charge + (Grips.bPistol ? FVector(-2.f, -6.f, 0.f) : FVector(-3.f, -9.f, 1.f));
 	const FCBHandPose Charge = Pose(GP(ChargeAt), GD(0.1f, 1.f, Grips.bPistol ? 0.2f : 0.f), GD(0.f, 0.f, 1.f));
@@ -1904,6 +1904,9 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y));
 	if (CVarFPDebug.GetValueOnGameThread() != 0)
 	{
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: root loc=%s rot=%s act=%d t=%.2f vis=%d rl=%.2f sw=%.2f kick=%.2f"),
+			*WeaponRoot->GetRelativeLocation().ToCompactString(), *WeaponRoot->GetRelativeRotation().ToCompactString(),
+			(int32)HandAct, HandAct != ECBHandAct::None ? (Now - HandActStart) / HandActDur : 0.f, FPArms->IsVisible() ? 1 : 0, ReloadAlpha, SwitchAlpha, WeaponKick);
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: armsScale=%s rel=%s | R wrist(cam)=%s  L wrist(cam)=%s | grip(cam)=%s support(gun)=%s"),
 			*FPArms->GetRelativeScale3D().ToCompactString(), *FPArms->GetRelativeLocation().ToCompactString(),
 			*Cam.InverseTransformPosition(R.Wrist).ToCompactString(), *Cam.InverseTransformPosition(L.Wrist).ToCompactString(),
