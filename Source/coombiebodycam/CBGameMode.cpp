@@ -1,0 +1,1073 @@
+#include "CBGameMode.h"
+
+#include "CBAtmosphere.h"
+#include "CBAudio.h"
+#include "CBCharacter.h"
+#include "CBAbilityComponent.h"
+#include "CBFx.h"
+#include "CBHUD.h"
+#include "CBPlayerController.h"
+#include "CBProfile.h"
+#include "CBPickup.h"
+#include "CBWeather.h"
+#include "CBLobbyStage.h"
+#include "CBZombie.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/PointLight.h"
+#include "Engine/SkyLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
+
+ACBGameMode::ACBGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = false;
+	DefaultPawnClass = ACBCharacter::StaticClass();
+	HUDClass = ACBHUD::StaticClass();
+	PlayerControllerClass = ACBPlayerController::StaticClass();
+	ZombieClass = ACBZombie::StaticClass();
+}
+
+void ACBGameMode::InitGame(const FString& InMapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(InMapName, Options, ErrorMessage);
+
+	Profile = UCBProfile::Load();
+	bMenu = !UGameplayStatics::HasOption(Options, TEXT("play"));
+
+	FString ModeOpt = UGameplayStatics::ParseOption(Options, TEXT("mode"));
+	if (ModeOpt.IsEmpty() && Profile) ModeOpt = Profile->ModeId;
+	Mode = CBData::ModeFromId(ModeOpt);
+	ModeDef = CBData::GetMode(Mode);
+
+	const FString DiffOpt = UGameplayStatics::ParseOption(Options, TEXT("diff"));
+	int32 DiffIndex = Profile ? Profile->Difficulty : 1;
+	if (!DiffOpt.IsEmpty()) DiffIndex = FCString::Atoi(*DiffOpt);
+	Difficulty = static_cast<ECBDifficulty>(FMath::Clamp(DiffIndex, 0, static_cast<int32>(ECBDifficulty::Count) - 1));
+	Diff = CBData::GetDifficulty(Difficulty);
+	RevivesLeft = Mode == ECBMode::OneLife ? 0 : Diff.Revives;
+
+	FString LevelId = InMapName;
+	int32 Slash = INDEX_NONE;
+	if (LevelId.FindLastChar(TEXT('/'), Slash)) LevelId = LevelId.Mid(Slash + 1);
+	LevelId.RemoveFromStart(TEXT("UEDPIE_0_"));
+	LevelId.RemoveFromStart(TEXT("L_"));
+	MapName = LevelId;
+	for (const FCBMapInfo& M : CBData::Maps())
+	{
+		if (M.Id.Equals(LevelId, ESearchCase::IgnoreCase)) MapName = M.Name;
+	}
+
+	if (bBuildTestArena)
+	{
+		bool bHasStart = false;
+		for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+		{
+			// The editor adds a temporary "PlayerStartPIE" at the viewport camera; that is not a real level start.
+			if (It->GetClass()->GetName().Contains(TEXT("PlayerStartPIE"))) continue;
+			bHasStart = true;
+			break;
+		}
+		if (!bHasStart) BuildTestArena();
+	}
+}
+
+AActor* ACBGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	if (bArenaBuilt && ArenaStart) return ArenaStart;
+	// skip the editor's PlayerStartPIE so every run starts at the map's spawn
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		if (!It->GetClass()->GetName().Contains(TEXT("PlayerStartPIE"))) return *It;
+	}
+	return Super::ChoosePlayerStart_Implementation(Player);
+}
+
+void ACBGameMode::RestartPlayer(AController* NewPlayer)
+{
+	Super::RestartPlayer(NewPlayer);
+	ACBCharacter* C = NewPlayer ? Cast<ACBCharacter>(NewPlayer->GetPawn()) : nullptr;
+	if (!C || !Profile) return;
+	const ECBOperator Op = CBData::OperatorFromId(Profile->OperatorId);
+	const FString OpId = CBData::OperatorId(Op);
+	TArray<FString> Loadout = { Profile->GetPrimary(OpId), Profile->Secondary, Profile->Melee };
+	const int32 Levels[3] = { Profile->GetAbilityLevel(OpId, 0), Profile->GetAbilityLevel(OpId, 1), Profile->GetAbilityLevel(OpId, 2) };
+	C->MouseSensitivity = Profile->MouseSensitivity;
+	C->ApplyLoadout(Op, Loadout, Levels);
+	ACBPlayerController::ApplyCostume(C, Profile);
+	HomeLocation = C->GetActorLocation();
+}
+
+void ACBGameMode::StartPlay()
+{
+	Super::StartPlay();
+	ApplyRenderBudget();
+	if (ACBCharacter* C = GetPlayer()) HomeLocation = C->GetActorLocation();
+	if (bMenu)
+	{
+		// Live Coding can skip/remap PC BeginPlay \u2014 force the lobby open from GameMode too.
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: menu level \u2014 forcing ShowMainMenu"));
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				if (ACBPlayerController* PC = Cast<ACBPlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
+				{
+					PC->ShowMainMenu();
+				}
+			}));
+		}
+		return;
+	}
+	EnsureAtmosphere();
+	SetupMode();
+	Announce(FString::Printf(TEXT("BODYCAM AKT\u0130F  //  %s  //  %s"), *ModeDef.Name.ToUpper(), *Diff.Name.ToUpper()), 4.5f);
+}
+
+void ACBGameMode::EnsureAtmosphere()
+{
+	UWorld* World = GetWorld();
+	if (!World || Atmosphere) return;
+	for (TActorIterator<ACBAtmosphere> It(World); It; ++It)
+	{
+		Atmosphere = *It;
+		break;
+	}
+
+	const FString Pref = InferMapWeather();
+	ECBWeatherState StartWeather = ECBWeatherState::Cloudy;
+	if (Pref == TEXT("snow")) StartWeather = ECBWeatherState::Snow;
+	else if (Pref == TEXT("dust")) StartWeather = ECBWeatherState::Dust;
+	else if (Pref == TEXT("ash")) StartWeather = ECBWeatherState::Ash;
+	else if (Pref == TEXT("rain")) StartWeather = ECBWeatherState::Rain;
+
+	if (!Atmosphere)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Atmosphere = World->SpawnActorDeferred<ACBAtmosphere>(ACBAtmosphere::StaticClass(), FTransform::Identity, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Atmosphere)
+		{
+			Atmosphere->PreferredWeather = Pref;
+			Atmosphere->Weather = StartWeather;
+			Atmosphere->TimeOfDay = 16.75f;
+			Atmosphere->DayLengthSeconds = 720.f;
+			Atmosphere->bAdvanceTime = true;
+			UGameplayStatics::FinishSpawningActor(Atmosphere, FTransform::Identity);
+		}
+	}
+	if (!Atmosphere) return;
+
+	Atmosphere->SetPreferredWeather(Pref);
+	Atmosphere->TimeOfDay = 16.75f;
+	Atmosphere->DayLengthSeconds = 720.f;
+	Atmosphere->bAdvanceTime = true;
+	Atmosphere->SetWeather(StartWeather, true);
+}
+
+FString ACBGameMode::InferMapWeather() const
+{
+	for (TActorIterator<ACBWeather> It(GetWorld()); It; ++It)
+	{
+		if (!It->Kind.IsEmpty() && It->Kind.ToLower() != TEXT("none")) return It->Kind.ToLower();
+	}
+	FString Id = Profile ? Profile->MapId.ToLower() : FString();
+	if (Id.IsEmpty())
+	{
+		Id = UGameplayStatics::GetCurrentLevelName(this, true).ToLower();
+		Id.RemoveFromStart(TEXT("l_"));
+	}
+	if (Id.Contains(TEXT("snow"))) return TEXT("snow");
+	if (Id.Contains(TEXT("desert")) || Id.Contains(TEXT("village")) || Id.Contains(TEXT("highway")) || Id.Contains(TEXT("canyon"))) return TEXT("dust");
+	if (Id.Contains(TEXT("volcano")) || Id.Contains(TEXT("industrial")) || Id.Contains(TEXT("military"))) return TEXT("ash");
+	if (Id.Contains(TEXT("hospital")) || Id.Contains(TEXT("harbor")) || Id.Contains(TEXT("river")) || Id.Contains(TEXT("city"))) return TEXT("rain");
+	return TEXT("none");
+}
+
+float ACBGameMode::GetTimeOfDay() const
+{
+	return Atmosphere ? Atmosphere->GetTimeOfDay() : 12.f;
+}
+
+FString ACBGameMode::GetWeatherLabel() const
+{
+	return Atmosphere ? Atmosphere->GetWeatherLabel() : TEXT("ACIK");
+}
+
+void ACBGameMode::AddXpPublic(int32 Amount)
+{
+	AddXp(Amount);
+	if (Mode == ECBMode::Infection)
+	{
+		LastSampleTime = SimTime;
+		if (ACBCharacter* C = GetAnyLivingPlayer()) C->HealFraction(0.05f);
+	}
+}
+
+void ACBGameMode::NotePickup(const FString& Name, const FString& Desc)
+{
+	PickupNote = Name + TEXT("  \u00B7  ") + Desc;
+	PickupNoteTime = GetWorld()->GetTimeSeconds();
+}
+
+float ACBGameMode::GetPickupNoteAge() const
+{
+	return GetWorld()->GetTimeSeconds() - PickupNoteTime;
+}
+
+ACBCharacter* ACBGameMode::GetAnyLivingPlayer() const
+{
+	for (TActorIterator<ACBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsDead()) return *It;
+	}
+	return nullptr;
+}
+
+ACBCharacter* ACBGameMode::GetPlayer() const
+{
+	for (TActorIterator<ACBCharacter> It(GetWorld()); It; ++It) return *It;
+	return nullptr;
+}
+
+void ACBGameMode::Announce(const FString& Text, float Duration)
+{
+	Announcement = Text;
+	AnnouncementStart = GetWorld()->GetTimeSeconds();
+	AnnouncementDuration = Duration;
+}
+
+float ACBGameMode::GetAnnouncementAlpha() const
+{
+	const float T = GetWorld()->GetTimeSeconds() - AnnouncementStart;
+	if (T < 0.f || T > AnnouncementDuration) return 0.f;
+	const float FadeIn = FMath::Clamp(T / 0.25f, 0.f, 1.f);
+	const float FadeOut = FMath::Clamp((AnnouncementDuration - T) / 0.8f, 0.f, 1.f);
+	return FMath::Min(FadeIn, FadeOut);
+}
+
+float ACBGameMode::GetXpFraction() const
+{
+	return FMath::Clamp(float(Xp) / FMath::Max(1, CBData::XpForLevel(Level)), 0.f, 1.f);
+}
+
+float ACBGameMode::GetReviveLeft() const
+{
+	return ReviveAt > 0.f ? FMath::Max(0.f, ReviveAt - GetWorld()->GetTimeSeconds()) : -1.f;
+}
+
+FString ACBGameMode::Clock(float Seconds) const
+{
+	const int32 S = FMath::Max(0, FMath::CeilToInt(Seconds));
+	return FString::Printf(TEXT("%02d:%02d"), S / 60, S % 60);
+}
+
+TArray<ACBZombie*> ACBGameMode::GetMarkedZombies() const
+{
+	TArray<ACBZombie*> R;
+	for (const TWeakObjectPtr<ACBZombie>& Z : Marked)
+	{
+		if (Z.IsValid() && !Z->IsDead()) R.Add(Z.Get());
+	}
+	if (FinalBoss.IsValid() && !FinalBoss->IsDead()) R.AddUnique(FinalBoss.Get());
+	return R;
+}
+
+// ------------------------------------------------------------------ scaling
+
+float ACBGameMode::HpMul() const
+{
+	return Diff.Hp * CBData::ZombieHpMul(Wave) * CBData::LateHpMul(SimTime / 60.f) * MutHp;
+}
+
+float ACBGameMode::DmgMul() const
+{
+	return Diff.Dmg * CBData::EarlyDamageMul(SimTime) * CBData::LateDamageMul(SimTime / 60.f) * MutDmg;
+}
+
+float ACBGameMode::SpeedMul() const
+{
+	return Diff.Speed * CBData::LateSpeedMul(SimTime / 60.f) * MutSpeed * (bHorde ? CBData::HordeSpeedMul(Wave) : 1.f);
+}
+
+float ACBGameMode::CountModeMul() const
+{
+	switch (Mode)
+	{
+	case ECBMode::Blitz:   return 1.5f;
+	case ECBMode::Boss:    return 0.6f;
+	case ECBMode::Hunt:    return 0.75f;
+	case ECBMode::Siege:   return 1.2f;
+	case ECBMode::Defense: return 1.1f;
+	default:               return 1.f;
+	}
+}
+
+// ------------------------------------------------------------------ tick
+
+void ACBGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bMenu || bGameOver) return;
+
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (ReviveAt > 0.f && Now >= ReviveAt)
+	{
+		ReviveAt = -1.f;
+		if (ACBCharacter* C = GetPlayer())
+		{
+			C->Revive();
+			Announce(FString::Printf(TEXT("AYA\u011EA KALKTIN  //  %d D\u0130R\u0130LME KALDI"), RevivesLeft), 3.f);
+		}
+	}
+
+	SimTime += DeltaSeconds;
+	TickDirector(DeltaSeconds);
+	TickMode(DeltaSeconds);
+	DamageObjectivesFromZombies(DeltaSeconds);
+	if (Mode == ECBMode::Darkness) ApplyDarkness(DeltaSeconds);
+}
+
+void ACBGameMode::TickDirector(float Dt)
+{
+	if (bDirectorPaused) return;
+
+	const int32 NewWave = FMath::FloorToInt(SimTime / CBData::WaveSeconds) + 1;
+	const float IntoWave = FMath::Fmod(SimTime, CBData::WaveSeconds);
+	if (!bHordeWarned && CBData::IsHordeWave(NewWave + 1) && IntoWave > CBData::WaveSeconds - CBData::HordeWarnSeconds)
+	{
+		bHordeWarned = true;
+		Announce(TEXT("S\u00DCR\u00DC YAKLA\u015EIYOR"), 3.f);
+	}
+	if (NewWave != Wave)
+	{
+		Wave = NewWave;
+		bHordeWarned = false;
+		bHorde = CBData::IsHordeWave(Wave);
+		if (bHorde)
+		{
+			HordeBudgetLeft = FMath::RoundToInt(CBData::WaveBudget(Wave) * Diff.Count * MutCount);
+			Announce(FString::Printf(TEXT("DALGA %d  //  S\u00DCR\u00DC SALDIRISI"), Wave), 4.f);
+			UCBAudio::Play2D(this, TEXT("zombie/boss_roar"), 0.6f, 0.8f);
+		}
+		else
+		{
+			HordeBudgetLeft = 0;
+			Announce(FString::Printf(TEXT("DALGA %d"), Wave), 2.5f);
+		}
+	}
+
+	const int32 Target = CBData::AliveTarget(SimTime, Wave, Diff.Count * MutCount, CountModeMul());
+	const int32 Cap = FMath::Min(HardAliveCap, Target + (bHorde ? CBData::AliveSlack(Wave, true) : 0));
+	if (Alive >= Cap) return;
+
+	SpawnAccum += CBData::SpawnRate(SimTime, Wave, bHorde) * Dt * (Mode == ECBMode::Blitz ? 1.4f : 1.f);
+	int32 Guard = 4;
+	while (SpawnAccum >= 1.f && Alive < Cap && Guard-- > 0)
+	{
+		SpawnAccum -= 1.f;
+		if (bHorde && HordeBudgetLeft > 0) --HordeBudgetLeft;
+		TrySpawnZombie(CBData::RollZombieKind(Wave, bHorde));
+	}
+}
+
+// ------------------------------------------------------------------ spawning
+
+bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) const
+{
+	const ACBCharacter* Player = GetAnyLivingPlayer();
+	if (!Player && !Near) return false;
+
+	const FVector Origin = Near ? *Near : Player->GetActorLocation();
+	const FVector Facing = Player ? Player->GetActorForwardVector().GetSafeNormal2D() : FVector::ForwardVector;
+	const float MinD = Near ? 500.f : MinSpawnDistance;
+	const float MaxD = Near ? 1400.f : MaxSpawnDistance;
+	const float RefZ = Player ? Player->GetActorLocation().Z : Origin.Z;
+
+	for (int32 Attempt = 0; Attempt < 14; ++Attempt)
+	{
+		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+		const FVector Dir(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		// prefer spawning outside the camera's view
+		if (!Near && Attempt < 9 && FVector::DotProduct(Dir, Facing) > 0.35f) continue;
+
+		FVector Candidate = Origin + Dir * FMath::FRandRange(MinD, MaxD);
+		if (bArenaBuilt)
+		{
+			const float Lim = ArenaHalfExtent - 300.f;
+			Candidate.X = FMath::Clamp(Candidate.X, -Lim, Lim);
+			Candidate.Y = FMath::Clamp(Candidate.Y, -Lim, Lim);
+		}
+
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(CBSpawn), false);
+		const FVector Top = Candidate + FVector(0.f, 0.f, 1500.f);
+		const FVector Bottom = Candidate - FVector(0.f, 0.f, 4000.f);
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Top, Bottom, ECC_Visibility, Params)) continue;
+		if (Hit.ImpactNormal.Z < 0.7f) continue;
+		if (Cast<APawn>(Hit.GetActor())) continue;
+		if (Hit.ImpactPoint.Z > RefZ + 250.f) continue; // roof / container top
+		if (Hit.ImpactPoint.Z < RefZ - 1200.f) continue; // pit / water below the map
+		// not inside a closed building: the point must see the sky
+		FHitResult Up;
+		if (GetWorld()->LineTraceSingleByChannel(Up, Hit.ImpactPoint + FVector(0.f, 0.f, 60.f), Hit.ImpactPoint + FVector(0.f, 0.f, 3000.f), ECC_Visibility, Params)) continue;
+
+		OutLocation = Hit.ImpactPoint + FVector(0.f, 0.f, 100.f);
+		return true;
+	}
+	return false;
+}
+
+bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist, const FVector* From) const
+{
+	const FVector Origin = From ? *From : HomeLocation;
+	for (int32 Attempt = 0; Attempt < 60; ++Attempt)
+	{
+		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
+		FVector C = Origin + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * FMath::FRandRange(MinDist, MaxDist);
+		if (bArenaBuilt)
+		{
+			const float Lim = ArenaHalfExtent - 500.f;
+			C.X = FMath::Clamp(C.X, -Lim, Lim);
+			C.Y = FMath::Clamp(C.Y, -Lim, Lim);
+		}
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(CBObjPoint), false);
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, C + FVector(0.f, 0.f, 1500.f), C - FVector(0.f, 0.f, 4000.f), ECC_Visibility, Params)) continue;
+		if (Hit.ImpactNormal.Z < 0.85f || Cast<APawn>(Hit.GetActor())) continue;
+		if (FMath::Abs(Hit.ImpactPoint.Z - HomeLocation.Z) > 400.f) continue;
+		// open sky and some free room around it
+		FHitResult Up;
+		if (GetWorld()->LineTraceSingleByChannel(Up, Hit.ImpactPoint + FVector(0.f, 0.f, 60.f), Hit.ImpactPoint + FVector(0.f, 0.f, 2500.f), ECC_Visibility, Params)) continue;
+		bool bTight = false;
+		for (int32 k = 0; k < 4 && !bTight; ++k)
+		{
+			const FVector D = FVector(FMath::Cos(k * HALF_PI), FMath::Sin(k * HALF_PI), 0.f) * 260.f;
+			FHitResult Side;
+			bTight = GetWorld()->LineTraceSingleByChannel(Side, Hit.ImpactPoint + FVector(0.f, 0.f, 80.f), Hit.ImpactPoint + D + FVector(0.f, 0.f, 80.f), ECC_Visibility, Params);
+		}
+		if (bTight && Attempt < 45) continue;
+		Out = Hit.ImpactPoint;
+		return true;
+	}
+	Out = Origin + FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal() * MinDist;
+	return false;
+}
+
+ACBZombie* ACBGameMode::TrySpawnZombie(ECBZombieKind Kind, const FVector* Near, float HpExtra)
+{
+	FVector Loc;
+	if (!FindSpawnPoint(Loc, Near)) return nullptr;
+
+	const ACBCharacter* Player = GetAnyLivingPlayer();
+	const FRotator Rot = Player ? (Player->GetActorLocation() - Loc).GetSafeNormal2D().Rotation() : FRotator::ZeroRotator;
+	const FTransform Xf(Rot, Loc + FVector(0.f, 0.f, (Kind == ECBZombieKind::Boss ? 60.f : 0.f)));
+
+	UClass* Cls = ZombieClass ? ZombieClass.Get() : ACBZombie::StaticClass();
+	ACBZombie* Z = GetWorld()->SpawnActorDeferred<ACBZombie>(Cls, Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+	if (!Z) return nullptr;
+	Z->InitZombieScaled(Kind, Wave, HpMul() * HpExtra, DmgMul(), SpeedMul());
+	UGameplayStatics::FinishSpawningActor(Z, Xf);
+	if (!IsValid(Z)) return nullptr;
+	if (MutScale > 1.01f) Z->SetActorScale3D(Z->GetActorScale3D() * MutScale);
+	++Alive;
+	return Z;
+}
+
+void ACBGameMode::SpawnMinions(const FVector& At, int32 Count, int32 InWave)
+{
+	for (int32 i = 0; i < Count && Alive < HardAliveCap; ++i)
+	{
+		FVector P = At + FVector(FMath::FRandRange(-150.f, 150.f), FMath::FRandRange(-150.f, 150.f), 40.f);
+		const FTransform Xf(FRotator::ZeroRotator, P);
+		ACBZombie* Z = GetWorld()->SpawnActorDeferred<ACBZombie>(ZombieClass ? ZombieClass.Get() : ACBZombie::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+		if (!Z) continue;
+		Z->InitZombieScaled(ECBZombieKind::Crawler, InWave, HpMul() * 0.6f, DmgMul(), SpeedMul());
+		Z->bMinion = true;
+		UGameplayStatics::FinishSpawningActor(Z, Xf);
+		if (IsValid(Z)) ++Alive;
+	}
+}
+
+ACBZombie* ACBGameMode::SpawnBossNow(const FString& Why)
+{
+	ACBZombie* B = nullptr;
+	for (int32 i = 0; i < 6 && !B; ++i) B = TrySpawnZombie(ECBZombieKind::Boss, nullptr, 1.f);
+	if (B)
+	{
+		Marked.Add(B);
+		Announce(Why, 4.f);
+		UCBAudio::Play2D(this, TEXT("zombie/boss_roar"), 0.9f);
+	}
+	return B;
+}
+
+// ------------------------------------------------------------------ kills / xp
+
+void ACBGameMode::NotifyZombieKilled(ACBZombie* Zombie)
+{
+	Alive = FMath::Max(0, Alive - 1);
+	if (!Zombie) return;
+	UCBAudio::Play2D(this, TEXT("combat/kill"), 0.35f);
+	if (bGameOver || bMenu) return;
+	if (Zombie->bMinion)
+	{
+		ACBPickup::Drop(GetWorld(), Zombie->GetActorLocation() - FVector(0.f, 0.f, 40.f), ECBPickupKind::Xp, 1);
+		return;
+	}
+	++Kills;
+	CreditsEarned += FMath::RoundToInt(Zombie->GetXp() * Diff.Reward);
+	// web arena.ts: every kill drops a sample (XP) + rollItemDrop loot
+	{
+		const FVector At = Zombie->GetActorLocation() - FVector(0.f, 0.f, 40.f);
+		ACBPickup::Drop(GetWorld(), At, ECBPickupKind::Xp, Zombie->GetXp());
+		const float R = FMath::FRand();
+		const ECBZombieKind K = Zombie->GetKind();
+		ECBPickupKind Item = ECBPickupKind::Xp;
+		bool bItem = false;
+		if (K == ECBZombieKind::Boss)      { bItem = true; Item = R < 0.35f ? ECBPickupKind::Armor : (R < 0.7f ? ECBPickupKind::Medkit : ECBPickupKind::Ammo); }
+		else if (K == ECBZombieKind::Tank || K == ECBZombieKind::Riot) { bItem = R < 0.65f; Item = R < 0.22f ? ECBPickupKind::Armor : (R < 0.45f ? ECBPickupKind::Ammo : ECBPickupKind::Scrap); }
+		else if (K == ECBZombieKind::Acid || K == ECBZombieKind::Bloater) { bItem = R < 0.55f; Item = R < 0.25f ? ECBPickupKind::Medkit : (R < 0.4f ? ECBPickupKind::Ammo : ECBPickupKind::Scrap); }
+		else { bItem = R < 0.26f; Item = R < 0.13f ? ECBPickupKind::Ammo : (R < 0.17f ? ECBPickupKind::Medkit : ECBPickupKind::Scrap); }
+		if (bItem) ACBPickup::Drop(GetWorld(), At, Item, Item == ECBPickupKind::Scrap ? FMath::RandRange(4, 12) : 1);
+	}
+
+	if (Zombie->IsBoss())
+	{
+		++BossKills;
+		if (Mode == ECBMode::Blitz)
+		{
+			ModeDuration += 25.f;
+			Announce(TEXT("BOSS \u0130ND\u0130  //  +25 SN"), 2.5f);
+		}
+	}
+	if (FinalBoss.IsValid() && FinalBoss.Get() == Zombie)
+	{
+		FinalBoss.Reset();
+		if (bFinalBoss) Win(TEXT("SON BOSS \u0130ND\u0130R\u0130LD\u0130"));
+	}
+	Marked.RemoveAll([Zombie](const TWeakObjectPtr<ACBZombie>& Z) { return !Z.IsValid() || Z.Get() == Zombie; });
+
+
+}
+
+void ACBGameMode::AddXp(int32 Amount)
+{
+	Xp += Amount;
+	while (Xp >= CBData::XpForLevel(Level))
+	{
+		Xp -= CBData::XpForLevel(Level);
+		++Level;
+		++PendingLevelUps;
+		UCBAudio::Play2D(this, TEXT("ui/levelup"), 0.8f);
+	}
+	if (PendingLevelUps > 0 && Cards.Num() == 0)
+	{
+		RollCards();
+		if (ACBPlayerController* PC = Cast<ACBPlayerController>(GetWorld()->GetFirstPlayerController())) PC->ShowLevelUp();
+	}
+}
+
+void ACBGameMode::RollCards()
+{
+	Cards.Reset();
+	ACBCharacter* C = GetPlayer();
+	TArray<FCBCard> Pool;
+	if (C && C->Abilities)
+	{
+		for (int32 s = 0; s < 3; ++s)
+		{
+			if (RunBonus[s] >= 3) continue;
+			const FCBAbilityDef& D = C->Abilities->GetDef(s);
+			FCBCard K;
+			K.Type = s;
+			K.Title = FString::Printf(TEXT("%s  Sv.%d"), *D.Name, C->Abilities->GetLevel(s) + 1);
+			K.Desc = TEXT("+%16 g\u00FC\u00E7, +%8 alan/s\u00FCre, -%6 bekleme");
+			K.Color = D.Color;
+			Pool.Add(K);
+			Pool.Add(K); // abilities are twice as likely, like the web deck
+		}
+	}
+	auto Perk = [&Pool](int32 Type, const TCHAR* Title, const TCHAR* Desc, const FLinearColor& Col)
+	{
+		FCBCard K; K.Type = Type; K.Title = Title; K.Desc = Desc; K.Color = Col; Pool.Add(K);
+	};
+	Perk(10, TEXT("A\u011F\u0131r Mermi"), TEXT("Silah hasar\u0131 +%12"), FLinearColor(1.f, 0.35f, 0.25f));
+	Perk(11, TEXT("Tetik Disiplini"), TEXT("At\u0131\u015F h\u0131z\u0131 +%10"), FLinearColor(1.f, 0.65f, 0.2f));
+	Perk(12, TEXT("Sa\u011Flam B\u00FCnye"), TEXT("Maksimum can +20"), FLinearColor(0.4f, 1.f, 0.5f));
+	Perk(13, TEXT("Hafif Te\u00E7hizat"), TEXT("Hareket h\u0131z\u0131 +%6"), FLinearColor(0.4f, 0.8f, 1.f));
+	Perk(14, TEXT("H\u0131zl\u0131 Eller"), TEXT("\u015Earj\u00F6r de\u011Fi\u015Ftirme -%12 s\u00FCre"), FLinearColor(0.9f, 0.9f, 0.5f));
+	Perk(15, TEXT("Kevlar"), TEXT("Z\u0131rh +15"), FLinearColor(0.6f, 0.7f, 0.8f));
+	Perk(16, TEXT("Taktik E\u011Fitim"), TEXT("Yetenek g\u00FCc\u00FC +%10"), FLinearColor(0.8f, 0.5f, 1.f));
+	Perk(17, TEXT("So\u011Fukkanl\u0131l\u0131k"), TEXT("Yetenek bekleme -%8"), FLinearColor(0.5f, 0.9f, 0.9f));
+	Perk(18, TEXT("Sahra \u0130lk Yard\u0131m"), TEXT("Can\u0131n tamamen dolar"), FLinearColor(0.95f, 0.95f, 0.95f));
+
+	while (Cards.Num() < 3 && Pool.Num() > 0)
+	{
+		const int32 i = FMath::RandRange(0, Pool.Num() - 1);
+		const FCBCard K = Pool[i];
+		Cards.Add(K);
+		Pool.RemoveAll([&K](const FCBCard& P) { return P.Type == K.Type; });
+	}
+}
+
+void ACBGameMode::PickCard(int32 Index)
+{
+	if (!Cards.IsValidIndex(Index)) return;
+	const FCBCard K = Cards[Index];
+	Cards.Reset();
+	PendingLevelUps = FMath::Max(0, PendingLevelUps - 1);
+
+	if (ACBCharacter* C = GetPlayer())
+	{
+		switch (K.Type)
+		{
+		case 0: case 1: case 2: RunBonus[K.Type] = FMath::Min(3, RunBonus[K.Type] + 1); ApplyRunLevels(); break;
+		case 10: C->BonusDamage *= 1.12f; break;
+		case 11: C->BonusFireRate *= 1.1f; break;
+		case 12: C->BonusMaxHealth += 20.f; C->RefreshMaxHealth(); break;
+		case 13: C->BonusMove *= 1.06f; break;
+		case 14: C->BonusReload *= 0.88f; break;
+		case 15: C->BonusArmor += 15.f; break;
+		case 16: if (C->Abilities) C->Abilities->PowerBonus *= 1.1f; break;
+		case 17: if (C->Abilities) C->Abilities->CooldownBonus *= 0.92f; break;
+		case 18: C->HealFraction(1.f); break;
+		default: break;
+		}
+	}
+	if (PendingLevelUps > 0) RollCards();
+}
+
+void ACBGameMode::ApplyRunLevels()
+{
+	ACBCharacter* C = GetPlayer();
+	if (!C || !C->Abilities || !Profile) return;
+	const FString OpId = CBData::OperatorId(C->GetOperator());
+	for (int32 s = 0; s < 3; ++s)
+	{
+		C->Abilities->SetLevel(s, Profile->GetAbilityLevel(OpId, s) + RunBonus[s]);
+	}
+}
+
+// ------------------------------------------------------------------ death / end
+
+void ACBGameMode::NotifyPlayerDied(ACBCharacter* Player)
+{
+	if (bGameOver || bMenu) return;
+	if (RevivesLeft > 0)
+	{
+		--RevivesLeft;
+		ReviveAt = GetWorld()->GetTimeSeconds() + 4.f;
+		Announce(TEXT("A\u011EIR YARALI  //  AYA\u011EA KALKIYORSUN"), 3.5f);
+		return;
+	}
+	if (!GetAnyLivingPlayer()) Lose(TEXT("S\u0130NYAL KAYBOLDU"));
+}
+
+void ACBGameMode::Win(const FString& Why)
+{
+	if (bGameOver) return;
+	bVictory = true;
+	CreditsEarned += FMath::RoundToInt(250.f * Diff.Reward);
+	Announce(FString::Printf(TEXT("G\u00D6REV TAMAMLANDI  //  %s"), *Why), 9999.f);
+	UCBAudio::Play2D(this, TEXT("ui/levelup"), 1.f, 0.8f);
+	EndRun();
+}
+
+void ACBGameMode::Lose(const FString& Why)
+{
+	if (bGameOver) return;
+	bVictory = false;
+	Announce(FString::Printf(TEXT("%s  //  DALGA %d  //  %d \u00D6L\u00DC"), *Why, Wave, Kills), 9999.f);
+	EndRun();
+}
+
+void ACBGameMode::EndRun()
+{
+	bGameOver = true;
+	if (Profile)
+	{
+		Profile->Credits += CreditsEarned;
+		Profile->TotalKills += Kills;
+		Profile->BestWave = FMath::Max(Profile->BestWave, Wave);
+		Profile->Save();
+	}
+	if (ACBPlayerController* PC = Cast<ACBPlayerController>(GetWorld()->GetFirstPlayerController())) PC->ShowEndScreen();
+}
+
+void ACBGameMode::RestartRun()
+{
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	UGameplayStatics::OpenLevel(this, FName(*LevelName), true, FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *ModeDef.Id, static_cast<int32>(Difficulty)));
+}
+
+void ACBGameMode::BackToMenu()
+{
+	if (!bGameOver && Profile)
+	{
+		// leaving mid-run still banks what was earned
+		Profile->Credits += CreditsEarned;
+		Profile->TotalKills += Kills;
+		Profile->Save();
+	}
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	UGameplayStatics::OpenLevel(this, FName(*LevelName), true, TEXT(""));
+}
+
+void ACBGameMode::StartFromMenu()
+{
+	// Prefer the local PC's profile (lobby writes MapId/ModeId there).
+	if (ACBPlayerController* PC = Cast<ACBPlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
+	{
+		if (UCBProfile* P = PC->GetProfile()) Profile = P;
+	}
+	if (!Profile) Profile = UCBProfile::Load();
+	Profile->Save();
+	FString Id = Profile->MapId.ToLower();
+	if (Id.IsEmpty()) Id = TEXT("city");
+	Id[0] = FChar::ToUpper(Id[0]);
+	const FString LevelPath = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id);
+	UE_LOG(LogTemp, Log, TEXT("COOMBIE: StartFromMenu -> %s (mode=%s diff=%d)"), *LevelPath, *Profile->ModeId, Profile->Difficulty);
+	UGameplayStatics::OpenLevel(this, FName(*LevelPath), true,
+		FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *Profile->ModeId, Profile->Difficulty));
+}
+
+void ACBGameMode::ApplyRenderBudget()
+{
+	// Procedural maps are thousands of non-Nanite BasicShapes \u2014 keep them out of VSM marking,
+	// drop volumetric fog overdraw, and cap Lumen/RT pressure that washes out walls/windows.
+	auto SetCVar = [](const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			CVar->Set(Value, ECVF_SetByCode);
+		}
+	};
+	SetCVar(TEXT("r.Shadow.Virtual.NonNanite.IncludeInVSM"), 0.f);
+	SetCVar(TEXT("r.Shadow.Virtual.MarkCoarsePagesLocal"), 0.f);
+	SetCVar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), 8192.f);
+	SetCVar(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"), 0.f);
+	SetCVar(TEXT("r.Shadow.Virtual.ShowStats"), 0.f);
+	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), 0.f);
+	SetCVar(TEXT("r.RayTracing.ForceAllRayTracingEffects"), 0.f);
+	SetCVar(TEXT("r.VolumetricFog"), 0.f);
+	SetCVar(TEXT("r.DefaultFeature.MotionBlur"), 0.f);
+	if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;
+	if (bMenu)
+	{
+		// Lobby sits inside L_City \u2014 kill GI/shadows so warnings and muddy city stop covering the stage.
+		SetCVar(TEXT("r.ShadowQuality"), 0.f);
+		SetCVar(TEXT("r.DynamicGlobalIlluminationMethod"), 0.f);
+		SetCVar(TEXT("r.ReflectionMethod"), 0.f);
+		SetCVar(TEXT("r.Lumen.DiffuseIndirect.Allow"), 0.f);
+		SetCVar(TEXT("r.Lumen.Reflections.Allow"), 0.f);
+		SetCVar(TEXT("r.SkyLight.RealTimeReflectionCapture"), 0.f);
+		SetCVar(TEXT("r.BloomQuality"), 1.f);
+		SetCVar(TEXT("r.EyeAdaptationQuality"), 0.f);
+	}
+
+	UWorld* World = GetWorld();
+	if (!World) return;
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+	{
+		if (UExponentialHeightFogComponent* FC = It->GetComponent())
+		{
+			FC->SetFogDensity(FMath::Min(FC->FogDensity, bMenu ? 0.008f : 0.022f));
+			FC->SetVolumetricFog(false);
+			FC->SetFogMaxOpacity(FMath::Min(FC->FogMaxOpacity, 0.85f));
+			if (bMenu) It->SetActorHiddenInGame(true);
+		}
+	}
+	// Keep a single sun; the generator also spawns a rim directional that trips ForwardShadingPriority.
+	TArray<ADirectionalLight*> DirLights;
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It) DirLights.Add(*It);
+	DirLights.Sort([](const ADirectionalLight& A, const ADirectionalLight& B)
+	{
+		const ULightComponent* LA = A.GetLightComponent();
+		const ULightComponent* LB = B.GetLightComponent();
+		return (LA ? LA->Intensity : 0.f) > (LB ? LB->Intensity : 0.f);
+	}); // TArray<A*> Sort derefs to A& in UE
+	for (int32 i = 0; i < DirLights.Num(); ++i)
+	{
+		UDirectionalLightComponent* C = Cast<UDirectionalLightComponent>(DirLights[i]->GetLightComponent());
+		if (!C) continue;
+		if (i == 0 && !bMenu)
+		{
+			if (C->Mobility != EComponentMobility::Movable) C->SetMobility(EComponentMobility::Movable);
+			C->SetVisibility(true);
+			C->SetCastShadows(true);
+			C->SetAtmosphereSunLight(true);
+			C->ForwardShadingPriority = 1;
+		}
+		else
+		{
+			// Destroy extras \u2014 hiding alone still trips the ForwardShadingPriority viewport warning.
+			C->SetVisibility(false);
+			C->SetCastShadows(false);
+			C->SetAtmosphereSunLight(false);
+			C->ForwardShadingPriority = 0;
+			C->SetVolumetricScatteringIntensity(0.f);
+			DirLights[i]->Destroy();
+		}
+	}
+
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const FString Folder = It->GetFolderPath().ToString();
+		const FString Label = It->GetActorNameOrLabel();
+		UStaticMeshComponent* SMC = It->GetStaticMeshComponent();
+		if (SMC) SMC->SetCastShadow(false);
+		if (bMenu)
+		{
+			It->SetActorHiddenInGame(true);
+			continue;
+		}
+		// Floating black window boards + roof parapet frames are the main "black square / floating junk" bugs.
+		if (Folder.Contains(TEXT("Window")) || Label.Contains(TEXT("window"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("Merged_windows"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("parapet"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("Merged_parapets"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("roof_frame"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("awning_frame"), ESearchCase::IgnoreCase))
+		{
+			It->SetActorHiddenInGame(true);
+			continue;
+		}
+		// Ground road/patch plates sit on Z\u22480 with the ground slab \u2192 heavy Z-fighting shimmer.
+		if (SMC && (Label.Contains(TEXT("Merged_patches"), ESearchCase::IgnoreCase)
+			|| Label.Contains(TEXT("Merged_dashes"), ESearchCase::IgnoreCase)
+			|| (Folder.Contains(TEXT("Ground")) && Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase))))
+		{
+			if (SMC->Mobility != EComponentMobility::Movable) SMC->SetMobility(EComponentMobility::Movable);
+			const FVector Loc = It->GetActorLocation();
+			if (Loc.Z < 18.f)
+			{
+				It->SetActorLocation(FVector(Loc.X, Loc.Y, Loc.Z + 16.f));
+			}
+			continue;
+		}
+		// Dark hollow-building interior fills Z-fight with wall faces at grazing angles.
+		if (SMC && Folder.Contains(TEXT("Building")) && !SMC->GetCollisionEnabled())
+		{
+			const FVector Ext = It->GetComponentsBoundingBox(true).GetExtent();
+			const float Thin = FMath::Min3(Ext.X, Ext.Y, Ext.Z);
+			const float Tall = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+			if (Thin > 35.f && Tall > 120.f)
+			{
+				It->SetActorHiddenInGame(true);
+			}
+		}
+	}
+
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		if (USkyLightComponent* S = Cast<USkyLightComponent>(It->GetLightComponent()))
+		{
+			if (bMenu)
+			{
+				S->SetVisibility(false);
+				S->SetIntensity(0.05f);
+			}
+			else
+			{
+				S->SetVisibility(true);
+				if (S->Intensity < 0.5f) S->SetIntensity(1.2f);
+				S->SetCastShadows(false);
+			}
+		}
+	}
+	for (TActorIterator<ASkyAtmosphere> It(World); It; ++It)
+	{
+		It->SetActorHiddenInGame(bMenu);
+	}
+	if (bMenu)
+	{
+		for (TActorIterator<APointLight> It(World); It; ++It)
+		{
+			// Lobby stage has its own soft fill \u2014 city sodium lamps wash the operator white.
+			It->SetActorHiddenInGame(true);
+			if (UPointLightComponent* L = Cast<UPointLightComponent>(It->GetLightComponent())) L->SetVisibility(false);
+		}
+		for (TActorIterator<ACBWeather> It(World); It; ++It)
+		{
+			It->SetActorHiddenInGame(true);
+			It->SetActorTickEnabled(false);
+		}
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			const FString N = It->GetName();
+			if (N.Contains(TEXT("HDRI"), ESearchCase::IgnoreCase) || N.Contains(TEXT("SkySphere"), ESearchCase::IgnoreCase))
+			{
+				It->SetActorHiddenInGame(true);
+			}
+			// Skip destroying/hiding the lobby stage itself.
+			if (It->IsA(ACBLobbyStage::StaticClass())) continue;
+		}
+	}
+}
+
+void ACBGameMode::TogglePause()
+{
+	if (ACBPlayerController* PC = Cast<ACBPlayerController>(GetWorld()->GetFirstPlayerController())) PC->TogglePauseMenu();
+}
+
+void ACBGameMode::CBMap(const FString& MapId)
+{
+	FString Id = MapId.ToLower();
+	if (Id.IsEmpty()) return;
+	Id[0] = FChar::ToUpper(Id[0]);
+	UGameplayStatics::OpenLevel(this, FName(*FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id)), true,
+		FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *ModeDef.Id, static_cast<int32>(Difficulty)));
+}
+
+void ACBGameMode::CBMode(const FString& ModeId)
+{
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	UGameplayStatics::OpenLevel(this, FName(*LevelName), true, FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *ModeId, static_cast<int32>(Difficulty)));
+}
+// ------------------------------------------------------------------ test arena
+
+namespace
+{
+	AStaticMeshActor* SpawnBlock(UWorld* World, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Center, const FVector& SizeCm, const FLinearColor& Color, float Yaw = 0.f)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AStaticMeshActor* A = World->SpawnActor<AStaticMeshActor>(Center, FRotator(0.f, Yaw, 0.f), P);
+		if (!A) return nullptr;
+		UStaticMeshComponent* C = A->GetStaticMeshComponent();
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		A->SetActorScale3D(SizeCm / 100.f);
+		if (Mat)
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mat, A);
+			MID->SetVectorParameterValue(TEXT("Color"), Color);
+			C->SetMaterial(0, MID);
+		}
+		return A;
+	}
+}
+
+void ACBGameMode::BuildTestArena()
+{
+	UWorld* World = GetWorld();
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!World || !Cube) return;
+
+	const float H = ArenaHalfExtent;
+	const FLinearColor Asphalt(0.045f, 0.045f, 0.05f);
+	const FLinearColor Concrete(0.22f, 0.21f, 0.2f);
+
+	// ground (top at Z=0)
+	SpawnBlock(World, Cube, Mat, FVector(0.f, 0.f, -50.f), FVector(H * 2.f, H * 2.f, 100.f), Asphalt);
+
+	// perimeter walls
+	const float WallH = 450.f;
+	SpawnBlock(World, Cube, Mat, FVector(H, 0.f, WallH * 0.5f), FVector(60.f, H * 2.f, WallH), Concrete);
+	SpawnBlock(World, Cube, Mat, FVector(-H, 0.f, WallH * 0.5f), FVector(60.f, H * 2.f, WallH), Concrete);
+	SpawnBlock(World, Cube, Mat, FVector(0.f, H, WallH * 0.5f), FVector(H * 2.f, 60.f, WallH), Concrete);
+	SpawnBlock(World, Cube, Mat, FVector(0.f, -H, WallH * 0.5f), FVector(H * 2.f, 60.f, WallH), Concrete);
+
+	// shipping containers + jersey barriers (deterministic layout)
+	FRandomStream Rng(1337);
+	const FLinearColor ContainerColors[] = {
+		FLinearColor(0.32f, 0.07f, 0.05f), FLinearColor(0.05f, 0.14f, 0.24f),
+		FLinearColor(0.12f, 0.2f, 0.1f), FLinearColor(0.35f, 0.25f, 0.08f) };
+
+	for (int32 i = 0; i < 28; ++i)
+	{
+		FVector P(Rng.FRandRange(-H + 600.f, H - 600.f), Rng.FRandRange(-H + 600.f, H - 600.f), 0.f);
+		if (P.Size2D() < 900.f) continue; // keep spawn area clear
+		const bool bStack = Rng.FRand() < 0.25f;
+		const float Yaw = Rng.FRand() < 0.5f ? 0.f : 90.f;
+		const FLinearColor Col = ContainerColors[Rng.RandRange(0, 3)];
+		SpawnBlock(World, Cube, Mat, P + FVector(0.f, 0.f, 130.f), FVector(610.f, 244.f, 260.f), Col, Yaw + Rng.FRandRange(-4.f, 4.f));
+		if (bStack)
+		{
+			SpawnBlock(World, Cube, Mat, P + FVector(0.f, 0.f, 390.f), FVector(610.f, 244.f, 260.f), ContainerColors[Rng.RandRange(0, 3)], Yaw + Rng.FRandRange(-6.f, 6.f));
+		}
+	}
+	for (int32 i = 0; i < 40; ++i)
+	{
+		FVector P(Rng.FRandRange(-H + 300.f, H - 300.f), Rng.FRandRange(-H + 300.f, H - 300.f), 0.f);
+		if (P.Size2D() < 500.f) continue;
+		SpawnBlock(World, Cube, Mat, P + FVector(0.f, 0.f, 41.f), FVector(300.f, 60.f, 82.f), Concrete, Rng.FRandRange(0.f, 180.f));
+	}
+
+	// sodium street lamps
+	for (int32 i = 0; i < 10; ++i)
+	{
+		const float A = (2.f * PI) * (float(i) / 10.f);
+		const FVector Base(FMath::Cos(A) * 2800.f, FMath::Sin(A) * 2800.f, 0.f);
+		if (Cyl) SpawnBlock(World, Cyl, Mat, Base + FVector(0.f, 0.f, 350.f), FVector(18.f, 18.f, 700.f), FLinearColor(0.08f, 0.08f, 0.08f));
+
+		FActorSpawnParameters P;
+		APointLight* L = World->SpawnActor<APointLight>(Base + FVector(0.f, 0.f, 680.f), FRotator::ZeroRotator, P);
+		if (L)
+		{
+			UPointLightComponent* LC = Cast<UPointLightComponent>(L->GetLightComponent());
+			LC->SetMobility(EComponentMobility::Movable);
+			LC->SetIntensityUnits(ELightUnits::Candelas);
+			LC->SetIntensity(i % 4 == 3 ? 4.f : 60.f); // a few dying lamps
+			LC->SetAttenuationRadius(2200.f);
+			LC->SetLightColor(FLinearColor(1.f, 0.5f, 0.2f));
+		}
+	}
+
+	// low dusk sun
+	if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.f, 0.f, 1000.f), FRotator(-14.f, 35.f, 0.f)))
+	{
+		UDirectionalLightComponent* DL = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
+		DL->SetMobility(EComponentMobility::Movable);
+		DL->SetIntensity(10.f);
+		DL->SetLightColor(FLinearColor(1.f, 0.55f, 0.32f));
+		DL->SetAtmosphereSunLight(true);
+	}
+
+	World->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator);
+
+	if (ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector(0.f, 0.f, 500.f), FRotator::ZeroRotator))
+	{
+		USkyLightComponent* SC = Sky->GetLightComponent();
+		SC->SetMobility(EComponentMobility::Movable);
+		SC->bRealTimeCapture = true;
+		SC->SetIntensity(1.2f);
+		SC->RecaptureSky();
+	}
+
+	if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator))
+	{
+		UExponentialHeightFogComponent* FC = Fog->GetComponent();
+		FC->SetFogDensity(0.018f);
+		FC->SetFogHeightFalloff(0.25f);
+		FC->SetVolumetricFog(true);
+		FC->SetFogInscatteringColor(FLinearColor(0.12f, 0.1f, 0.12f));
+	}
+
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ArenaStart = World->SpawnActor<APlayerStart>(FVector(0.f, 0.f, 120.f), FRotator::ZeroRotator, SP);
+
+	bArenaBuilt = true;
+	UE_LOG(LogTemp, Log, TEXT("COOMBIE: test arena built (no PlayerStart found in level)."));
+}

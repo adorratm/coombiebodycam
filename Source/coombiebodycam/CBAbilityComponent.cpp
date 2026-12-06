@@ -1,0 +1,865 @@
+#include "CBAbilityComponent.h"
+
+#include "CBCharacter.h"
+#include "CBFx.h"
+#include "CBTurret.h"
+#include "CBZombie.h"
+#include "CBAudio.h"
+#include "CBVfx.h"
+#include "CBGameMode.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+
+UCBAbilityComponent::UCBAbilityComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+}
+
+ACBCharacter* UCBAbilityComponent::GetHero() const
+{
+	return Cast<ACBCharacter>(GetOwner());
+}
+
+void UCBAbilityComponent::RefreshForOperator(ECBOperator Operator, const int32 InLevels[3])
+{
+	for (int32 i = 0; i < 3; ++i) Levels[i] = FMath::Clamp(InLevels[i], 1, 8);
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Defs[i] = CBAbilities::Get(Operator, i);
+		ReadyAt[i] = 0.f;
+	}
+	CancelAim();
+}
+
+// web: levelPower 1 + 0.16 (L-1), levelSize 1 + 0.08 (L-1), levelCd max(0.55, 1 - 0.06 (L-1))
+FCBAbilityDef UCBAbilityComponent::Scaled(int32 Slot) const
+{
+	FCBAbilityDef D = Defs[FMath::Clamp(Slot, 0, 3)];
+	const int32 L = Levels[FMath::Min(Slot, 2)];
+	const float Power = (1.f + 0.16f * (L - 1)) * PowerBonus;
+	const float Size = (1.f + 0.08f * (L - 1)) * AreaBonus;
+	const float Cd = FMath::Max(0.55f, 1.f - 0.06f * (L - 1)) * CooldownBonus;
+	D.Damage *= Power;
+	D.ZoneDps *= Power;
+	D.Amount = FMath::Min(1.f, D.Amount * (1.f + 0.08f * (L - 1)));
+	D.Radius *= Size;
+	D.ZoneRadius *= Size;
+	D.Range *= Size;
+	D.Duration *= Size;
+	D.ZoneDur *= Size;
+	if (D.Count > 0 && (D.Effect == ECBAbilityEffect::Strike || D.Effect == ECBAbilityEffect::Chain || D.Effect == ECBAbilityEffect::Reaper))
+	{
+		D.Count = FMath::RoundToInt(D.Count * Size);
+	}
+	// bodycam pacing: 28% shorter than the web base, and up to another 28% as the run levels up
+	float RunCd = 1.f;
+	if (const ACBGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACBGameMode>() : nullptr) RunCd = FMath::Max(0.72f, 1.f - 0.014f * (GM->GetLevel() - 1));
+	D.Cooldown *= Cd * 0.72f * RunCd;
+	return D;
+}
+
+float UCBAbilityComponent::EffectRadius(const FCBAbilityDef& D) const
+{
+	if (D.Effect == ECBAbilityEffect::Zone) return FMath::Max(150.f, D.ZoneRadius);
+	if (D.Effect == ECBAbilityEffect::Turret) return 120.f;
+	if (D.Effect == ECBAbilityEffect::Chain) return 200.f;
+	return FMath::Max(150.f, D.Radius);
+}
+
+FVector UCBAbilityComponent::ClampedAim(float Range) const
+{
+	const ACBCharacter* H = GetHero();
+	if (!H) return FVector::ZeroVector;
+	FVector P = GroundAt(GetAimPoint(FMath::Max(Range * 1.6f, 2500.f)));
+	const FVector Self = H->GetActorLocation();
+	FVector Flat = P - Self;
+	Flat.Z = 0.f;
+	if (Range > 0.f && Flat.Size() > Range)
+	{
+		P = GroundAt(Self + Flat.GetSafeNormal() * Range);
+	}
+	return P;
+}
+
+void UCBAbilityComponent::Press(int32 Slot)
+{
+	Slot = FMath::Clamp(Slot, 0, 3);
+	if (GetCooldownLeft(Slot) > 0.f)
+	{
+		UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.4f, 1.4f);
+		return;
+	}
+	const FCBAbilityDef D = Scaled(Slot);
+	if (D.AimRange <= 0.f)
+	{
+		UseAbility(Slot);
+		return;
+	}
+	CancelAim();
+	AimSlot = Slot;
+	const float R = EffectRadius(D);
+	const FVector P = ClampedAim(D.AimRange);
+	AimRing = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, P + FVector(0.f, 0.f, 6.f), R, R, 4.f, D.Color * 0.6f, 9999.f, 60.f);
+	AimPillar = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, P + FVector(0.f, 0.f, 150.f), 8.f, 8.f, 300.f, D.Color, 9999.f);
+	UpdateAimPreview();
+}
+
+void UCBAbilityComponent::Release(int32 Slot)
+{
+	if (AimSlot == FMath::Clamp(Slot, 0, 3)) ConfirmAim();
+}
+
+void UCBAbilityComponent::ConfirmAim()
+{
+	if (AimSlot < 0) return;
+	const int32 Slot = AimSlot;
+	const FCBAbilityDef D = Scaled(Slot);
+	AimPoint = ClampedAim(D.AimRange);
+	bHasAimPoint = true;
+	CancelAim();
+	UseAbility(Slot);
+	bHasAimPoint = false;
+}
+
+void UCBAbilityComponent::CancelAim()
+{
+	AimSlot = -1;
+	if (ACBFx* F = AimRing.Get()) F->Destroy();
+	if (ACBFx* F = AimPillar.Get()) F->Destroy();
+	AimRing.Reset();
+	AimPillar.Reset();
+}
+
+void UCBAbilityComponent::GetActiveBuffs(TArray<TTuple<FString, float, FLinearColor>>& Out) const
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	for (const FTimedBuff& B : Buffs)
+	{
+		FString L = B.Name;
+		if (B.Armor > 0.f) L += FString::Printf(TEXT("  -%%%d hasar"), FMath::RoundToInt(B.Armor * 100.f));
+		if (B.Damage > 1.01f) L += FString::Printf(TEXT("  +%%%d g\u00FC\u00E7"), FMath::RoundToInt((B.Damage - 1.f) * 100.f));
+		Out.Add(MakeTuple(L, B.End - Now, B.Color));
+	}
+	if (Now < BastionEnd) Out.Add(MakeTuple(FString::Printf(TEXT("Siper  -%%%d hasar"), FMath::RoundToInt(BastionArmor * 100.f)), BastionEnd - Now, FLinearColor(0.4f, 0.7f, 1.f)));
+}
+
+void UCBAbilityComponent::GrantInvulnerability(float Seconds)
+{
+	InvulnUntil = FMath::Max(InvulnUntil, GetWorld()->GetTimeSeconds() + Seconds);
+}
+
+void UCBAbilityComponent::UpdateAimPreview()
+{
+	if (AimSlot < 0) return;
+	const FCBAbilityDef D = Scaled(AimSlot);
+	const FVector P = ClampedAim(D.AimRange);
+	if (ACBFx* F = AimRing.Get()) F->SetActorLocation(P + FVector(0.f, 0.f, 6.f));
+	if (ACBFx* F = AimPillar.Get()) F->SetActorLocation(P + FVector(0.f, 0.f, 150.f));
+}
+
+float UCBAbilityComponent::GetCooldownLeft(int32 Slot) const
+{
+	return FMath::Max(0.f, ReadyAt[FMath::Clamp(Slot, 0, 3)] - GetWorld()->GetTimeSeconds());
+}
+
+float UCBAbilityComponent::GetShoutAge() const
+{
+	return GetWorld()->GetTimeSeconds() - ShoutTime;
+}
+
+// ------------------------------------------------------------------ modifiers
+
+float UCBAbilityComponent::GetDamageMult() const
+{
+	float M = 1.f;
+	for (const FTimedBuff& B : Buffs) M *= B.Damage;
+	return M;
+}
+float UCBAbilityComponent::GetFireRateMult() const
+{
+	float M = 1.f;
+	for (const FTimedBuff& B : Buffs) M *= B.Fire;
+	return M;
+}
+float UCBAbilityComponent::GetMoveMult() const
+{
+	float M = 1.f;
+	for (const FTimedBuff& B : Buffs) M *= B.Move;
+	return M;
+}
+float UCBAbilityComponent::GetArmorBonus() const
+{
+	float Keep = 1.f;
+	for (const FTimedBuff& B : Buffs) Keep *= (1.f - B.Armor);
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < BastionEnd)
+	{
+		if (const ACBCharacter* H = GetHero())
+		{
+			if (FVector::Dist2D(H->GetActorLocation(), BastionLoc) <= BastionRadius) Keep *= (1.f - BastionArmor);
+		}
+	}
+	return 1.f - Keep;
+}
+float UCBAbilityComponent::GetCritChance() const
+{
+	float C = 0.f;
+	for (const FTimedBuff& B : Buffs) C += B.Crit;
+	return FMath::Min(C, 0.9f);
+}
+bool UCBAbilityComponent::IsInvulnerable() const
+{
+	return GetWorld()->GetTimeSeconds() < InvulnUntil;
+}
+
+// ------------------------------------------------------------------ helpers
+
+FVector UCBAbilityComponent::GetAimPoint(float MaxRange) const
+{
+	const ACBCharacter* H = GetHero();
+	if (!H || !H->Camera) return FVector::ZeroVector;
+	const FVector Start = H->Camera->GetComponentLocation();
+	const FVector End = Start + H->Camera->GetForwardVector() * MaxRange;
+	FHitResult Hit;
+	FCollisionQueryParams P(SCENE_QUERY_STAT(CBAim), false, H);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, P))
+	{
+		return Hit.ImpactPoint;
+	}
+	return End;
+}
+
+FVector UCBAbilityComponent::GroundAt(const FVector& P) const
+{
+	FHitResult Hit;
+	FCollisionObjectQueryParams Obj;
+	Obj.AddObjectTypesToQuery(ECC_WorldStatic);
+	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	if (GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 200.f), P - FVector(0.f, 0.f, 4000.f), Obj))
+	{
+		return Hit.ImpactPoint;
+	}
+	return P;
+}
+
+void UCBAbilityComponent::GetZombiesInRadius(const FVector& Center, float Radius, TArray<ACBZombie*>& Out) const
+{
+	const float R2 = Radius * Radius;
+	for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDead()) continue;
+		const FVector L = It->GetActorLocation();
+		if (FVector::DistSquared2D(L, Center) <= R2 && FMath::Abs(L.Z - Center.Z) < 450.f) Out.Add(*It);
+	}
+}
+
+ACBZombie* UCBAbilityComponent::NearestZombie(const FVector& From, float Range, const TArray<ACBZombie*>& Exclude) const
+{
+	ACBZombie* Best = nullptr;
+	float BestD = Range * Range;
+	for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDead() || Exclude.Contains(*It)) continue;
+		const float D = FVector::DistSquared(It->GetActorLocation(), From);
+		if (D < BestD) { BestD = D; Best = *It; }
+	}
+	return Best;
+}
+
+void UCBAbilityComponent::DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status, float StatusPower) const
+{
+	if (!Z || Z->IsDead()) return;
+	ACBCharacter* H = GetHero();
+	if (Status != ECBStatus::None) Z->ApplyStatus(Status, StatusPower, 4.f);
+	if (Amount > 0.f)
+	{
+		UGameplayStatics::ApplyDamage(Z, Amount * GetDamageMult(), H ? H->GetController() : nullptr, H, UDamageType::StaticClass());
+	}
+}
+
+void UCBAbilityComponent::Shake(float Amount) const
+{
+	if (ACBCharacter* H = GetHero()) H->AddCameraShake(Amount);
+}
+
+void UCBAbilityComponent::ExplodeVisual(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status)
+{
+	switch (Status)
+	{
+	case ECBStatus::Chill:
+		ACBVfx::Burst(this, Loc, ECBVfxKind::Cryo, Radius * 0.7f);
+		ACBVfx::Ring(this, Loc, Radius, ECBVfxKind::Cryo);
+		ACBVfx::Flash(this, Loc + FVector(0.f, 0.f, 60.f), FLinearColor(0.6f, 0.8f, 1.f), 2500.f, Radius * 4.f, 0.4f);
+		break;
+	case ECBStatus::Toxin:
+		ACBVfx::Burst(this, Loc, ECBVfxKind::Toxic, Radius * 0.8f);
+		ACBVfx::Burst(this, Loc, ECBVfxKind::Acid, Radius * 0.3f, 8);
+		ACBVfx::Flash(this, Loc + FVector(0.f, 0.f, 60.f), FLinearColor(0.5f, 1.f, 0.2f), 1500.f, Radius * 3.f, 0.4f);
+		break;
+	default:
+		if (Damage <= 40.f && Radius >= 400.f)
+		{
+			// flashbang: blinding flash, little blast
+			ACBVfx::Flash(this, Loc + FVector(0.f, 0.f, 80.f), FLinearColor::White, 60000.f, Radius * 5.f, 0.35f);
+			ACBVfx::Burst(this, Loc, ECBVfxKind::Smoke, Radius * 0.5f, 10);
+		}
+		else
+		{
+			const FLinearColor Tint = Status == ECBStatus::Burn ? FLinearColor(1.f, 0.4f, 0.08f) : FLinearColor(1.f, 0.5f, 0.15f);
+			ACBVfx::Explosion(this, Loc, Radius, Tint, true, Damage > 60.f);
+		}
+		break;
+	}
+}
+
+void UCBAbilityComponent::Explode(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status, float StatusPower, float Knock, bool bVisual)
+{
+	if (bVisual) ExplodeVisual(Loc, Radius, Damage, Color, Status);
+	if (Damage > 0.f && bVisual) UCBAudio::Play(this, TEXT("support/explosion"), Loc, FMath::Clamp(Radius / 400.f, 0.5f, 1.2f));
+
+	TArray<ACBZombie*> Hit;
+	GetZombiesInRadius(Loc, Radius, Hit);
+	for (ACBZombie* Z : Hit)
+	{
+		const float Falloff = FMath::GetMappedRangeValueClamped(FVector2D(0.0, Radius), FVector2D(1.0, 0.5), (double)FVector::Dist2D(Z->GetActorLocation(), Loc));
+		DamageZombie(Z, Damage * Falloff, Status, StatusPower);
+		if (Knock > 0.f)
+		{
+			const FVector Dir = (Z->GetActorLocation() - Loc).GetSafeNormal2D();
+			Z->ApplyKnock(Dir * Knock * 260.f + FVector(0.f, 0.f, 120.f + Knock * 40.f));
+		}
+	}
+	if (const ACBCharacter* H = GetHero())
+	{
+		const float D = FVector::Dist(H->GetActorLocation(), Loc);
+		Shake(FMath::Clamp(1.2f - D / 3000.f, 0.f, 1.f) * FMath::Clamp(Radius / 400.f, 0.3f, 1.f));
+	}
+}
+
+void UCBAbilityComponent::AddZone(const FVector& Loc, ECBZoneKind Kind, float Radius, float Dps, float Dur, bool bFollow, const FLinearColor& Color)
+{
+	if (Kind == ECBZoneKind::None || Radius <= 0.f) return;
+	FActiveZone Z;
+	Z.Loc = Loc;
+	Z.Radius = Radius;
+	Z.Dps = Dps;
+	Z.End = GetWorld()->GetTimeSeconds() + Dur;
+	Z.Kind = Kind;
+	Z.bFollow = bFollow;
+	Z.bHeal = Kind == ECBZoneKind::Heal;
+	Z.NextTick = 0.f;
+	const FLinearColor C = Kind == ECBZoneKind::Fire ? FLinearColor(1.f, 0.35f, 0.08f) : Kind == ECBZoneKind::Toxin ? FLinearColor(0.45f, 1.f, 0.15f)
+		: Kind == ECBZoneKind::Cryo ? FLinearColor(0.5f, 0.8f, 1.f) : Color;
+	Z.Fx = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, Loc + FVector(0.f, 0.f, 5.f), Radius, Radius, 2.f, C * 0.18f, Dur, Kind == ECBZoneKind::Fire ? 160.f : 40.f, bFollow ? GetOwner() : nullptr);
+	const ECBVfxKind VK = Kind == ECBZoneKind::Fire ? ECBVfxKind::Fire : Kind == ECBZoneKind::Toxin ? ECBVfxKind::Toxic : Kind == ECBZoneKind::Cryo ? ECBVfxKind::Cryo : ECBVfxKind::Heal;
+	ACBVfx::Emitter(this, Loc, VK, Radius * 0.9f, Dur, bFollow ? GetOwner() : nullptr);
+	Zones.Add(Z);
+}
+
+void UCBAbilityComponent::DoDash(float Distance, float Damage, float Invuln, const FLinearColor& Color)
+{
+	ACBCharacter* H = GetHero();
+	if (!H) return;
+	FVector Dir = H->Camera ? H->Camera->GetForwardVector() : H->GetActorForwardVector();
+	Dir.Z = 0.f;
+	Dir = Dir.GetSafeNormal();
+	const FVector Start = H->GetActorLocation();
+
+	// sweep the capsule so we stop at walls
+	FHitResult Hit;
+	FCollisionQueryParams P(SCENE_QUERY_STAT(CBDash), false, H);
+	FCollisionObjectQueryParams Obj;
+	Obj.AddObjectTypesToQuery(ECC_WorldStatic);
+	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const float R = H->GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float HH = H->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FVector End = Start + Dir * Distance;
+	if (GetWorld()->SweepSingleByObjectType(Hit, Start, End, FQuat::Identity, Obj, FCollisionShape::MakeCapsule(R, HH), P))
+	{
+		End = Hit.Location;
+	}
+	H->SetActorLocation(End, false, nullptr, ETeleportType::TeleportPhysics);
+	InvulnUntil = FMath::Max(InvulnUntil, GetWorld()->GetTimeSeconds() + Invuln);
+
+	// Ghost-cyan \u2192 shadow/smoke blink; warm/red \u2192 blood-dust slam; else kinetic dust+shock.
+	const bool bShadow = (Color.B > Color.R + 0.15f) && (Color.G > 0.4f);
+	const bool bBrutal = Color.R > Color.G + 0.2f && Color.R > Color.B + 0.15f;
+	if (bShadow)
+	{
+		ACBVfx::Burst(this, Start, ECBVfxKind::Smoke, 140.f, 16);
+		ACBVfx::Burst(this, Start, ECBVfxKind::Cryo, 90.f, 8);
+		ACBVfx::Burst(this, End, ECBVfxKind::Smoke, 180.f, 18);
+		ACBVfx::Burst(this, End, ECBVfxKind::Shock, 70.f, 6);
+		ACBVfx::Flash(this, End + FVector(0.f, 0.f, 60.f), Color, 1800.f, 700.f, 0.22f);
+	}
+	else if (bBrutal)
+	{
+		ACBVfx::Burst(this, Start, ECBVfxKind::Dust, 130.f, 12);
+		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 170.f, 14);
+		ACBVfx::Burst(this, End, ECBVfxKind::Blood, 90.f, 8);
+		ACBVfx::Ring(this, End - FVector(0.f, 0.f, 40.f), 220.f, ECBVfxKind::Dust);
+	}
+	else
+	{
+		ACBVfx::Burst(this, Start, ECBVfxKind::Dust, 120.f, 10);
+		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 160.f, 12);
+		ACBVfx::Burst(this, End, ECBVfxKind::Shock, 80.f, 6);
+	}
+	ACBFx::SpawnBeam(GetWorld(), Start - FVector(0.f, 0.f, 40.f), End - FVector(0.f, 0.f, 40.f), 10.f, Color * 0.55f, 0.25f, 50.f);
+	Shake(0.5f);
+
+	// hit everything along the path
+	const FVector Seg = End - Start;
+	for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDead()) continue;
+		const FVector C = FMath::ClosestPointOnSegment(It->GetActorLocation(), Start, End);
+		if (FVector::Dist2D(C, It->GetActorLocation()) < 170.f)
+		{
+			DamageZombie(*It, Damage);
+			const FVector Side = (It->GetActorLocation() - C).GetSafeNormal2D();
+			It->ApplyKnock(Side * 500.f + Seg.GetSafeNormal() * 200.f + FVector(0.f, 0.f, 200.f));
+		}
+	}
+}
+
+// ------------------------------------------------------------------ activation
+
+bool UCBAbilityComponent::UseAbility(int32 Slot)
+{
+	Slot = FMath::Clamp(Slot, 0, 3);
+	ACBCharacter* H = GetHero();
+	if (!H || H->IsDead()) return false;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < ReadyAt[Slot]) return false;
+
+	const FCBAbilityDef D = Scaled(Slot);
+	ReadyAt[Slot] = Now + D.Cooldown;
+	H->PlayAbilityAnim(D.Anim);
+	UCBAudio::Play2D(this, TEXT("ui/ability"), 0.7f);
+	if (D.Shouts.Num() > 0)
+	{
+		ShoutText = D.Shouts[FMath::RandRange(0, D.Shouts.Num() - 1)];
+		ShoutTime = Now;
+	}
+	Execute(D, Slot);
+	return true;
+}
+
+void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
+{
+	ACBCharacter* H = GetHero();
+	UWorld* W = GetWorld();
+	const float Now = W->GetTimeSeconds();
+	const FVector Self = H->GetActorLocation();
+	const FVector SelfGround = GroundAt(Self);
+	const FVector Aim = bHasAimPoint ? AimPoint : ClampedAim(D.AimRange > 0.f ? D.AimRange : 1600.f);
+
+	switch (D.Effect)
+	{
+	case ECBAbilityEffect::Grenade:
+	{
+		FPendingBlast B;
+		B.At = Now + 0.3f + FVector::Dist(Self, Aim) / 2600.f;
+		B.Loc = Aim + FVector(0.f, 0.f, 20.f);
+		B.Radius = D.Radius; B.Damage = D.Damage; B.Status = D.Status; B.StatusPower = D.StatusPower;
+		B.Zone = D.ZoneKind; B.ZoneRadius = D.ZoneRadius; B.ZoneDps = D.ZoneDps; B.ZoneDur = D.ZoneDur;
+		B.Color = D.Color; B.Knock = 0.8f; B.Cluster = D.Count;
+		Blasts.Add(B);
+		{
+			const FVector Hand = (H->Camera ? H->Camera->GetComponentLocation() : Self) + H->GetActorRightVector() * 18.f - FVector(0.f, 0.f, 15.f);
+			const bool bFlask = D.Status == ECBStatus::Toxin || D.ZoneKind == ECBZoneKind::Fire || D.ZoneKind == ECBZoneKind::Toxin;
+			ACBVfx::Projectile(this, Hand, B.Loc, B.At - Now, FMath::Max(120.f, FVector::Dist2D(Self, B.Loc) * 0.28f), bFlask ? ECBProjKind::Flask : ECBProjKind::Grenade);
+		}
+		break;
+	}
+	case ECBAbilityEffect::Nova:
+		Explode(SelfGround + FVector(0.f, 0.f, 30.f), D.Radius, D.Damage, D.Color, D.Status, D.StatusPower, D.Knock, D.Status != ECBStatus::None);
+		if (D.Status == ECBStatus::None)
+		{
+			// kinetic / slam nova: shock ring of dust, no fireball on top of the hero
+			ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), D.Radius, ECBVfxKind::Dust);
+			ACBVfx::Flash(this, SelfGround + FVector(0.f, 0.f, 80.f), D.Color, 2500.f, D.Radius * 3.f, 0.3f);
+			UCBAudio::Play(this, TEXT("support/explosion"), SelfGround, 0.7f, 1.3f);
+		}
+		break;
+
+	case ECBAbilityEffect::Zone:
+		AddZone(D.bZoneAtSelf ? SelfGround : Aim, D.ZoneKind, D.ZoneRadius, D.ZoneDps, D.ZoneDur, D.bZoneFollow, D.Color);
+		break;
+
+	case ECBAbilityEffect::Heal:
+		H->HealFraction(D.Amount);
+		ACBVfx::Burst(this, SelfGround, ECBVfxKind::Heal, FMath::Min(D.Radius, 300.f), 30);
+		ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), FMath::Min(D.Radius, 600.f), ECBVfxKind::Heal);
+		ACBVfx::Emitter(this, SelfGround, ECBVfxKind::Heal, 90.f, 1.5f, H);
+		if (D.ZoneKind != ECBZoneKind::None) AddZone(SelfGround, D.ZoneKind, D.ZoneRadius, D.ZoneDps, D.ZoneDur, true, D.Color);
+		break;
+
+	case ECBAbilityEffect::Buff:
+		Buffs.Add({ Now + D.Duration, D.BuffDamage, D.BuffFireRate, D.BuffMove, D.BuffArmor, D.BuffCrit, D.Name, D.Color });
+		if (D.BuffArmor > 0.f)
+		{
+			// defensive stance: shield bubble for the duration, zombies thrown back, short invulnerability
+			ACBFx::Spawn(W, ECBFxShape::Sphere, Self, 110.f, 120.f, 0.f, D.Color * 0.22f, D.Duration, 80.f, H);
+			Explode(SelfGround + FVector(0.f, 0.f, 30.f), 380.f, 0.f, D.Color, ECBStatus::None, 0.f, 3.f, false);
+			ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), 380.f, ECBVfxKind::Dust);
+			GrantInvulnerability(0.6f);
+			UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.8f, 0.6f);
+			ACBVfx::Emitter(this, SelfGround, ECBVfxKind::Shock, 70.f, D.Duration, H);
+		}
+		else
+		{
+			ACBFx::Spawn(W, ECBFxShape::Sphere, Self, 80.f, 160.f, 0.f, D.Color * 0.35f, 0.5f, 60.f, H);
+			// Theme the aura: cyan/ghost \u2192 cryo smoke; warm/crit hunter \u2192 shock; gold/heal \u2192 holy.
+			ECBVfxKind Aura = ECBVfxKind::Holy;
+			if (D.Color.B > D.Color.R + 0.12f) Aura = ECBVfxKind::Cryo;
+			else if (D.Color.R > D.Color.G + 0.15f) Aura = ECBVfxKind::Shock;
+			else if (D.Color.G > D.Color.R + 0.1f && D.Color.G > D.Color.B) Aura = ECBVfxKind::Heal;
+			ACBVfx::Emitter(this, SelfGround, Aura, 75.f, D.Duration, H);
+			if (Aura == ECBVfxKind::Cryo) ACBVfx::Burst(this, SelfGround, ECBVfxKind::Smoke, 100.f, 10);
+		}
+		if (D.BuffNova > 0.f) Explode(SelfGround + FVector(0.f, 0.f, 30.f), D.BuffNova, 0.f, D.Color, ECBStatus::None, 0.f, 3.f);
+		break;
+
+	case ECBAbilityEffect::Dash:
+		DoDash(D.Range, D.Damage, D.Invuln, D.Color);
+		break;
+
+	case ECBAbilityEffect::Turret:
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector At = (FVector::Dist2D(Aim, Self) > 900.f ? SelfGround + (Aim - SelfGround).GetSafeNormal2D() * 400.f : Aim);
+		const FVector SpawnAt = GroundAt(At) + FVector(0.f, 0.f, 45.f);
+		if (ACBTurret* T = W->SpawnActor<ACBTurret>(ACBTurret::StaticClass(), SpawnAt, FRotator::ZeroRotator, P))
+		{
+			T->Init(H, D.Damage * GetDamageMult(), D.Rate, D.Range, D.Chain, D.Duration, D.Color, false, 0.f);
+		}
+		ACBVfx::Burst(this, SpawnAt, ECBVfxKind::Shock, 110.f, 14);
+		ACBVfx::Burst(this, SpawnAt, ECBVfxKind::Smoke, 80.f, 8);
+		ACBVfx::Ring(this, SpawnAt - FVector(0.f, 0.f, 40.f), 160.f, ECBVfxKind::Dust);
+		ACBVfx::Flash(this, SpawnAt, D.Color, 2200.f, 600.f, 0.28f);
+		break;
+	}
+	case ECBAbilityEffect::Chain:
+	{
+		TArray<ACBZombie*> Hit;
+		ACBZombie* Cur = NearestZombie(Aim, D.Range, Hit);
+		if (!Cur) Cur = NearestZombie(Self, D.Range, Hit);
+		FVector From = H->Camera ? H->Camera->GetComponentLocation() - FVector(0.f, 0.f, 20.f) : Self;
+		for (int32 i = 0; i < D.Count && Cur; ++i)
+		{
+			const FVector To = Cur->GetActorLocation() + FVector(0.f, 0.f, 30.f);
+			ACBVfx::Lightning(this, From, To, D.Color, i == 0 ? 4.f : 3.f);
+			ACBVfx::Burst(this, To, ECBVfxKind::Shock, 60.f, 6);
+			DamageZombie(Cur, D.Damage, D.Status != ECBStatus::None ? D.Status : ECBStatus::Chill, 1.5f);
+			Hit.Add(Cur);
+			From = To;
+			Cur = NearestZombie(To, D.Range * 0.6f, Hit);
+		}
+		break;
+	}
+	case ECBAbilityEffect::Strike:
+	{
+		FVector Dir = Aim - Self;
+		Dir.Z = 0.f;
+		if (Dir.SizeSquared() < 1.f) Dir = H->GetActorForwardVector();
+		Dir = Dir.GetSafeNormal2D();
+		const FVector StartAt = Self + Dir * 300.f;
+		UCBAudio::Play(this, TEXT("support/whistle"), StartAt, 0.8f);
+		for (int32 i = 0; i < D.Count; ++i)
+		{
+			const FVector L = GroundAt(StartAt + Dir * (i * D.Spacing) + FVector(FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-60.f, 60.f), 0.f));
+			FPendingBlast B;
+			B.At = Now + D.Delay + i * 0.12f;
+			B.Loc = L + FVector(0.f, 0.f, 20.f);
+			B.Radius = D.Radius; B.Damage = D.Damage; B.Status = D.Status; B.StatusPower = D.StatusPower;
+			B.Zone = D.ZoneKind; B.ZoneRadius = D.ZoneRadius; B.ZoneDps = D.ZoneDps; B.ZoneDur = D.ZoneDur;
+			B.Color = D.Color; B.Knock = 1.5f; B.Cluster = 0;
+			Blasts.Add(B);
+			ACBFx::Spawn(W, ECBFxShape::Disc, L + FVector(0.f, 0.f, 6.f), D.Radius, D.Radius, 2.f, FLinearColor(1.f, 0.1f, 0.05f) * 0.35f, B.At - Now);
+			// missile / bomb streaking in from the sky behind the hero
+			const FVector Sky = L - Dir * 2200.f + FVector(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), 3000.f);
+			ACBVfx::Projectile(this, Sky, B.Loc, FMath::Max(0.2f, B.At - Now), 0.f, ECBProjKind::Missile);
+		}
+		break;
+	}
+	case ECBAbilityEffect::Nuke:
+	{
+		FPendingBlast B;
+		B.At = Now + D.Delay;
+		B.Loc = Aim + FVector(0.f, 0.f, 30.f);
+		B.Radius = D.Radius; B.Damage = D.Damage; B.Status = ECBStatus::Burn; B.StatusPower = 3.f;
+		B.Zone = ECBZoneKind::Fire; B.ZoneRadius = D.Radius * 0.6f; B.ZoneDps = 6.f * 12.f; B.ZoneDur = 6.f;
+		B.Color = D.Color; B.Knock = 5.f; B.Cluster = 0;
+		Blasts.Add(B);
+		ACBFx::Spawn(W, ECBFxShape::Disc, Aim + FVector(0.f, 0.f, 6.f), D.Radius, D.Radius * 0.2f, 2.f, FLinearColor(1.f, 0.05f, 0.02f), D.Delay);
+		ACBVfx::Projectile(this, Aim + FVector(-1500.f, 600.f, 6000.f), B.Loc, D.Delay, 0.f, ECBProjKind::Missile);
+		UCBAudio::Play(this, TEXT("support/missile"), Aim, 1.f);
+		break;
+	}
+	case ECBAbilityEffect::Angels:
+	{
+		H->HealFraction(D.Amount);
+		for (int32 i = 0; i < D.Count; ++i)
+		{
+			FActorSpawnParameters P;
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (ACBTurret* T = W->SpawnActor<ACBTurret>(ACBTurret::StaticClass(), Self + FVector(0.f, 0.f, 120.f), FRotator::ZeroRotator, P))
+			{
+				T->Init(H, D.Damage * GetDamageMult(), 0.3f, 1400.f, 0, D.Duration, D.Color, true, 360.f * i / FMath::Max(1, D.Count));
+			}
+		}
+		ACBVfx::Burst(this, SelfGround, ECBVfxKind::Holy, 250.f, 40);
+		ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), 500.f, ECBVfxKind::Heal);
+		ACBVfx::Flash(this, SelfGround + FVector(0.f, 0.f, 200.f), FLinearColor(1.f, 0.9f, 0.6f), 4000.f, 1500.f, 0.8f);
+		break;
+	}
+	case ECBAbilityEffect::Bastion:
+	case ECBAbilityEffect::Beam:
+	case ECBAbilityEffect::Rampage:
+	case ECBAbilityEffect::Reaper:
+	case ECBAbilityEffect::Vortex:
+	case ECBAbilityEffect::Storm:
+	{
+		if (D.Effect == ECBAbilityEffect::Bastion)
+		{
+			BastionEnd = Now + D.Duration;
+			BastionArmor = D.BuffArmor;
+			BastionLoc = SelfGround;
+			BastionRadius = D.Radius;
+		}
+		FChannel C;
+		C.Effect = D.Effect;
+		C.Def = D;
+		C.Start = Now;
+		C.NextTick = Now;
+		C.Remaining = D.Count;
+		C.Loc = (D.Effect == ECBAbilityEffect::Vortex && !D.bZoneAtSelf) ? Aim : SelfGround;
+		if (D.Effect == ECBAbilityEffect::Beam) C.Loc = Aim;
+		switch (D.Effect)
+		{
+		case ECBAbilityEffect::Rampage: C.End = Now + D.Count * D.Delay + 0.3f; InvulnUntil = FMath::Max(InvulnUntil, C.End); break;
+		case ECBAbilityEffect::Reaper:  C.End = Now + D.Count * D.Delay + 0.3f; InvulnUntil = FMath::Max(InvulnUntil, C.End); break;
+		default: C.End = Now + D.Duration; break;
+		}
+		if (D.Effect == ECBAbilityEffect::Bastion)
+			C.Fx = ACBFx::Spawn(W, ECBFxShape::Sphere, SelfGround, D.Radius, D.Radius, 0.f, D.Color * 0.35f, D.Duration, 50.f);
+		else if (D.Effect == ECBAbilityEffect::Beam)
+		{
+			C.Fx = ACBFx::Spawn(W, ECBFxShape::Pillar, Aim + FVector(0.f, 0.f, 1500.f), D.Radius * 0.55f, D.Radius * 0.55f, 3000.f, D.Color, D.Duration, 700.f);
+			ACBVfx::Flash(this, Aim + FVector(0.f, 0.f, 40.f), D.Color, 5000.f, 1200.f, 0.45f);
+			ACBVfx::Burst(this, Aim, ECBVfxKind::Fire, D.Radius * 0.8f, 16);
+			ACBVfx::Burst(this, Aim, ECBVfxKind::Smoke, D.Radius * 0.6f, 8);
+			ACBVfx::Ring(this, Aim, D.Radius * 1.2f, ECBVfxKind::Dust);
+		}
+		else if (D.Effect == ECBAbilityEffect::Vortex)
+			C.Fx = ACBFx::Spawn(W, ECBFxShape::Disc, C.Loc + FVector(0.f, 0.f, 8.f), D.Radius, D.Radius * 0.3f, 10.f, D.Color * 0.7f, D.Duration, 120.f);
+		else if (D.Effect == ECBAbilityEffect::Storm)
+			C.Fx = ACBFx::Spawn(W, ECBFxShape::Disc, SelfGround + FVector(0.f, 0.f, 900.f), D.Radius, D.Radius, 60.f, D.Color * 0.25f, D.Duration, 0.f, H);
+		Channels.Add(C);
+		break;
+	}
+	}
+}
+
+// ------------------------------------------------------------------ tick
+
+void UCBAbilityComponent::TickChannel(FChannel& C, float Now, float Dt)
+{
+	const FCBAbilityDef& D = C.Def;
+	ACBCharacter* H = GetHero();
+	UWorld* W = GetWorld();
+
+	switch (C.Effect)
+	{
+	case ECBAbilityEffect::Beam:
+	{
+		const FVector Target = ClampedAim(2200.f);
+		C.Loc = FMath::VInterpConstantTo(C.Loc, Target, Dt, D.Speed);
+		if (ACBFx* Fx = C.Fx.Get()) Fx->SetActorLocation(C.Loc + FVector(0.f, 0.f, 1500.f));
+		if (Now >= C.NextTick)
+		{
+			C.NextTick = Now + 0.2f;
+			TArray<ACBZombie*> Hit;
+			GetZombiesInRadius(C.Loc, D.Radius, Hit);
+			for (ACBZombie* Z : Hit) DamageZombie(Z, D.Damage * 0.2f, ECBStatus::Burn, 2.f);
+			ACBVfx::Burst(this, C.Loc, ECBVfxKind::Fire, D.Radius * 0.7f, 12);
+			ACBVfx::Burst(this, C.Loc, ECBVfxKind::Smoke, D.Radius * 0.55f, 6);
+			ACBVfx::Flash(this, C.Loc + FVector(0.f, 0.f, 30.f), D.Color, 2200.f, 800.f, 0.12f);
+			Shake(0.18f);
+		}
+		break;
+	}
+	case ECBAbilityEffect::Rampage:
+		if (C.Remaining > 0 && Now >= C.NextTick)
+		{
+			C.NextTick = Now + D.Delay;
+			--C.Remaining;
+			DoDash(D.Range, D.Damage, D.Delay + 0.2f, D.Color);
+			if (H)
+			{
+				const FVector P = GroundAt(H->GetActorLocation()) + FVector(0.f, 0.f, 20.f);
+				ACBVfx::Ring(this, P, 240.f, ECBVfxKind::Dust);
+				ACBVfx::Burst(this, P, ECBVfxKind::Blood, 100.f, 10);
+				ACBVfx::Flash(this, P + FVector(0.f, 0.f, 40.f), D.Color, 1600.f, 500.f, 0.18f);
+			}
+			if (C.Remaining == 0 && H)
+			{
+				const FVector Fin = GroundAt(H->GetActorLocation()) + FVector(0.f, 0.f, 30.f);
+				Explode(Fin, 450.f, D.Damage, D.Color, ECBStatus::None, 0.f, 3.f);
+				ACBVfx::Burst(this, Fin, ECBVfxKind::Dust, 220.f, 20);
+				ACBVfx::Ring(this, Fin, 420.f, ECBVfxKind::Dust);
+			}
+		}
+		break;
+
+	case ECBAbilityEffect::Reaper:
+		if (C.Remaining > 0 && Now >= C.NextTick && H)
+		{
+			C.NextTick = Now + D.Delay;
+			--C.Remaining;
+			TArray<ACBZombie*> None;
+			if (ACBZombie* Z = NearestZombie(H->GetActorLocation(), D.Range, None))
+			{
+				const FVector From = H->GetActorLocation();
+				const FVector Behind = Z->GetActorLocation() + (Z->GetActorLocation() - From).GetSafeNormal2D() * 110.f;
+				H->SetActorLocation(FVector(Behind.X, Behind.Y, FMath::Max(Behind.Z, From.Z)), true, nullptr, ETeleportType::TeleportPhysics);
+				ACBFx::SpawnBeam(W, From, H->GetActorLocation(), 4.f, D.Color * 0.6f, 0.2f, 120.f);
+				ACBVfx::Burst(this, Z->GetActorLocation(), ECBVfxKind::Blood, 60.f, 6);
+				DamageZombie(Z, D.Damage);
+				Shake(0.25f);
+			}
+		}
+		break;
+
+	case ECBAbilityEffect::Bastion:
+		if (Now >= C.NextTick)
+		{
+			C.NextTick = Now + 0.25f;
+			TArray<ACBZombie*> Hit;
+			GetZombiesInRadius(C.Loc, D.Radius, Hit);
+			for (ACBZombie* Z : Hit)
+			{
+				DamageZombie(Z, D.Damage * 0.25f, ECBStatus::Burn, 1.5f);
+				Z->ApplyKnock((Z->GetActorLocation() - C.Loc).GetSafeNormal2D() * 700.f + FVector(0.f, 0.f, 150.f));
+				Z->Stagger(0.4f);
+				ACBVfx::Lightning(this, C.Loc + FVector(0.f, 0.f, 120.f), Z->GetActorLocation(), D.Color, 2.f);
+			}
+			// standing inside the bastion patches you up
+			if (H && FVector::Dist2D(H->GetActorLocation(), C.Loc) <= D.Radius) H->HealFraction(0.006f);
+		}
+		break;
+
+	case ECBAbilityEffect::Vortex:
+	{
+		if (D.bZoneAtSelf && H) C.Loc = GroundAt(H->GetActorLocation());
+		TArray<ACBZombie*> Hit;
+		GetZombiesInRadius(C.Loc, D.Radius, Hit);
+		for (ACBZombie* Z : Hit)
+		{
+			FVector ToC = C.Loc - Z->GetActorLocation();
+			ToC.Z = 0.f;
+			if (ToC.Size() > 80.f) Z->ApplyPull(ToC.GetSafeNormal() * D.Pull);
+		}
+		if (Now >= C.NextTick)
+		{
+			C.NextTick = Now + 0.25f;
+			for (ACBZombie* Z : Hit) DamageZombie(Z, D.Damage * 0.25f, ECBStatus::Toxin, 1.5f);
+			ACBVfx::Burst(this, C.Loc, ECBVfxKind::Toxic, D.Radius * 0.7f, 6);
+		}
+		break;
+	}
+	case ECBAbilityEffect::Storm:
+		if (Now >= C.NextTick && H)
+		{
+			C.NextTick = Now + 1.f / FMath::Max(0.5f, D.Rate);
+			TArray<ACBZombie*> Hit;
+			GetZombiesInRadius(H->GetActorLocation(), D.Radius, Hit);
+			if (Hit.Num() > 0)
+			{
+				ACBZombie* Z = Hit[FMath::RandRange(0, Hit.Num() - 1)];
+				const FVector P = Z->GetActorLocation();
+				ACBVfx::Lightning(this, P + FVector(FMath::FRandRange(-200.f, 200.f), FMath::FRandRange(-200.f, 200.f), 1600.f), P, D.Color, 6.f);
+				ACBVfx::Burst(this, P, ECBVfxKind::Shock, 160.f, 14);
+				ACBVfx::Ring(this, GroundAt(P) + FVector(0.f, 0.f, 15.f), 200.f, ECBVfxKind::Dust);
+				UCBAudio::Play(this, TEXT("support/explosion"), P, 0.5f, 1.6f);
+				Explode(P, 160.f, D.Damage, D.Color, ECBStatus::Chill, 1.f, 0.5f, false);
+			}
+		}
+		break;
+
+	default:
+		break;
+	}
+}
+
+void UCBAbilityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	Buffs.RemoveAll([Now](const FTimedBuff& B) { return Now >= B.End; });
+	UpdateAimPreview();
+
+	// pending explosions (grenades, strikes, nukes)
+	for (int32 i = Blasts.Num() - 1; i >= 0; --i)
+	{
+		if (Now < Blasts[i].At) continue;
+		const FPendingBlast B = Blasts[i];
+		Blasts.RemoveAtSwap(i);
+		Explode(B.Loc, B.Radius, B.Damage, B.Color, B.Status, B.StatusPower, B.Knock);
+		if (B.Zone != ECBZoneKind::None) AddZone(GroundAt(B.Loc), B.Zone, B.ZoneRadius, B.ZoneDps, B.ZoneDur, false, B.Color);
+		for (int32 k = 0; k < B.Cluster; ++k)
+		{
+			FPendingBlast Sub = B;
+			Sub.At = Now + 0.25f + k * 0.08f;
+			Sub.Loc = GroundAt(B.Loc + FVector(FMath::FRandRange(-260.f, 260.f), FMath::FRandRange(-260.f, 260.f), 0.f)) + FVector(0.f, 0.f, 20.f);
+			Sub.Radius = B.Radius * 0.8f;
+			Sub.Cluster = 0;
+			Sub.Zone = ECBZoneKind::None;
+			Blasts.Add(Sub);
+		}
+	}
+
+	// damage / heal zones
+	ACBCharacter* H = GetHero();
+	for (int32 i = Zones.Num() - 1; i >= 0; --i)
+	{
+		FActiveZone& Z = Zones[i];
+		if (Now >= Z.End)
+		{
+			Zones.RemoveAtSwap(i);
+			continue;
+		}
+		if (Z.bFollow && H) Z.Loc = GroundAt(H->GetActorLocation());
+		if (Now < Z.NextTick) continue;
+		Z.NextTick = Now + 0.25f;
+
+		if (Z.bHeal)
+		{
+			if (H && FVector::Dist2D(H->GetActorLocation(), Z.Loc) <= Z.Radius) H->HealFraction(0.01f);
+			continue;
+		}
+		const ECBStatus St = Z.Kind == ECBZoneKind::Fire ? ECBStatus::Burn : Z.Kind == ECBZoneKind::Toxin ? ECBStatus::Toxin : ECBStatus::Chill;
+		TArray<ACBZombie*> Hit;
+		GetZombiesInRadius(Z.Loc, Z.Radius, Hit);
+		for (ACBZombie* Zm : Hit) DamageZombie(Zm, Z.Dps * 0.25f, St, Z.Kind == ECBZoneKind::Cryo ? 3.f : 1.5f);
+	}
+
+	for (int32 i = Channels.Num() - 1; i >= 0; --i)
+	{
+		if (Now >= Channels[i].End)
+		{
+			Channels.RemoveAtSwap(i);
+			continue;
+		}
+		TickChannel(Channels[i], Now, DeltaTime);
+	}
+}

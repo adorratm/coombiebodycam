@@ -1,0 +1,661 @@
+#include "CBSupport.h"
+
+#include "CBAbilityComponent.h"
+#include "CBAudio.h"
+#include "CBCharacter.h"
+#include "CBPickup.h"
+#include "CBVfx.h"
+#include "CBZombie.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+
+namespace CBSupport
+{
+	ECBSupportKind ForOperator(ECBOperator Op)
+	{
+		switch (Op)
+		{
+		case ECBOperator::Ironclad: case ECBOperator::Reis: return ECBSupportKind::Jet;
+		case ECBOperator::Warden: return ECBSupportKind::Heli;
+		case ECBOperator::Havoc: return ECBSupportKind::Artillery;
+		case ECBOperator::Ghost: case ECBOperator::Sahin: return ECBSupportKind::Siha;
+		case ECBOperator::Valkyrie: return ECBSupportKind::Supply;
+		case ECBOperator::Tox: case ECBOperator::Cadi: return ECBSupportKind::Duster;
+		case ECBOperator::Breaker: case ECBOperator::Kasap: return ECBSupportKind::Dolmus;
+		case ECBOperator::Spark: return ECBSupportKind::Trafo;
+		default: return ECBSupportKind::Jet;
+		}
+	}
+	float Cooldown(ECBSupportKind K)
+	{
+		switch (K)
+		{
+		case ECBSupportKind::Jet: return 26.f;
+		case ECBSupportKind::Heli: return 24.f;
+		case ECBSupportKind::Artillery: return 22.f;
+		case ECBSupportKind::Siha: return 18.f;
+		case ECBSupportKind::Supply: return 45.f;
+		case ECBSupportKind::Duster: return 24.f;
+		case ECBSupportKind::Dolmus: return 20.f;
+		default: return 22.f;
+		}
+	}
+	const TCHAR* Key(ECBSupportKind K)
+	{
+		static const TCHAR* Keys[] = { TEXT("jet"), TEXT("heli"), TEXT("artillery"), TEXT("siha"), TEXT("supply"), TEXT("duster"), TEXT("dolmus"), TEXT("trafo") };
+		return Keys[(int32)K];
+	}
+	const TCHAR* Name(ECBSupportKind K)
+	{
+		static const TCHAR* Names[] = { TEXT("JET BOMBARDIMANI"), TEXT("TAARRUZ HELIKOPTERI"), TEXT("TOPCU ATISI"), TEXT("SIHA"), TEXT("IKMAL PAKETI"), TEXT("ILACLAMA UCAGI"), TEXT("DOLMUS"), TEXT("TRAFO") };
+		return Names[(int32)K];
+	}
+	static const TCHAR* Lines[8][2] = {
+		{ TEXT("\u0130ki g\u00F6z\u00FCm, ayd\u0131nlat hele \u015Furalar\u0131!"), TEXT("Anla\u015F\u0131ld\u0131, \u015Fahin geliyor. Ba\u015F\u0131n\u0131z\u0131 e\u011Fin!") },
+		{ TEXT("Kirvem, \u015Furalar\u0131 bir ayd\u0131nlat hele!"), TEXT("Kirve geliyor, tar\u0131yoruz!") },
+		{ TEXT("Top\u00E7u abi, koordinatlar\u0131 att\u0131m, yak gitsin!"), TEXT("At\u0131\u015F serbest, mermiler yolda!") },
+		{ TEXT("S\u0130HA, hedefler i\u015Faretli. Vur hepsini!"), TEXT("Hedefler kilitlendi, angajman ba\u015Flad\u0131.") },
+		{ TEXT("Karde\u015Fim bir paket at, mermi bitti burada!"), TEXT("Paket yolda, sinyal duman\u0131n\u0131 yak\u0131n!") },
+		{ TEXT("Day\u0131, \u015Fu tarlay\u0131 bir ila\u00E7la, ha\u015Fere bast\u0131!"), TEXT("\u0130la\u00E7lama ba\u015Fl\u0131yor ye\u011Fenim, maskeni tak!") },
+		{ TEXT("Kaptan, m\u00FCsait bir yerde zombileri indir!"), TEXT("Arkaya do\u011Fru ilerleyelim beyler, bas\u0131yorum!") },
+		{ TEXT("Usta, \u015Falteri indir, trafoyu sal!"), TEXT("Trafo geliyor, sigortalar atacak, uzak dur!") } };
+	static const TCHAR* Callsign[8] = { TEXT("\u015EAH\u0130N-1"), TEXT("K\u0130RVE"), TEXT("BATARYA"), TEXT("S\u0130HA KONTROL"), TEXT("\u0130KMAL"), TEXT("DAYI"), TEXT("KAPTAN"), TEXT("USTA") };
+}
+
+static UStaticMesh* Shape(const TCHAR* N)
+{
+	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), N, N));
+}
+
+ACBSupport::ACBSupport()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+	Vehicle = CreateDefaultSubobject<USceneComponent>(TEXT("Vehicle"));
+	Vehicle->SetupAttachment(Root);
+	Vehicle->SetUsingAbsoluteLocation(true);
+	Vehicle->SetUsingAbsoluteRotation(true);
+	Vehicle->SetVisibility(false, true);
+}
+
+ACBSupport* ACBSupport::Call(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget)
+{
+	if (!InCaller || !InCaller->GetWorld()) return nullptr;
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACBSupport* S = InCaller->GetWorld()->SpawnActor<ACBSupport>(ACBSupport::StaticClass(), FTransform(InTarget), P);
+	if (S) S->Begin(InCaller, InKind, InTarget);
+	return S;
+}
+
+float ACBSupport::Power() const
+{
+	if (!Caller || !Caller->Abilities) return 1.f;
+	const int32 Sum = Caller->Abilities->GetLevel(0) + Caller->Abilities->GetLevel(1) + Caller->Abilities->GetLevel(2);
+	return 1.f + 0.09f * FMath::Max(0, Sum - 3);
+}
+
+static FVector GroundAt(UWorld* W, const FVector& P)
+{
+	FHitResult Hit;
+	FCollisionObjectQueryParams Q(ECC_WorldStatic);
+	if (W && W->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 3000.f), P - FVector(0.f, 0.f, 6000.f), Q)) return Hit.ImpactPoint;
+	return P;
+}
+
+void ACBSupport::Begin(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget)
+{
+	Caller = InCaller;
+	Kind = InKind;
+	Target = GroundAt(GetWorld(), InTarget);
+	// vehicles cross the target sideways so nothing drives / bombs through the caller
+	const FVector ToT = (Target - Caller->GetActorLocation()).GetSafeNormal2D();
+	Dir = FVector::CrossProduct(ToT.IsNearlyZero() ? FVector::ForwardVector : ToT, FVector::UpVector).GetSafeNormal();
+	if (FMath::RandBool()) Dir = -Dir;
+
+	switch (Kind)
+	{
+	case ECBSupportKind::Jet: ArriveAt = 4.6f; Life = 8.f; break;
+	case ECBSupportKind::Heli: ArriveAt = 5.0f; Life = 20.f; break;
+	case ECBSupportKind::Artillery: ArriveAt = 4.4f; Life = 11.f; break;
+	case ECBSupportKind::Siha: ArriveAt = 4.2f; Life = 16.f; break;
+	case ECBSupportKind::Supply: ArriveAt = 4.8f; Life = 32.f; break;
+	case ECBSupportKind::Duster: ArriveAt = 4.4f; Life = 16.f; break;
+	case ECBSupportKind::Dolmus: ArriveAt = 4.2f; Life = 8.f; break;
+	case ECBSupportKind::Trafo: ArriveAt = 4.2f; Life = 14.f; break;
+	}
+
+	// caller keys the radio (left hand to the chest), voice + subtitle
+	Caller->StartRadioCall(2.4f);
+	UCBAudio::Play2D(this, FString::Printf(TEXT("voice/%s_call"), CBSupport::Key(Kind)), 1.f);
+	Caller->SetRadioSubtitle(TEXT("SEN"), CBSupport::Lines[(int32)Kind][0], 2.9f);
+	// target marker: signal smoke + a flare ring
+	Smoke = ACBVfx::Emitter(this, Target + FVector(0.f, 0.f, 20.f), Kind == ECBSupportKind::Supply ? ECBVfxKind::Heal : ECBVfxKind::Smoke, 90.f, ArriveAt + 3.f);
+	ACBVfx::Ring(this, Target + FVector(0.f, 0.f, 8.f), 380.f, ECBVfxKind::Fire);
+	ACBVfx::Flash(this, Target + FVector(0.f, 0.f, 40.f), FLinearColor(1.f, 0.25f, 0.15f), 2500.f, 700.f, ArriveAt);
+	BuildVehicle();
+	Vehicle->SetVisibility(false, true);
+}
+
+UStaticMeshComponent* ACBSupport::Part(UStaticMesh* M, const FVector& Loc, const FRotator& Rot, const FVector& ScaleM, const FLinearColor& Color, float Metal)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(M);
+	C->SetupAttachment(Vehicle);
+	C->SetRelativeLocation(Loc * 100.f);
+	C->SetRelativeRotation(Rot);
+	C->SetRelativeScale3D(ScaleM);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetGenerateOverlapEvents(false);
+	C->SetCastShadow(true);
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+	{
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, C);
+		MID->SetVectorParameterValue(TEXT("Color"), Color);
+		C->SetMaterial(0, MID);
+	}
+	C->RegisterComponent();
+	return C;
+}
+
+void ACBSupport::BuildVehicle()
+{
+	UStaticMesh* Cube = Shape(TEXT("Cube"));
+	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
+	UStaticMesh* Sph = Shape(TEXT("Sphere"));
+	UStaticMesh* Cone = Shape(TEXT("Cone"));
+	const FRotator AlongX(-90.f, 0.f, 0.f); // cylinder / cone axis Z -> X
+	const FLinearColor Glass(0.03f, 0.04f, 0.05f);
+	const FLinearColor Black(0.02f, 0.02f, 0.02f);
+
+	auto Plane = [&](const FLinearColor& Body, bool bCargoPlane)
+	{
+		Part(Cyl, FVector(0, 0, 0), AlongX, FVector(bCargoPlane ? 1.4f : 0.95f, bCargoPlane ? 1.4f : 0.95f, bCargoPlane ? 11.f : 9.f), Body);
+		Part(Cone, FVector(bCargoPlane ? 5.9f : 5.0f, 0, 0), AlongX, FVector(0.95f, 0.95f, 1.4f), Body);
+		Part(Sph, FVector(bCargoPlane ? 4.8f : 2.4f, 0, bCargoPlane ? 0.45f : 0.42f), FRotator::ZeroRotator, FVector(1.6f, 0.62f, 0.5f), Glass);
+		Part(Cube, FVector(bCargoPlane ? 0.4f : -0.8f, 0, bCargoPlane ? 0.55f : 0.f), FRotator(0, bCargoPlane ? 0.f : 8.f, 0), FVector(bCargoPlane ? 2.2f : 3.0f, bCargoPlane ? 22.f : 9.6f, 0.14f), Body);
+		Part(Cube, FVector(bCargoPlane ? -5.2f : -4.1f, 0, 1.0f), FRotator(0, 0, 0), FVector(1.6f, 0.12f, 2.0f), Body);
+		Part(Cube, FVector(bCargoPlane ? -5.2f : -4.1f, 0, 0.2f), FRotator::ZeroRotator, FVector(1.2f, bCargoPlane ? 7.f : 3.8f, 0.1f), Body);
+		if (bCargoPlane)
+		{
+			for (int32 s = -1; s <= 1; s += 2)
+				for (int32 e = 1; e <= 2; ++e)
+					Part(Cyl, FVector(1.f, s * 2.8f * e, 0.15f), AlongX, FVector(0.6f, 0.6f, 1.8f), Body * 0.7f);
+		}
+		else Part(Cyl, FVector(-4.7f, 0, 0), AlongX, FVector(0.7f, 0.7f, 0.4f), FLinearColor(0.08f, 0.06f, 0.05f));
+	};
+
+	switch (Kind)
+	{
+	case ECBSupportKind::Jet: Plane(FLinearColor(0.3f, 0.32f, 0.34f), false); break;
+	case ECBSupportKind::Supply: Plane(FLinearColor(0.28f, 0.31f, 0.24f), true); break;
+	case ECBSupportKind::Duster:
+	{
+		const FLinearColor Y(0.85f, 0.62f, 0.08f);
+		Part(Cyl, FVector(0, 0, 0), AlongX, FVector(0.8f, 0.8f, 6.f), Y);
+		Part(Cube, FVector(0.6f, 0, 0.7f), FRotator::ZeroRotator, FVector(1.4f, 10.f, 0.08f), Y);
+		Part(Cube, FVector(0.6f, 0, -0.4f), FRotator::ZeroRotator, FVector(1.4f, 9.f, 0.08f), Y);
+		Part(Sph, FVector(1.0f, 0, 0.55f), FRotator::ZeroRotator, FVector(1.0f, 0.55f, 0.45f), Glass);
+		Part(Cube, FVector(-2.8f, 0, 0.6f), FRotator::ZeroRotator, FVector(1.0f, 0.08f, 1.2f), Y);
+		Part(Cube, FVector(-2.8f, 0, 0.1f), FRotator::ZeroRotator, FVector(0.9f, 3.2f, 0.08f), Y);
+		Rotor = Part(Cyl, FVector(3.1f, 0, 0), FRotator(0, 0, 90), FVector(2.2f, 2.2f, 0.03f), Black);
+		Rotor->SetRelativeRotation(FRotator(0.f, 90.f, 90.f));
+		// spray bar
+		Part(Cyl, FVector(0.2f, 0, -0.6f), FRotator(0, 0, 90), FVector(0.06f, 0.06f, 8.f), Black);
+		break;
+	}
+	case ECBSupportKind::Heli:
+	{
+		const FLinearColor O(0.19f, 0.22f, 0.15f);
+		Part(Sph, FVector(0, 0, 0), FRotator::ZeroRotator, FVector(4.2f, 2.0f, 2.1f), O);
+		Part(Sph, FVector(1.3f, 0, 0.2f), FRotator::ZeroRotator, FVector(1.9f, 1.7f, 1.4f), Glass);
+		Part(Cyl, FVector(-4.2f, 0, 0.35f), AlongX, FVector(0.42f, 0.42f, 5.f), O);
+		Part(Cube, FVector(-6.5f, 0, 1.0f), FRotator(-18.f, 0, 0), FVector(0.9f, 0.1f, 1.7f), O);
+		Part(Cube, FVector(-5.8f, 0, 0.35f), FRotator::ZeroRotator, FVector(0.6f, 2.2f, 0.08f), O);
+		Part(Cyl, FVector(0, 0, 1.15f), FRotator::ZeroRotator, FVector(0.35f, 0.35f, 0.5f), Black);
+		Rotor = Part(Cyl, FVector(0, 0, 1.45f), FRotator::ZeroRotator, FVector(11.f, 11.f, 0.02f), FLinearColor(0.03f, 0.03f, 0.03f));
+		TailRotor = Part(Cyl, FVector(-6.6f, 0.25f, 0.9f), FRotator(0, 0, 90), FVector(1.7f, 1.7f, 0.03f), FLinearColor(0.03f, 0.03f, 0.03f));
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			Part(Cube, FVector(0.2f, s * 1.05f, -1.25f), FRotator::ZeroRotator, FVector(3.8f, 0.12f, 0.12f), Black);
+			Part(Cube, FVector(0.9f, s * 0.95f, -0.9f), FRotator::ZeroRotator, FVector(0.1f, 0.1f, 0.7f), Black);
+			Part(Cube, FVector(-0.6f, s * 0.95f, -0.9f), FRotator::ZeroRotator, FVector(0.1f, 0.1f, 0.7f), Black);
+			// stub wings with rocket pods
+			Part(Cube, FVector(-0.3f, s * 1.5f, -0.1f), FRotator::ZeroRotator, FVector(0.8f, 1.4f, 0.1f), O);
+			Part(Cyl, FVector(-0.2f, s * 2.0f, -0.35f), AlongX, FVector(0.4f, 0.4f, 1.3f), Black);
+		}
+		// chin gun
+		Part(Cyl, FVector(2.6f, 0, -0.75f), AlongX, FVector(0.12f, 0.12f, 1.2f), Black);
+		break;
+	}
+	case ECBSupportKind::Siha:
+	{
+		const FLinearColor W(0.62f, 0.64f, 0.66f);
+		Part(Cyl, FVector(0, 0, 0), AlongX, FVector(0.55f, 0.55f, 6.5f), W);
+		Part(Sph, FVector(3.2f, 0, 0.05f), FRotator::ZeroRotator, FVector(0.8f, 0.55f, 0.6f), W);
+		Part(Cube, FVector(0.3f, 0, 0.25f), FRotator::ZeroRotator, FVector(1.0f, 12.f, 0.1f), W);
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			Part(Cyl, FVector(-0.2f, s * 1.3f, 0.2f), AlongX, FVector(0.18f, 0.18f, 4.4f), W);
+			Part(Cube, FVector(-2.4f, s * 1.3f, 0.6f), FRotator(0, 0, s * 35.f), FVector(0.8f, 0.08f, 1.0f), W);
+			Part(Cyl, FVector(0.4f, s * 2.6f, -0.35f), AlongX, FVector(0.22f, 0.22f, 1.4f), FLinearColor(0.1f, 0.1f, 0.1f));
+		}
+		Part(Sph, FVector(2.4f, 0, -0.4f), FRotator::ZeroRotator, FVector(0.45f, 0.45f, 0.45f), FLinearColor(0.05f, 0.05f, 0.06f));
+		Rotor = Part(Cyl, FVector(-3.35f, 0, 0), FRotator(0, 0, 90), FVector(1.7f, 1.7f, 0.03f), FLinearColor(0.08f, 0.08f, 0.08f));
+		Rotor->SetRelativeRotation(FRotator(0.f, 90.f, 90.f));
+		break;
+	}
+	case ECBSupportKind::Dolmus:
+	{
+		const FLinearColor Y(0.9f, 0.7f, 0.08f);
+		Part(Cube, FVector(0, 0, 1.4f), FRotator::ZeroRotator, FVector(5.4f, 2.1f, 2.2f), Y);
+		Part(Cube, FVector(-0.2f, 0, 1.95f), FRotator::ZeroRotator, FVector(4.6f, 2.14f, 0.62f), Glass);
+		Part(Cube, FVector(2.62f, 0, 1.9f), FRotator(-12.f, 0, 0), FVector(0.1f, 1.9f, 0.85f), Glass);
+		Part(Cube, FVector(0, 0, 0.75f), FRotator::ZeroRotator, FVector(5.45f, 2.15f, 0.12f), FLinearColor(0.08f, 0.08f, 0.08f));
+		Part(Cube, FVector(2.75f, 0, 0.55f), FRotator::ZeroRotator, FVector(0.2f, 2.1f, 0.35f), FLinearColor(0.15f, 0.15f, 0.16f), 0.8f);
+		Part(Cube, FVector(0.5f, 0, 2.6f), FRotator::ZeroRotator, FVector(0.9f, 0.5f, 0.2f), FLinearColor(0.95f, 0.95f, 0.9f));
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			Part(Sph, FVector(2.72f, s * 0.75f, 0.95f), FRotator::ZeroRotator, FVector(0.22f, 0.22f, 0.22f), FLinearColor(3.f, 3.f, 2.6f));
+			for (int32 f = -1; f <= 1; f += 2)
+				Part(Cyl, FVector(f * 1.75f, s * 1.0f, 0.38f), FRotator(0, 0, 90), FVector(0.76f, 0.76f, 0.3f), Black);
+		}
+		break;
+	}
+	case ECBSupportKind::Trafo:
+	{
+		const FLinearColor G(0.36f, 0.38f, 0.36f);
+		Part(Cube, FVector(0, 0, 1.1f), FRotator::ZeroRotator, FVector(1.6f, 1.4f, 2.2f), G, 0.7f);
+		for (int32 i = -2; i <= 2; ++i) Part(Cube, FVector(0, i * 0.28f, 1.0f), FRotator::ZeroRotator, FVector(1.8f, 0.05f, 1.6f), G * 0.8f, 0.7f);
+		for (int32 i = -1; i <= 1; ++i)
+		{
+			Part(Cyl, FVector(i * 0.45f, 0, 2.45f), FRotator::ZeroRotator, FVector(0.18f, 0.18f, 0.55f), FLinearColor(0.75f, 0.55f, 0.35f));
+			Part(Sph, FVector(i * 0.45f, 0, 2.75f), FRotator::ZeroRotator, FVector(0.14f, 0.14f, 0.14f), FLinearColor(0.2f, 0.6f, 1.6f));
+		}
+		Part(Cube, FVector(0.81f, 0, 1.5f), FRotator::ZeroRotator, FVector(0.02f, 0.6f, 0.5f), FLinearColor(0.9f, 0.75f, 0.05f));
+		break;
+	}
+	case ECBSupportKind::Artillery: default: break;
+	}
+
+	if (Kind == ECBSupportKind::Supply)
+	{
+		Cargo = NewObject<UStaticMeshComponent>(this);
+		Cargo->SetStaticMesh(Cube);
+		Cargo->SetupAttachment(Root);
+		Cargo->SetUsingAbsoluteLocation(true);
+		Cargo->SetRelativeScale3D(FVector(1.2f, 1.2f, 0.9f));
+		Cargo->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Cargo);
+			MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.2f, 0.24f, 0.14f));
+			Cargo->SetMaterial(0, MID);
+		}
+		Cargo->RegisterComponent();
+		Cargo->SetVisibility(false);
+		Chute = NewObject<UStaticMeshComponent>(this);
+		Chute->SetStaticMesh(Sph);
+		Chute->SetupAttachment(Cargo);
+		Chute->SetUsingAbsoluteScale(true);
+		Chute->SetRelativeLocation(FVector(0.f, 0.f, 520.f));
+		Chute->SetRelativeScale3D(FVector(6.f, 6.f, 2.4f));
+		Chute->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, Chute);
+			MID->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 0.32f, 0.08f));
+			Chute->SetMaterial(0, MID);
+		}
+		Chute->RegisterComponent();
+		Chute->SetVisibility(false);
+	}
+	if (Kind == ECBSupportKind::Supply) Vehicle->SetRelativeScale3D(FVector(1.f));
+}
+
+void ACBSupport::Damage(const FVector& Loc, float Radius, float Amount, ECBStatus Status, float Knock, bool bVisual)
+{
+	if (Caller && Caller->Abilities)
+	{
+		const FLinearColor C = Status == ECBStatus::Toxin ? FLinearColor(0.4f, 1.f, 0.2f) : FLinearColor(1.f, 0.5f, 0.15f);
+		Caller->Abilities->Explode(Loc, Radius, Amount, C, Status, 1.f, Knock, bVisual);
+	}
+	else if (bVisual) ACBVfx::Explosion(this, Loc, Radius);
+}
+
+ACBZombie* ACBSupport::PickTarget(const FVector& Around, float Radius, bool bStrongest) const
+{
+	ACBZombie* Best = nullptr;
+	float BestScore = -1.f;
+	for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+	{
+		ACBZombie* Z = *It;
+		if (!Z || Z->IsDead()) continue;
+		const float D = FVector::Dist2D(Z->GetActorLocation(), Around);
+		if (D > Radius) continue;
+		const float Score = bStrongest ? Z->Health + (Z->IsBoss() ? 100000.f : 0.f) : (Radius - D) + FMath::FRand() * Radius * 0.6f;
+		if (Score > BestScore) { BestScore = Score; Best = Z; }
+	}
+	return Best;
+}
+
+void ACBSupport::Bullet(const FVector& From, ACBZombie* Z, float Amount)
+{
+	if (!Z) return;
+	const FVector To = Z->GetActorLocation() + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-20.f, 50.f));
+	ACBVfx::Lightning(this, From, To, FLinearColor(3.f, 2.2f, 0.8f), 1.6f);
+	ACBVfx::Impact(this, To, (From - To).GetSafeNormal(), true);
+	if (Caller && Caller->Abilities) Caller->Abilities->DamageZombie(Z, Amount);
+	// misses chew up the ground around them
+	const FVector G = GroundAt(GetWorld(), To + FVector(FMath::FRandRange(-120.f, 120.f), FMath::FRandRange(-120.f, 120.f), 0.f));
+	ACBVfx::Impact(this, G, FVector::UpVector, false);
+}
+
+void ACBSupport::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	Age += Dt;
+	if (!bReplied && Age >= 3.0f)
+	{
+		bReplied = true;
+		UCBAudio::Play2D(this, FString::Printf(TEXT("voice/%s_reply"), CBSupport::Key(Kind)), 0.95f);
+		if (Caller) Caller->SetRadioSubtitle(CBSupport::Callsign[(int32)Kind], CBSupport::Lines[(int32)Kind][1], 3.2f);
+	}
+	TickVehicle(Age - ArriveAt, Dt);
+	if (Age > ArriveAt + Life)
+	{
+		for (int32 Id : Clouds) ACBVfx::StopEmitter(this, Id);
+		if (Smoke >= 0) ACBVfx::StopEmitter(this, Smoke);
+		Destroy();
+	}
+}
+
+void ACBSupport::TickVehicle(float T, float Dt)
+{
+	UWorld* W = GetWorld();
+	const float P = Power();
+	const FRotator Face = Dir.Rotation();
+	auto Show = [&](bool b) { if (Vehicle->IsVisible() != b) Vehicle->SetVisibility(b, true); };
+	if (Rotor) Rotor->AddLocalRotation(FRotator(0.f, (Kind == ECBSupportKind::Heli ? 1500.f : 0.f) * Dt, 0.f));
+	if (Rotor && Kind != ECBSupportKind::Heli) Rotor->AddLocalRotation(FRotator(0.f, 0.f, 2400.f * Dt));
+	if (TailRotor) TailRotor->AddLocalRotation(FRotator(0.f, 0.f, 2600.f * Dt));
+
+	switch (Kind)
+	{
+	case ECBSupportKind::Jet:
+	case ECBSupportKind::Supply:
+	case ECBSupportKind::Duster:
+	{
+		const float Speed = Kind == ECBSupportKind::Jet ? 9500.f : (Kind == ECBSupportKind::Supply ? 5200.f : 4200.f);
+		const float Alt = Kind == ECBSupportKind::Jet ? 2600.f : (Kind == ECBSupportKind::Supply ? 3600.f : 750.f);
+		const FVector Pos = Target + Dir * (T * Speed) + FVector(0.f, 0.f, Alt);
+		const bool bOn = T > -2.2f && T < 2.4f;
+		Show(bOn);
+		const float Bank = Kind == ECBSupportKind::Jet ? FMath::Sin(T * 1.4f) * 12.f : 0.f;
+		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(Kind == ECBSupportKind::Jet ? -3.f : 0.f, Face.Yaw, Bank));
+		if (bOn && NextTick <= Age)
+		{
+			NextTick = Age + 0.035f;
+			// contrail / exhaust
+			if (Kind == ECBSupportKind::Jet) ACBVfx::MuzzleSmoke(this, Pos - Dir * 520.f, -Dir);
+		}
+		if (NextVoice == 0.f && T > -1.6f)
+		{
+			NextVoice = 1.f;
+			UCBAudio::Play(this, Kind == ECBSupportKind::Jet ? TEXT("support/jet") : TEXT("support/heli"), Target + FVector(0.f, 0.f, 600.f), Kind == ECBSupportKind::Jet ? 1.6f : 1.1f, Kind == ECBSupportKind::Jet ? 1.f : 0.7f);
+		}
+		if (Kind == ECBSupportKind::Jet)
+		{
+			// stick of 7 bombs released just before the target, walking across it
+			while (Dropped < 7 && T >= -0.55f + Dropped * 0.13f)
+			{
+				const FVector From = Pos - FVector(0.f, 0.f, 120.f);
+				const FVector To = GroundAt(W, Target + Dir * ((Dropped - 3) * 360.f + 260.f) + FVector::CrossProduct(Dir, FVector::UpVector) * FMath::FRandRange(-160.f, 160.f));
+				++Dropped;
+				TWeakObjectPtr<ACBSupport> Self(this);
+				const float Dmg = 280.f * P;
+				ACBVfx::Projectile(this, From, To, 0.95f, 0.f, ECBProjKind::Missile, [Self, To, Dmg]()
+				{
+					if (Self.IsValid()) Self->Damage(To, 430.f, Dmg, ECBStatus::Burn, 2.2f);
+				});
+				UCBAudio::Play(this, TEXT("support/whistle"), To, 0.7f, FMath::FRandRange(0.9f, 1.15f));
+			}
+		}
+		else if (Kind == ECBSupportKind::Supply)
+		{
+			if (!Cargo) break;
+			if (Dropped == 0 && T >= 0.f)
+			{
+				Dropped = 1;
+				Cargo->SetWorldLocation(Pos - FVector(0.f, 0.f, 250.f));
+				Cargo->SetVisibility(true);
+				CargoVel = Dir * 900.f;
+			}
+			if (Dropped == 1 && !bCargoLanded)
+			{
+				const float ChuteOpen = FMath::Clamp((T - 0.6f) / 0.5f, 0.f, 1.f);
+				if (Chute) { Chute->SetVisibility(ChuteOpen > 0.f); Chute->SetRelativeScale3D(FVector(6.f, 6.f, 2.4f) * FMath::Max(0.05f, ChuteOpen)); }
+				const float Fall = FMath::Lerp(1400.f, 380.f, ChuteOpen);
+				CargoVel = FMath::VInterpTo(CargoVel, FVector(0.f, 0.f, -Fall), Dt, 2.f);
+				FVector L = Cargo->GetComponentLocation() + CargoVel * Dt;
+				// steer gently onto the smoke
+				L += (Target - L).GetSafeNormal2D() * 120.f * Dt;
+				const FVector G = GroundAt(W, L);
+				Cargo->SetWorldRotation(FRotator(FMath::Sin(Age * 1.7f) * 6.f, Face.Yaw, FMath::Cos(Age * 1.3f) * 6.f));
+				if (L.Z <= G.Z + 45.f)
+				{
+					L.Z = G.Z + 45.f;
+					bCargoLanded = true;
+					Cargo->SetWorldRotation(FRotator(0.f, Face.Yaw + 15.f, 0.f));
+					if (Chute) Chute->SetVisibility(false);
+					ACBVfx::Burst(this, G, ECBVfxKind::Dust, 260.f, 18);
+					UCBAudio::Play(this, TEXT("weapons/melee"), G, 1.f, 0.5f);
+					// web supply: ammo + med + armor
+					ACBPickup::Drop(W, G + FVector(90.f, 0.f, 30.f), ECBPickupKind::Ammo, 1);
+					ACBPickup::Drop(W, G + FVector(-90.f, 40.f, 30.f), ECBPickupKind::Ammo, 1);
+					ACBPickup::Drop(W, G + FVector(0.f, 100.f, 30.f), ECBPickupKind::Medkit, 1);
+					ACBPickup::Drop(W, G + FVector(0.f, -100.f, 30.f), ECBPickupKind::Armor, 1);
+					ACBPickup::Drop(W, G + FVector(70.f, -70.f, 30.f), ECBPickupKind::Medkit, 1);
+					if (Smoke >= 0) ACBVfx::StopEmitter(this, Smoke);
+					Smoke = ACBVfx::Emitter(this, G + FVector(0.f, 0.f, 60.f), ECBVfxKind::Heal, 80.f, Life);
+				}
+				Cargo->SetWorldLocation(L);
+			}
+		}
+		else // duster: lays a toxic strip under its path, then it festers
+		{
+			if (T > -0.9f && T < 0.9f && NextShot <= Age)
+			{
+				NextShot = Age + 0.09f;
+				const FVector G = GroundAt(W, FVector(Pos.X, Pos.Y, Target.Z));
+				CloudPts.Add(G);
+				Clouds.Add(ACBVfx::Emitter(this, G + FVector(0.f, 0.f, 60.f), ECBVfxKind::Toxic, 300.f, 9.f));
+				ACBVfx::MuzzleSmoke(this, Pos - FVector(0.f, 0.f, 80.f), FVector(0.f, 0.f, -1.f));
+			}
+			if (T > 0.f && T < 9.5f && Age >= NextTick + 0.45f && CloudPts.Num() > 0 && Caller && Caller->Abilities)
+			{
+				NextTick = Age;
+				for (TActorIterator<ACBZombie> It(W); It; ++It)
+				{
+					ACBZombie* Z = *It;
+					if (!Z || Z->IsDead()) continue;
+					for (const FVector& C : CloudPts)
+						if (FVector::Dist2D(C, Z->GetActorLocation()) < 300.f) { Caller->Abilities->DamageZombie(Z, 24.f * P, ECBStatus::Toxin, 1.f); break; }
+				}
+			}
+		}
+		break;
+	}
+	case ECBSupportKind::Heli:
+	{
+		const float Stay = 12.f;
+		const float Ang = T * 0.33f;
+		const FVector Orbit = Target + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * 1350.f + FVector(0.f, 0.f, 1650.f);
+		FVector Pos;
+		if (T < 0.f) Pos = FMath::Lerp(Orbit - Dir * 7000.f + FVector(0.f, 0.f, 900.f), Orbit, FMath::Clamp(1.f + T / 3.f, 0.f, 1.f));
+		else if (T < Stay) Pos = Orbit;
+		else Pos = Orbit + Dir * FMath::Square(T - Stay) * 900.f + FVector(0.f, 0.f, (T - Stay) * 300.f);
+		Show(T > -3.f && T < Stay + 6.f);
+		const FVector Look = (T < Stay) ? (Target - Pos) : Dir;
+		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(T < 0.f ? -10.f : -6.f, Look.Rotation().Yaw, FMath::Sin(T * 0.8f) * 6.f));
+		if (T > -3.f && Age >= NextVoice)
+		{
+			NextVoice = Age + 2.3f;
+			UCBAudio::Play(this, TEXT("support/heli"), Pos, 1.2f);
+		}
+		if (T > 0.f && T < Stay && Age >= NextShot)
+		{
+			const bool bBurst = FMath::Fmod(T, 3.2f) < 2.2f;
+			NextShot = Age + (bBurst ? 0.075f : 0.3f);
+			if (bBurst)
+			{
+				const FVector Gun = Vehicle->GetComponentTransform().TransformPosition(FVector(330.f, 0.f, -80.f));
+				if (ACBZombie* Z = PickTarget(Target, 2300.f, false)) Bullet(Gun, Z, 30.f * P);
+				if (FMath::Fmod(Age, 0.15f) < 0.08f) UCBAudio::Play(this, TEXT("weapons/lmg"), Pos, 0.9f, 0.85f);
+			}
+		}
+		if (T > 1.f && T < Stay && FMath::Fmod(T, 4.f) < Dt)
+		{
+			// rocket pods
+			if (ACBZombie* Z = PickTarget(Target, 2300.f, true))
+			{
+				const FVector To = Z->GetActorLocation();
+				TWeakObjectPtr<ACBSupport> Self(this);
+				const float Dmg = 220.f * P;
+				ACBVfx::Projectile(this, Pos + FVector(0.f, 0.f, -60.f), To, 0.6f, 0.f, ECBProjKind::Missile, [Self, To, Dmg]() { if (Self.IsValid()) Self->Damage(To, 300.f, Dmg, ECBStatus::None, 1.5f); });
+				UCBAudio::Play(this, TEXT("support/missile"), Pos, 0.9f);
+			}
+		}
+		if (T > 1.5f && T < Stay && FMath::Fmod(T, 4.5f) < Dt)
+			UCBAudio::Play2D(this, FString::Printf(TEXT("voice/hover_%d"), FMath::RandRange(1, 3)), 0.8f);
+		break;
+	}
+	case ECBSupportKind::Siha:
+	{
+		const float Stay = 10.f;
+		const float Ang = T * 0.22f;
+		const FVector Orbit = Target + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * 1100.f + FVector(0.f, 0.f, 3000.f);
+		FVector Pos = Orbit;
+		if (T < 0.f) Pos = FMath::Lerp(Orbit - Dir * 8000.f, Orbit, FMath::Clamp(1.f + T / 3.f, 0.f, 1.f));
+		else if (T > Stay) Pos = Orbit + Dir * FMath::Square(T - Stay) * 700.f;
+		Show(T > -3.f && T < Stay + 6.f);
+		const FVector Tangent(-FMath::Sin(Ang), FMath::Cos(Ang), 0.f);
+		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(0.f, (T < 0.f || T > Stay ? Dir : Tangent).Rotation().Yaw, T >= 0.f && T <= Stay ? -14.f : 0.f));
+		if (T > 0.f && T < Stay && Age >= NextShot)
+		{
+			NextShot = Age + 1.6f;
+			if (ACBZombie* Z = PickTarget(Target, 2600.f, true))
+			{
+				const FVector To = Z->GetActorLocation();
+				TWeakObjectPtr<ACBSupport> Self(this);
+				const float Dmg = 480.f * P;
+				ACBVfx::Ring(this, GroundAt(W, To) + FVector(0.f, 0.f, 6.f), 260.f, ECBVfxKind::Shock);
+				ACBVfx::Projectile(this, Pos - FVector(0.f, 0.f, 60.f), To, 1.1f, 0.f, ECBProjKind::Missile, [Self, To, Dmg]() { if (Self.IsValid()) Self->Damage(To, 330.f, Dmg, ECBStatus::Burn, 2.f); });
+				UCBAudio::Play(this, TEXT("support/missile"), To, 0.8f);
+			}
+		}
+		break;
+	}
+	case ECBSupportKind::Artillery:
+	{
+		if (NextVoice == 0.f && T > -1.2f) { NextVoice = 1.f; UCBAudio::Play(this, TEXT("support/whistle"), Target, 1.3f); }
+		while (Dropped < 12 && T >= Dropped * 0.38f)
+		{
+			const float R = 950.f * FMath::Sqrt(FMath::FRand());
+			const float A = FMath::FRand() * 2.f * PI;
+			const FVector To = GroundAt(W, Target + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f));
+			const FVector From = To + FVector(-Dir.X * 900.f, -Dir.Y * 900.f, 4200.f);
+			++Dropped;
+			TWeakObjectPtr<ACBSupport> Self(this);
+			const float Dmg = 260.f * P;
+			ACBVfx::Projectile(this, From, To, 0.75f, 0.f, ECBProjKind::Missile, [Self, To, Dmg]() { if (Self.IsValid()) Self->Damage(To, 440.f, Dmg, ECBStatus::None, 2.4f); });
+			if (Dropped % 3 == 0) UCBAudio::Play(this, TEXT("support/whistle"), To, 0.8f, FMath::FRandRange(0.85f, 1.1f));
+		}
+		break;
+	}
+	case ECBSupportKind::Dolmus:
+	{
+		const FVector Flat = Target + Dir * (T * 1900.f);
+		const FVector G = GroundAt(W, Flat);
+		Show(T > -1.9f && T < 1.9f);
+		Vehicle->SetWorldLocationAndRotation(G, FRotator(FMath::Sin(T * 9.f) * 1.2f, Face.Yaw, FMath::Cos(T * 7.f) * 1.5f));
+		if (NextVoice == 0.f && T > -1.9f) { NextVoice = 1.f; UCBAudio::Play(this, TEXT("support/heli"), G, 0.8f, 0.45f); }
+		if (T > -1.9f && T < 1.9f && Caller && Caller->Abilities)
+		{
+			for (TActorIterator<ACBZombie> It(W); It; ++It)
+			{
+				ACBZombie* Z = *It;
+				if (!Z || Z->IsDead() || Rammed.Contains(Z)) continue;
+				const FVector D = Z->GetActorLocation() - G;
+				if (FMath::Abs(FVector::DotProduct(D, Dir)) < 300.f && FMath::Abs(FVector::DotProduct(D, FVector::CrossProduct(Dir, FVector::UpVector))) < 150.f)
+				{
+					Rammed.Add(Z);
+					Caller->Abilities->DamageZombie(Z, 650.f * P);
+					const float Side = FVector::DotProduct(D, FVector::CrossProduct(Dir, FVector::UpVector)) >= 0.f ? 1.f : -1.f;
+					Z->ApplyKnock(Dir * 1100.f + FVector::CrossProduct(Dir, FVector::UpVector) * Side * 500.f + FVector(0.f, 0.f, 520.f));
+					ACBVfx::Burst(this, Z->GetActorLocation(), ECBVfxKind::Blood, 120.f, 10);
+					UCBAudio::Play(this, TEXT("weapons/melee"), Z->GetActorLocation(), 1.f, 0.7f);
+				}
+			}
+			if (Age >= NextTick) { NextTick = Age + 0.08f; ACBVfx::Burst(this, G - Dir * 280.f, ECBVfxKind::Dust, 90.f, 2); }
+		}
+		break;
+	}
+	case ECBSupportKind::Trafo:
+	{
+		const FVector G = Target;
+		if (T < 0.f)
+		{
+			Show(T > -0.7f);
+			Vehicle->SetWorldLocationAndRotation(G + FVector(0.f, 0.f, FMath::Square(-T / 0.7f) * 2800.f), FRotator(0.f, Face.Yaw + T * 200.f, 0.f));
+		}
+		else
+		{
+			Show(T < Life - 0.5f);
+			Vehicle->SetWorldLocationAndRotation(G, FRotator(0.f, Face.Yaw, 3.f));
+			if (Dropped == 0)
+			{
+				Dropped = 1;
+				Damage(G, 360.f, 180.f * P, ECBStatus::None, 2.f);
+				ACBVfx::Burst(this, G + FVector(0.f, 0.f, 120.f), ECBVfxKind::Shock, 300.f, 30);
+				ACBVfx::Flash(this, G + FVector(0.f, 0.f, 200.f), FLinearColor(0.4f, 0.7f, 1.f), 60000.f, 1600.f, 0.25f);
+			}
+			if (T < 9.f && Age >= NextShot && Caller && Caller->Abilities)
+			{
+				NextShot = Age + 0.55f;
+				FVector From = G + FVector(0.f, 0.f, 275.f);
+				TSet<ACBZombie*> Hit;
+				for (int32 Hop = 0; Hop < 5; ++Hop)
+				{
+					ACBZombie* Best = nullptr;
+					float BestD = Hop == 0 ? 1500.f : 600.f;
+					for (TActorIterator<ACBZombie> It(W); It; ++It)
+					{
+						ACBZombie* Z = *It;
+						if (!Z || Z->IsDead() || Hit.Contains(Z)) continue;
+						const float D = FVector::Dist(Z->GetActorLocation(), From);
+						if (D < BestD) { BestD = D; Best = Z; }
+					}
+					if (!Best) break;
+					Hit.Add(Best);
+					const FVector To = Best->GetActorLocation() + FVector(0.f, 0.f, 40.f);
+					ACBVfx::Lightning(this, From, To, FLinearColor(0.5f, 0.8f, 3.f), 4.f);
+					ACBVfx::Burst(this, To, ECBVfxKind::Shock, 80.f, 6);
+					Caller->Abilities->DamageZombie(Best, 110.f * P);
+					Best->Stagger(0.45f);
+					From = To;
+				}
+				if (Hit.Num() > 0) ACBVfx::Flash(this, G + FVector(0.f, 0.f, 260.f), FLinearColor(0.4f, 0.7f, 1.f), 12000.f, 900.f, 0.08f);
+			}
+		}
+		break;
+	}
+	}
+}

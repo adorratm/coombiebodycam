@@ -1,0 +1,29 @@
+// COOMBIE BODYCAM - web weaponAssets.ts VARIANT_MODELS: which CC0 gun model each armory variant uses
+// (origin = grip, barrel along the model's long axis, muzzle offset in metres from the web metadata).
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UStaticMesh;
+class UMeshComponent;
+
+struct FCBGunModel
+{
+	const TCHAR* Variant;
+	const TCHAR* File;
+	uint32 Tint;
+	bool bTint;
+	float Scale;
+	uint32 Glow;
+	float GripZ;
+	FVector Muzzle; // web: x right, y up, z barrel (metres)
+};
+
+namespace CBWeaponModels
+{
+	COOMBIEBODYCAM_API const FCBGunModel* Find(const FString& Variant, bool bMelee, int32 ArchetypeIndex);
+	/** /Game/CB/Weapons/<file> imported by cb_build_world.py */
+	COOMBIEBODYCAM_API UStaticMesh* LoadMesh(const TCHAR* File);
+	/** Swap chalky Interchange mats for MI_Gun_* + tint/metal response. */
+	COOMBIEBODYCAM_API void PolishMesh(UMeshComponent* Mesh, const FCBGunModel* Model, bool bMelee);
+}

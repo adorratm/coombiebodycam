@@ -1,0 +1,402 @@
+#include "CBAtmosphere.h"
+
+#include "CBGameMode.h"
+#include "CBWeather.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/PointLight.h"
+#include "Engine/SkyLight.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+
+ACBAtmosphere::ACBAtmosphere()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	SetActorHiddenInGame(true);
+	SetActorEnableCollision(false);
+}
+
+void ACBAtmosphere::BeginPlay()
+{
+	Super::BeginPlay();
+	BindScene();
+	CaptureBases();
+
+	if (!PreferredWeather.IsEmpty() && PreferredWeather != TEXT("none"))
+	{
+		const FString K = PreferredWeather.ToLower();
+		if (K == TEXT("rain")) Weather = ECBWeatherState::Rain;
+		else if (K == TEXT("snow")) Weather = ECBWeatherState::Snow;
+		else if (K == TEXT("dust")) Weather = ECBWeatherState::Dust;
+		else if (K == TEXT("ash")) Weather = ECBWeatherState::Ash;
+		else Weather = ECBWeatherState::Cloudy;
+	}
+	WeatherFrom = WeatherTo = Weather;
+	WeatherBlend = 1.f;
+	NextWeatherAt = GetWorld()->GetTimeSeconds() + WeatherHoldSeconds * FMath::FRandRange(0.55f, 1.1f);
+	SyncParticles();
+	ApplyLighting(1.f);
+}
+
+void ACBAtmosphere::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bBasesCaptured) CaptureBases();
+
+	if (ACBGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACBGameMode>() : nullptr)
+	{
+		NightBias = GM->GetDarkness();
+	}
+
+	if (bAdvanceTime && DayLengthSeconds > 1.f)
+	{
+		TimeOfDay = FMath::Fmod(TimeOfDay + (24.f / DayLengthSeconds) * DeltaSeconds + 24.f, 24.f);
+	}
+
+	TickWeather(DeltaSeconds);
+	ApplyLighting(FMath::Clamp(WeatherBlend, 0.f, 1.f));
+}
+
+void ACBAtmosphere::SetWeather(ECBWeatherState NewWeather, bool bInstant)
+{
+	if (bInstant)
+	{
+		Weather = WeatherFrom = WeatherTo = NewWeather;
+		WeatherBlend = 1.f;
+		SyncParticles();
+		return;
+	}
+	if (NewWeather == WeatherTo) return;
+	WeatherFrom = Weather;
+	WeatherTo = NewWeather;
+	WeatherBlend = 0.f;
+	Weather = NewWeather;
+	SyncParticles();
+}
+
+void ACBAtmosphere::SetPreferredWeather(const FString& Kind)
+{
+	PreferredWeather = Kind;
+}
+
+FString ACBAtmosphere::GetWeatherLabel() const
+{
+	switch (Weather)
+	{
+	case ECBWeatherState::Clear:  return TEXT("ACIK");
+	case ECBWeatherState::Cloudy: return TEXT("BULUTLU");
+	case ECBWeatherState::Foggy:  return TEXT("SIS");
+	case ECBWeatherState::Rain:   return TEXT("YAGMUR");
+	case ECBWeatherState::Storm:  return TEXT("FIRTINA");
+	case ECBWeatherState::Snow:   return TEXT("KAR");
+	case ECBWeatherState::Dust:   return TEXT("TOZ");
+	case ECBWeatherState::Ash:    return TEXT("KUL");
+	default: return TEXT("?");
+	}
+}
+
+float ACBAtmosphere::GetDayFraction() const
+{
+	return FMath::Clamp(TimeOfDay / 24.f, 0.f, 1.f);
+}
+
+void ACBAtmosphere::BindScene()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	ADirectionalLight* Best = nullptr;
+	float BestI = -1.f;
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		UDirectionalLightComponent* C = Cast<UDirectionalLightComponent>(It->GetLightComponent());
+		const float I = C ? C->Intensity : 0.f;
+		if (I > BestI) { BestI = I; Best = *It; }
+	}
+	SunActor = Best;
+	Sun = Best ? Cast<UDirectionalLightComponent>(Best->GetLightComponent()) : nullptr;
+	if (Sun.IsValid())
+	{
+		if (Sun->Mobility != EComponentMobility::Movable) Sun->SetMobility(EComponentMobility::Movable);
+		Sun->SetAtmosphereSunLight(true);
+		Sun->ForwardShadingPriority = 1;
+		Sun->SetCastShadows(true);
+		Sun->SetVisibility(true);
+	}
+
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		Sky = It->GetLightComponent();
+		if (Sky.IsValid())
+		{
+			if (Sky->Mobility != EComponentMobility::Movable) Sky->SetMobility(EComponentMobility::Movable);
+			Sky->bRealTimeCapture = true;
+			break;
+		}
+	}
+
+	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
+	{
+		Fog = It->GetComponent();
+		break;
+	}
+
+	StreetLights.Reset();
+	for (TActorIterator<APointLight> It(World); It; ++It)
+	{
+		if (UPointLightComponent* C = Cast<UPointLightComponent>(It->GetLightComponent()))
+		{
+			if (C->Mobility != EComponentMobility::Movable) C->SetMobility(EComponentMobility::Movable);
+			StreetLights.Add(*It);
+		}
+	}
+
+	for (TActorIterator<ACBWeather> It(World); It; ++It)
+	{
+		WeatherActor = *It;
+		if (!PreferredWeather.IsEmpty() && PreferredWeather != TEXT("none")) break;
+		if (!It->Kind.IsEmpty() && It->Kind != TEXT("none"))
+		{
+			PreferredWeather = It->Kind;
+		}
+		break;
+	}
+}
+
+void ACBAtmosphere::CaptureBases()
+{
+	if (Sun.IsValid()) SunBaseIntensity = FMath::Max(4.f, Sun->Intensity);
+	if (Sky.IsValid()) SkyBaseIntensity = FMath::Max(0.6f, Sky->Intensity);
+	if (Fog.IsValid())
+	{
+		FogBaseDensity = FMath::Max(0.006f, Fog->FogDensity);
+		FogBaseColor = Fog->FogInscatteringLuminance;
+	}
+	StreetBase.SetNum(StreetLights.Num());
+	for (int32 i = 0; i < StreetLights.Num(); ++i)
+	{
+		APointLight* L = StreetLights[i].Get();
+		UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr;
+		StreetBase[i] = C ? FMath::Max(8.f, C->Intensity) : 40.f;
+	}
+	bBasesCaptured = Sun.IsValid() || Sky.IsValid() || Fog.IsValid();
+}
+
+FLinearColor ACBAtmosphere::LerpColor(const FLinearColor& A, const FLinearColor& B, float T)
+{
+	return A + (B - A) * T;
+}
+
+void ACBAtmosphere::ApplyLighting(float Alpha)
+{
+	const float Hour = TimeOfDay;
+	// Elevation: +1 noon, 0 horizon, -1 midnight
+	const float Elev = FMath::Sin((Hour / 24.f - 0.25f) * 2.f * PI);
+	const float DayAmt = FMath::SmoothStep(-0.15f, 0.55f, Elev);
+	const float NightAmt = 1.f - DayAmt;
+	const float DuskAmt = FMath::Clamp(1.f - FMath::Abs(Elev) * 2.2f, 0.f, 1.f) * DayAmt;
+
+	float Cloud = 0.f, RainW = 0.f, FogW = 0.f;
+	auto Weight = [&](ECBWeatherState S, float W)
+	{
+		switch (S)
+		{
+		case ECBWeatherState::Clear:  break;
+		case ECBWeatherState::Cloudy: Cloud += W * 0.55f; break;
+		case ECBWeatherState::Foggy:  FogW += W; Cloud += W * 0.35f; break;
+		case ECBWeatherState::Rain:   RainW += W; Cloud += W * 0.7f; break;
+		case ECBWeatherState::Storm:  RainW += W * 1.35f; Cloud += W; FogW += W * 0.25f; break;
+		case ECBWeatherState::Snow:   RainW += W * 0.55f; Cloud += W * 0.8f; FogW += W * 0.4f; break;
+		case ECBWeatherState::Dust:   Cloud += W * 0.45f; FogW += W * 0.55f; break;
+		case ECBWeatherState::Ash:    Cloud += W * 0.65f; FogW += W * 0.45f; break;
+		}
+	};
+	Weight(WeatherFrom, 1.f - Alpha);
+	Weight(WeatherTo, Alpha);
+
+	const float Dark = FMath::Clamp(NightBias, 0.f, 1.f);
+	const float SunMul = FMath::Clamp(DayAmt * (1.f - Cloud * 0.55f) * (1.f - Dark * 0.92f), 0.02f, 1.2f);
+	const float SkyMul = FMath::Clamp((0.22f + DayAmt * 0.9f) * (1.f - Cloud * 0.35f) * (1.f - Dark * 0.9f), 0.05f, 1.3f);
+
+	const FLinearColor NoonSun(1.f, 0.96f, 0.88f);
+	const FLinearColor DuskSun(1.f, 0.48f, 0.22f);
+	const FLinearColor NightSun(0.45f, 0.55f, 0.95f);
+	FLinearColor SunCol = LerpColor(LerpColor(NightSun, NoonSun, DayAmt), DuskSun, DuskAmt);
+	if (WeatherTo == ECBWeatherState::Ash || WeatherFrom == ECBWeatherState::Ash)
+	{
+		SunCol = LerpColor(SunCol, FLinearColor(1.f, 0.35f, 0.18f), 0.45f * Alpha);
+	}
+	else if (WeatherTo == ECBWeatherState::Dust || WeatherFrom == ECBWeatherState::Dust)
+	{
+		SunCol = LerpColor(SunCol, FLinearColor(1.f, 0.72f, 0.42f), 0.35f * Alpha);
+	}
+
+	const float Pitch = FMath::Lerp(18.f, -72.f, FMath::Clamp((Elev + 1.f) * 0.5f, 0.f, 1.f));
+	const float Yaw = (Hour / 24.f) * 360.f + 35.f;
+
+	if (Sun.IsValid())
+	{
+		if (SunActor.IsValid()) SunActor->SetActorRotation(FRotator(Pitch, Yaw, 0.f));
+		else Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
+		Sun->SetIntensity(SunBaseIntensity * SunMul * (Elev < 0.f ? 0.35f : 1.f));
+		Sun->SetLightColor(SunCol);
+		Sun->SetVisibility(true);
+	}
+
+	if (Sky.IsValid())
+	{
+		Sky->SetIntensity(SkyBaseIntensity * SkyMul);
+		const FLinearColor SkyTint = LerpColor(FLinearColor(0.08f, 0.1f, 0.18f), FLinearColor(0.55f, 0.65f, 0.85f), DayAmt);
+		Sky->SetLightColor(LerpColor(SkyTint, FLinearColor(0.35f, 0.32f, 0.3f), Cloud * 0.5f));
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (Now >= SkyRecaptureAt)
+		{
+			Sky->RecaptureSky();
+			SkyRecaptureAt = Now + 6.f;
+		}
+	}
+
+	if (Fog.IsValid())
+	{
+		const float WeatherFog = 1.f + FogW * 1.8f + RainW * 0.9f + Cloud * 0.35f;
+		const float NightFog = 1.f + NightAmt * 0.55f + Dark * 1.1f;
+		const float Dens = FMath::Clamp(FogBaseDensity * WeatherFog * NightFog, 0.004f, 0.055f);
+		Fog->SetFogDensity(Dens);
+		Fog->SetFogMaxOpacity(FMath::Clamp(0.55f + FogW * 0.25f + NightAmt * 0.15f, 0.4f, 0.92f));
+		FLinearColor FogCol = LerpColor(FogBaseColor, FLinearColor(0.05f, 0.06f, 0.09f), NightAmt * 0.7f);
+		FogCol = LerpColor(FogCol, FLinearColor(0.18f, 0.2f, 0.22f), Cloud * 0.4f);
+		if (WeatherTo == ECBWeatherState::Dust || WeatherFrom == ECBWeatherState::Dust)
+			FogCol = LerpColor(FogCol, FLinearColor(0.28f, 0.2f, 0.1f), 0.55f);
+		if (WeatherTo == ECBWeatherState::Ash || WeatherFrom == ECBWeatherState::Ash)
+			FogCol = LerpColor(FogCol, FLinearColor(0.16f, 0.1f, 0.08f), 0.55f);
+		if (WeatherTo == ECBWeatherState::Snow || WeatherFrom == ECBWeatherState::Snow)
+			FogCol = LerpColor(FogCol, FLinearColor(0.35f, 0.38f, 0.42f), 0.4f);
+		Fog->SetFogInscatteringColor(FogCol);
+		Fog->SetVolumetricFog(false);
+	}
+
+	// Street / local lights wake up as the sun dies.
+	const float StreetMul = FMath::Clamp(NightAmt * 1.35f + Dark * 0.8f + (1.f - DayAmt) * 0.25f, 0.08f, 1.6f);
+	for (int32 i = 0; i < StreetLights.Num(); ++i)
+	{
+		APointLight* L = StreetLights[i].Get();
+		UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr;
+		if (!C) continue;
+		const float Base = StreetBase.IsValidIndex(i) ? StreetBase[i] : 40.f;
+		C->SetIntensity(Base * StreetMul);
+	}
+}
+
+void ACBAtmosphere::TickWeather(float Dt)
+{
+	if (WeatherBlend < 1.f)
+	{
+		WeatherBlend = FMath::Clamp(WeatherBlend + Dt / 8.f, 0.f, 1.f);
+		if (WeatherBlend >= 1.f) WeatherFrom = WeatherTo;
+	}
+
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextWeatherAt)
+	{
+		RollWeather();
+		NextWeatherAt = Now + WeatherHoldSeconds * FMath::FRandRange(0.7f, 1.35f);
+	}
+}
+
+void ACBAtmosphere::RollWeather()
+{
+	SetWeather(PickWeather(), false);
+}
+
+ECBWeatherState ACBAtmosphere::PickWeather() const
+{
+	const FString Pref = PreferredWeather.ToLower();
+	const float R = FMath::FRand();
+
+	if (Pref == TEXT("snow"))
+	{
+		if (R < 0.15f) return ECBWeatherState::Clear;
+		if (R < 0.35f) return ECBWeatherState::Cloudy;
+		if (R < 0.55f) return ECBWeatherState::Foggy;
+		return ECBWeatherState::Snow;
+	}
+	if (Pref == TEXT("dust"))
+	{
+		if (R < 0.2f) return ECBWeatherState::Clear;
+		if (R < 0.45f) return ECBWeatherState::Cloudy;
+		return ECBWeatherState::Dust;
+	}
+	if (Pref == TEXT("ash"))
+	{
+		if (R < 0.15f) return ECBWeatherState::Cloudy;
+		if (R < 0.35f) return ECBWeatherState::Foggy;
+		return ECBWeatherState::Ash;
+	}
+	if (Pref == TEXT("rain"))
+	{
+		if (R < 0.12f) return ECBWeatherState::Clear;
+		if (R < 0.3f) return ECBWeatherState::Cloudy;
+		if (R < 0.45f) return ECBWeatherState::Foggy;
+		if (R < 0.78f) return ECBWeatherState::Rain;
+		return ECBWeatherState::Storm;
+	}
+
+	// Generic / none: light cycling for bodycam tension
+	if (R < 0.28f) return ECBWeatherState::Clear;
+	if (R < 0.48f) return ECBWeatherState::Cloudy;
+	if (R < 0.62f) return ECBWeatherState::Foggy;
+	if (R < 0.82f) return ECBWeatherState::Rain;
+	if (R < 0.92f) return ECBWeatherState::Storm;
+	return ECBWeatherState::Dust;
+}
+
+FString ACBAtmosphere::ParticleKind(ECBWeatherState S)
+{
+	switch (S)
+	{
+	case ECBWeatherState::Rain:
+	case ECBWeatherState::Storm: return TEXT("rain");
+	case ECBWeatherState::Snow:  return TEXT("snow");
+	case ECBWeatherState::Dust:  return TEXT("dust");
+	case ECBWeatherState::Ash:   return TEXT("ash");
+	default: return TEXT("none");
+	}
+}
+
+void ACBAtmosphere::SyncParticles()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	const FString Kind = ParticleKind(WeatherTo);
+	if (!WeatherActor.IsValid())
+	{
+		for (TActorIterator<ACBWeather> It(World); It; ++It) { WeatherActor = *It; break; }
+	}
+
+	if (Kind == TEXT("none"))
+	{
+		if (WeatherActor.IsValid()) WeatherActor->SetKind(TEXT("none"));
+		return;
+	}
+
+	if (!WeatherActor.IsValid())
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		WeatherActor = World->SpawnActor<ACBWeather>(FVector::ZeroVector, FRotator::ZeroRotator, P);
+	}
+	if (WeatherActor.IsValid())
+	{
+		if (WeatherTo == ECBWeatherState::Storm) WeatherActor->Count = 700;
+		else if (WeatherTo == ECBWeatherState::Rain) WeatherActor->Count = 550;
+		else WeatherActor->Count = 480;
+		WeatherActor->SetKind(Kind);
+	}
+}

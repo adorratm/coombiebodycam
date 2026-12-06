@@ -1,0 +1,937 @@
+#include "CBZombie.h"
+
+#include "CBCharacter.h"
+#include "CBGameMode.h"
+#include "CBAudio.h"
+#include "CBFx.h"
+#include "CBVfx.h"
+
+#include "AIController.h"
+#include "Navigation/PathFollowingComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+ACBZombie::ACBZombie()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.f;
+
+	GetCapsuleComponent()->InitCapsuleSize(34.f, 88.f);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+
+	// Standard Fab/Mixamo-style skeletal mesh orientation
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+
+	AIControllerClass = AAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
+	bUseControllerRotationYaw = false;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->bOrientRotationToMovement = true;
+	Move->RotationRate = FRotator(0.f, 420.f, 0.f);
+	Move->bUseRVOAvoidance = true;
+	Move->AvoidanceConsiderationRadius = 180.f;
+	Move->MaxAcceleration = 900.f;
+	Move->BrakingDecelerationWalking = 900.f;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+
+	auto MakePart = [this](const TCHAR* Name)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		C->SetupAttachment(GetCapsuleComponent());
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		return C;
+	};
+
+	PlaceholderBody = MakePart(TEXT("PlaceholderBody"));
+	PlaceholderHead = MakePart(TEXT("PlaceholderHead"));
+	PlaceholderArmL = MakePart(TEXT("PlaceholderArmL"));
+	PlaceholderArmR = MakePart(TEXT("PlaceholderArmR"));
+
+	if (CylMesh.Succeeded())
+	{
+		PlaceholderBody->SetStaticMesh(CylMesh.Object);
+		PlaceholderBody->SetRelativeScale3D(FVector(0.46f, 0.36f, 1.5f));
+		PlaceholderBody->SetRelativeLocation(FVector(0.f, 0.f, -12.f));
+		PlaceholderBody->SetRelativeRotation(FRotator(6.f, 0.f, 0.f)); // hunched forward
+
+		for (UStaticMeshComponent* Arm : { PlaceholderArmL.Get(), PlaceholderArmR.Get() })
+		{
+			Arm->SetStaticMesh(CylMesh.Object);
+			Arm->SetRelativeScale3D(FVector(0.1f, 0.1f, 0.62f));
+			Arm->SetRelativeRotation(FRotator(-78.f, 0.f, 0.f));
+		}
+		PlaceholderArmL->SetRelativeLocation(FVector(30.f, -22.f, 42.f));
+		PlaceholderArmR->SetRelativeLocation(FVector(30.f, 22.f, 38.f));
+	}
+	if (SphereMesh.Succeeded())
+	{
+		PlaceholderHead->SetStaticMesh(SphereMesh.Object);
+		PlaceholderHead->SetRelativeScale3D(FVector(0.27f));
+		PlaceholderHead->SetRelativeLocation(FVector(10.f, 0.f, 72.f));
+	}
+}
+
+void ACBZombie::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!bInitialized)
+	{
+		InitZombie(Kind, Wave); // placed in level by hand
+	}
+	SetActorScale3D(FVector(Stats.Scale)); // after FinishSpawning so the spawn transform can't reset it
+	ApplyConfiguredMesh();
+	SetupCollisionForMesh();
+}
+
+void ACBZombie::ApplyConfiguredMesh()
+{
+	if (!HasRealMesh() && Kind == ECBZombieKind::Boss && !BossMesh.IsNull())
+	{
+		if (USkeletalMesh* ZMesh = BossMesh.LoadSynchronous())
+		{
+			GetMesh()->SetSkeletalMeshAsset(ZMesh);
+		}
+	}
+	if (!HasRealMesh() && ZombieMeshes.Num() > 0)
+	{
+		const TSoftObjectPtr<USkeletalMesh>& Pick = ZombieMeshes[FMath::RandRange(0, ZombieMeshes.Num() - 1)];
+		if (USkeletalMesh* ZMesh = Pick.LoadSynchronous())
+		{
+			GetMesh()->SetSkeletalMeshAsset(ZMesh);
+		}
+	}
+	if (!HasRealMesh()) return;
+
+	LoadedIdle = AnimIdle.LoadSynchronous();
+	LoadedWalk = AnimWalk.LoadSynchronous();
+	LoadedRun = AnimRun.LoadSynchronous();
+	LoadedAttack = AnimAttack.LoadSynchronous();
+	LoadedScream = AnimScream.LoadSynchronous();
+	LoadedHit = AnimHit.LoadSynchronous();
+	LoadedDeath = AnimDeath.LoadSynchronous();
+
+	// If a Blueprint child supplies an AnimBP we leave it alone; otherwise drive clips directly.
+	if (!GetMesh()->GetAnimClass())
+	{
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		PlayAnim(LoadedIdle, true);
+	}
+}
+
+void ACBZombie::PlayAnim(UAnimSequenceBase* Anim, bool bLoop, float Rate)
+{
+	if (!Anim || GetMesh()->GetAnimClass()) return;
+	if (Anim != CurrentAnim)
+	{
+		CurrentAnim = Anim;
+		GetMesh()->PlayAnimation(Anim, bLoop);
+	}
+	GetMesh()->SetPlayRate(Rate);
+}
+
+void ACBZombie::UpdateAnimation()
+{
+	if (!HasRealMesh() || State == ECBZombieState::Dead) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < OneShotEndTime) return; // let attack / scream / hit finish
+
+	const float Speed = GetVelocity().Size2D();
+	const bool bRunner = Kind == ECBZombieKind::Runner || Stats.MoveSpeed > 330.f;
+	if (Speed < 20.f)
+	{
+		PlayAnim(LoadedIdle, true);
+	}
+	else if (bRunner && LoadedRun)
+	{
+		PlayAnim(LoadedRun, true, FMath::Clamp(Speed / RunAnimSpeed, 0.6f, 1.6f));
+	}
+	else
+	{
+		PlayAnim(LoadedWalk ? LoadedWalk.Get() : LoadedRun.Get(), true, FMath::Clamp(Speed / WalkAnimSpeed, 0.6f, 2.2f));
+	}
+}
+
+bool ACBZombie::HasRealMesh() const
+{
+	return GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
+}
+
+void ACBZombie::SetupCollisionForMesh()
+{
+	const bool bReal = HasRealMesh();
+	PlaceholderBody->SetVisibility(!bReal);
+	PlaceholderHead->SetVisibility(!bReal);
+	PlaceholderArmL->SetVisibility(!bReal);
+	PlaceholderArmR->SetVisibility(!bReal);
+
+	if (bReal)
+	{
+		// Bullets hit the physics asset bodies -> per-bone headshots.
+		GetMesh()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		GetMesh()->SetCollisionResponseToAllChannels(ECR_Ignore);
+		GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	}
+	else
+	{
+		// tint placeholders per zombie type
+		if (UMaterialInterface* BaseMat = PlaceholderBody->GetMaterial(0))
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(BaseMat, this);
+			MID->SetVectorParameterValue(TEXT("Color"), Stats.Tint);
+			PlaceholderBody->SetMaterial(0, MID);
+			PlaceholderArmL->SetMaterial(0, MID);
+			PlaceholderArmR->SetMaterial(0, MID);
+			UMaterialInstanceDynamic* HeadMID = UMaterialInstanceDynamic::Create(BaseMat, this);
+			HeadMID->SetVectorParameterValue(TEXT("Color"), Stats.Tint * 1.3f);
+			PlaceholderHead->SetMaterial(0, HeadMID);
+		}
+	}
+}
+
+void ACBZombie::InitZombie(ECBZombieKind InKind, int32 InWave)
+{
+	Kind = InKind;
+	Wave = FMath::Max(1, InWave);
+	Stats = CBData::GetZombieStats(Kind);
+	Stats.Health *= CBData::HealthScale(Wave);
+	Stats.Damage *= CBData::DamageScale(Wave);
+	Stats.MoveSpeed *= CBData::SpeedScale(Wave) * FMath::FRandRange(0.9f, 1.1f);
+	Health = Stats.Health;
+
+	GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed;
+
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	NextSpecialTime = Now + Stats.SpecialCooldown * FMath::FRandRange(0.4f, 1.f);
+	NextGrowlTime = Now + FMath::FRandRange(2.f, 6.f);
+	bInitialized = true;
+}
+
+void ACBZombie::InitZombieScaled(ECBZombieKind InKind, int32 InWave, float HpMul, float DmgMul, float SpeedMul)
+{
+	Kind = InKind;
+	Wave = FMath::Max(1, InWave);
+	Stats = CBData::GetZombieStats(Kind);
+	Stats.Health *= HpMul;
+	Stats.Damage *= DmgMul;
+	Stats.MoveSpeed *= SpeedMul * FMath::FRandRange(0.92f, 1.08f);
+	Health = Stats.Health;
+	GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed;
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	NextSpecialTime = Now + Stats.SpecialCooldown * FMath::FRandRange(0.4f, 1.f);
+	NextGrowlTime = Now + FMath::FRandRange(2.f, 6.f);
+	bInitialized = true;
+}
+
+FString ACBZombie::SfxPrefix() const
+{
+	switch (Kind)
+	{
+	case ECBZombieKind::Acid: case ECBZombieKind::Bloater: case ECBZombieKind::Hive: return TEXT("zombie/acid_");
+	case ECBZombieKind::Boss: case ECBZombieKind::Tank: case ECBZombieKind::Riot: return TEXT("zombie/boss_");
+	default: return TEXT("zombie/grunt_");
+	}
+}
+
+void ACBZombie::PlaySfx(const TCHAR* What, float Volume)
+{
+	const float Pitch = FMath::Clamp(1.15f / FMath::Max(0.6f, Stats.Scale), 0.65f, 1.35f) * FMath::FRandRange(0.92f, 1.08f);
+	UCBAudio::Play(this, UCBAudio::Variant(this, SfxPrefix() + What, 3), GetActorLocation(), Volume, Pitch);
+}
+
+void ACBZombie::BloaterBurst()
+{
+	const FVector L = GetActorLocation();
+	const float R = 380.f;
+	ACBVfx::Burst(this, L, ECBVfxKind::Acid, R * 0.6f, 30);
+	ACBVfx::Burst(this, L, ECBVfxKind::Blood, R * 0.4f, 14);
+	ACBVfx::Ring(this, L - FVector(0.f, 0.f, 70.f), R, ECBVfxKind::Toxic);
+	ACBVfx::Emitter(this, L, ECBVfxKind::Toxic, R * 0.7f, 4.f);
+	ACBVfx::Flash(this, L, FLinearColor(0.5f, 1.f, 0.2f), 1500.f, R * 3.f, 0.4f);
+	UCBAudio::Play(this, TEXT("support/explosion"), L, 0.6f, 1.4f);
+	for (TActorIterator<ACBCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsDead() && FVector::Dist(It->GetActorLocation(), L) < R)
+		{
+			UGameplayStatics::ApplyDamage(*It, Stats.Damage * 2.f, GetController(), this, UDamageType::StaticClass());
+			It->ApplySlow(0.6f, 2.5f);
+		}
+	}
+}
+
+void ACBZombie::TickKind(float Now, float Dt, float Dist)
+{
+	switch (Kind)
+	{
+	case ECBZombieKind::Stalker:
+	{
+		// cloaked until close; uncloaks to strike
+		const bool bWant = Dist > 450.f && Now >= CloakUntil;
+		if (bWant != bCloaked)
+		{
+			bCloaked = bWant;
+			GetMesh()->SetVisibility(!bCloaked, true);
+			GetMesh()->SetRenderCustomDepth(bCloaked);
+			if (!bCloaked) PlaySfx(TEXT("attack"), 0.8f);
+		}
+		if (bCloaked) GetMesh()->SetVisibility(FMath::Fmod(Now * 7.f, 1.f) < 0.12f, true); // shimmer
+		break;
+	}
+	case ECBZombieKind::Burner:
+		if (Now >= NextTrailFire && GetVelocity().Size2D() > 50.f)
+		{
+			NextTrailFire = Now + 0.45f;
+			const FVector L = GetActorLocation() - FVector(0.f, 0.f, 85.f * Stats.Scale);
+			ACBVfx::Emitter(this, L, ECBVfxKind::Fire, 45.f, 2.5f);
+			for (TActorIterator<ACBCharacter> It(GetWorld()); It; ++It)
+			{
+				if (!It->IsDead() && FVector::Dist2D(It->GetActorLocation(), L) < 90.f)
+					UGameplayStatics::ApplyDamage(*It, Stats.Damage * 0.35f, GetController(), this, UDamageType::StaticClass());
+			}
+		}
+		break;
+	case ECBZombieKind::Volt:
+		if (Now >= NextShock && Dist < 520.f && Target && HasLineOfSight(Target))
+		{
+			NextShock = Now + 2.2f;
+			ACBVfx::Lightning(this, GetActorLocation() + FVector(0.f, 0.f, 50.f), Target->GetActorLocation(), FLinearColor(0.4f, 0.7f, 1.f), 3.f);
+			UCBAudio::Play(this, TEXT("combat/hit_crit"), GetActorLocation(), 0.5f, 1.6f);
+			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 0.6f, GetController(), this, UDamageType::StaticClass());
+			Target->ApplySlow(0.7f, 1.f);
+		}
+		break;
+	case ECBZombieKind::Hooker:
+		if (bHookPulling && Target)
+		{
+			if (Now >= HookEnd || Dist < 180.f) { bHookPulling = false; break; }
+			const FVector Pull = (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D() * 520.f;
+			Target->GetCharacterMovement()->Velocity.X = Pull.X;
+			Target->GetCharacterMovement()->Velocity.Y = Pull.Y;
+			if (ACBFx* F = KindFx.Get()) F->Destroy();
+			KindFx = ACBFx::SpawnBeam(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, 40.f), Target->GetActorLocation(), 1.5f, FLinearColor(0.5f, 0.1f, 0.08f), 0.06f);
+		}
+		break;
+	default:
+		break;
+	}
+	if (bPouncing && (Now >= PounceEnd || GetCharacterMovement()->IsMovingOnGround()) && Now > PounceEnd - 0.5f)
+	{
+		bPouncing = false;
+		if (Target && Dist < 160.f)
+		{
+			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 1.4f, GetController(), this, UDamageType::StaticClass());
+			Target->ApplySlow(0.5f, 1.2f);
+		}
+	}
+}
+
+void ACBZombie::Stagger(float Seconds)
+{
+	if (State == ECBZombieState::Dead) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	State = ECBZombieState::Recover;
+	StateEndTime = Now + Seconds;
+	bPouncing = false;
+	bHookPulling = false;
+	if (LoadedHit)
+	{
+		PlayAnim(LoadedHit, false, 1.1f);
+		OneShotEndTime = Now + FMath::Min(Seconds, LoadedHit->GetPlayLength());
+	}
+}
+
+bool ACBZombie::IsHeadshot(const FHitResult& Hit) const
+{
+	if (Hit.BoneName != NAME_None)
+	{
+		const FString Bone = Hit.BoneName.ToString().ToLower();
+		return Bone.Contains(TEXT("head")) || Bone.Contains(TEXT("neck"));
+	}
+	const float Top = GetActorLocation().Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	return Hit.ImpactPoint.Z >= Top - 26.f * Stats.Scale;
+}
+
+void ACBZombie::ApplyStatus(ECBStatus Status, float Power, float Duration)
+{
+	if (State == ECBZombieState::Dead) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	switch (Status)
+	{
+	case ECBStatus::Burn:  BurnDps = FMath::Max(BurnDps, 18.f * Power); BurnEnd = FMath::Max(BurnEnd, Now + Duration); break;
+	case ECBStatus::Toxin: ToxinDps = FMath::Max(ToxinDps, 14.f * Power); ToxinEnd = FMath::Max(ToxinEnd, Now + Duration); break;
+	case ECBStatus::Chill: ChillMult = FMath::Min(ChillMult, FMath::Clamp(1.f - 0.2f * Power, 0.12f, 1.f)); ChillEnd = FMath::Max(ChillEnd, Now + Duration); break;
+	default: break;
+	}
+}
+
+void ACBZombie::ApplyKnock(const FVector& Velocity)
+{
+	if (State == ECBZombieState::Dead) return;
+	LaunchCharacter(Velocity / FMath::Max(1.f, Stats.Scale * Stats.Scale), true, true);
+}
+
+void ACBZombie::ApplyPull(const FVector& Velocity)
+{
+	if (State == ECBZombieState::Dead) return;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->Velocity.X = Velocity.X;
+	Move->Velocity.Y = Velocity.Y;
+}
+
+void ACBZombie::TickStatus(float Now)
+{
+	if (Now >= ChillEnd) ChillMult = 1.f;
+	if (Now >= BurnEnd) BurnDps = 0.f;
+	if (Now >= ToxinEnd) ToxinDps = 0.f;
+	GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed * ChillMult;
+
+	if (Now >= NextDotTick && (BurnDps > 0.f || ToxinDps > 0.f))
+	{
+		NextDotTick = Now + 0.5f;
+		UGameplayStatics::ApplyDamage(this, (BurnDps + ToxinDps) * 0.5f, nullptr, nullptr, UDamageType::StaticClass());
+	}
+}
+
+bool ACBZombie::HasLineOfSight(const AActor* Other) const
+{
+	if (!Other) return false;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBZombieLOS), false, this);
+	const FVector From = GetActorLocation() + FVector(0.f, 0.f, 60.f * Stats.Scale);
+	const FVector To = Other->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
+	{
+		return true;
+	}
+	return Hit.GetActor() == Other;
+}
+
+void ACBZombie::RefreshTarget()
+{
+	ACBCharacter* Best = nullptr;
+	float BestDist = TNumericLimits<float>::Max();
+	for (TActorIterator<ACBCharacter> It(GetWorld()); It; ++It)
+	{
+		ACBCharacter* C = *It;
+		if (!C || C->IsDead()) continue;
+		const float D = FVector::DistSquared(C->GetActorLocation(), GetActorLocation());
+		if (D < BestDist)
+		{
+			BestDist = D;
+			Best = C;
+		}
+	}
+	Target = Best;
+}
+
+void ACBZombie::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (State == ECBZombieState::Dead) return;
+
+	// Distance LOD: far zombies tick less often \u2014 big win in horde waves.
+	if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		const float DistSq = FVector::DistSquared(Pawn->GetActorLocation(), GetActorLocation());
+		float Want = 0.f;
+		if (DistSq > FMath::Square(4500.f)) Want = 0.12f;
+		else if (DistSq > FMath::Square(2500.f)) Want = 0.06f;
+		else if (DistSq > FMath::Square(1400.f)) Want = 0.03f;
+		if (!FMath::IsNearlyEqual(PrimaryActorTick.TickInterval, Want, 0.005f))
+		{
+			PrimaryActorTick.TickInterval = Want;
+		}
+	}
+
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	if (Now >= NextTargetRefresh || !Target || Target->IsDead())
+	{
+		RefreshTarget();
+		NextTargetRefresh = Now + 1.f;
+	}
+
+	if (bSpitPending && Now >= SpitLandTime)
+	{
+		bSpitPending = false;
+		if (Target && !Target->IsDead() && FVector::Dist2D(Target->GetActorLocation(), SpitTargetLocation) < 170.f)
+		{
+			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 1.2f, GetController(), this, UDamageType::StaticClass());
+		}
+	}
+
+	if (Now >= NextGrowlTime)
+	{
+		if (GrowlSound) UGameplayStatics::PlaySoundAtLocation(this, GrowlSound, GetActorLocation());
+		else if (!bCloaked) PlaySfx(Kind == ECBZombieKind::Boss && FMath::FRand() < 0.4f ? TEXT("growl") : TEXT("idle"), 0.7f);
+		NextGrowlTime = Now + FMath::FRandRange(5.f, 11.f);
+	}
+
+	if (!Target)
+	{
+		if (AAIController* AI = Cast<AAIController>(GetController())) AI->StopMovement();
+		return;
+	}
+
+	const float Dist = FVector::Dist(Target->GetActorLocation(), GetActorLocation());
+	const float Reach = Stats.AttackRange * FMath::Max(1.f, Stats.Scale * 0.8f);
+
+	TickStatus(Now);
+	if (State == ECBZombieState::Dead) return;
+	TickKind(Now, DeltaSeconds, Dist);
+	UpdateAnimation();
+
+	switch (State)
+	{
+	case ECBZombieState::Chase:
+		if (Dist <= Reach)
+		{
+			State = ECBZombieState::Windup;
+			StateEndTime = Now + Stats.AttackWindup;
+			if (AAIController* AI = Cast<AAIController>(GetController())) AI->StopMovement();
+			if (AttackMontage) PlayAnimMontage(AttackMontage);
+			if (LoadedAttack)
+			{
+				PlayAnim(LoadedAttack, false, LoadedAttack->GetPlayLength() / FMath::Max(0.2f, Stats.AttackWindup + Stats.AttackRecover));
+				OneShotEndTime = Now + Stats.AttackWindup + Stats.AttackRecover;
+			}
+			if (AttackSound) UGameplayStatics::PlaySoundAtLocation(this, AttackSound, GetActorLocation());
+			else PlaySfx(TEXT("attack"), 0.9f);
+			if (Kind == ECBZombieKind::Stalker) CloakUntil = Now + 2.5f;
+		}
+		else
+		{
+			TryStartSpecial(Dist);
+			UpdateChase(DeltaSeconds, Dist);
+		}
+		break;
+
+	case ECBZombieState::Windup:
+	{
+		FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+		ToTarget.Z = 0.f;
+		if (!ToTarget.IsNearlyZero())
+		{
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), ToTarget.Rotation(), DeltaSeconds, 10.f));
+		}
+		if (Now >= StateEndTime)
+		{
+			ResolveAttack();
+			State = ECBZombieState::Recover;
+			StateEndTime = Now + Stats.AttackRecover;
+		}
+		break;
+	}
+
+	case ECBZombieState::Recover:
+		if (Now >= StateEndTime) State = ECBZombieState::Chase;
+		break;
+
+	default:
+		break;
+	}
+}
+
+void ACBZombie::UpdateChase(float Dt, float Dist)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	AAIController* AI = Cast<AAIController>(GetController());
+
+	// Stuck detection: barely moved while chasing -> drop to direct steering, side-step, try to climb.
+	if (Now >= NextStuckCheck)
+	{
+		const float Moved = FVector::Dist2D(GetActorLocation(), StuckCheckLocation);
+		if (Moved < 60.f && GetCharacterMovement()->IsMovingOnGround() && NextStuckCheck > 0.f)
+		{
+			if (!bDirectChase && AI) AI->StopMovement();
+			bDirectChase = true;
+			NextNavRetryTime = Now + 4.f;
+			SideStepSign = FMath::RandBool() ? 1.f : -1.f;
+			SideStepUntil = Now + 1.2f;
+			const FVector Fwd = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			TryClimb(Fwd);
+		}
+		StuckCheckLocation = GetActorLocation();
+		NextStuckCheck = Now + 1.f;
+	}
+
+	// Prefer the nav mesh when one exists; otherwise steer directly.
+	if (AI && Now >= NextRepathTime && (!bDirectChase || Now >= NextNavRetryTime))
+	{
+		NextRepathTime = Now + 0.35f;
+		const EPathFollowingRequestResult::Type Result = AI->MoveToActor(Target, Stats.AttackRange * 0.6f, true, true, false);
+		bDirectChase = (Result == EPathFollowingRequestResult::Failed);
+		if (bDirectChase) NextNavRetryTime = Now + 3.f;
+	}
+
+	if (bDirectChase)
+	{
+		const FVector Goal = ChooseDirectGoal();
+		FVector Desired = Goal - GetActorLocation();
+		Desired.Z = 0.f;
+		const FVector Dir = Steer(Desired.GetSafeNormal());
+		AddMovementInput(Dir, 1.f);
+	}
+}
+
+bool ACBZombie::SweepClear(const FVector& From, const FVector& To, float Radius) const
+{
+	FCollisionObjectQueryParams Obj;
+	Obj.AddObjectTypesToQuery(ECC_WorldStatic);
+	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBZombieSweep), false, this);
+	FHitResult Hit;
+	return !GetWorld()->SweepSingleByObjectType(Hit, From, To, FQuat::Identity, Obj, FCollisionShape::MakeSphere(Radius), Params);
+}
+
+FVector ACBZombie::ChooseDirectGoal() const
+{
+	const FVector Me = GetActorLocation();
+	const FVector Chest(0.f, 0.f, 30.f);
+	if (SweepClear(Me + Chest, Target->GetActorLocation() + Chest))
+	{
+		return Target->GetActorLocation();
+	}
+	// follow the player's breadcrumb trail: newest point we can reach in a straight line
+	const TArray<FVector>& Trail = Target->GetTrail();
+	for (int32 i = Trail.Num() - 1; i >= 0; --i)
+	{
+		if (FVector::DistSquared2D(Trail[i], Me) < 80.f * 80.f) break;
+		if (SweepClear(Me + Chest, Trail[i] + Chest))
+		{
+			return Trail[i];
+		}
+	}
+	return Target->GetActorLocation();
+}
+
+FVector ACBZombie::Steer(const FVector& Desired)
+{
+	if (Desired.IsNearlyZero()) return Desired;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Knee = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 45.f);
+	const float Probe = 170.f;
+
+	if (Now < SideStepUntil)
+	{
+		const FVector Side = Desired.RotateAngleAxis(70.f * SideStepSign, FVector::UpVector);
+		if (SweepClear(Knee, Knee + Side * Probe)) return Side;
+	}
+	if (SweepClear(Knee, Knee + Desired * Probe)) return Desired;
+
+	// low obstacle straight ahead? vault / climb it
+	if (TryClimb(Desired)) return Desired;
+
+	for (const float Angle : { 35.f, 70.f, 110.f })
+	{
+		const FVector L = Desired.RotateAngleAxis(-Angle, FVector::UpVector);
+		const FVector R = Desired.RotateAngleAxis(Angle, FVector::UpVector);
+		const bool bL = SweepClear(Knee, Knee + L * Probe);
+		const bool bR = SweepClear(Knee, Knee + R * Probe);
+		if (bL && bR)
+		{
+			// keep turning the way we already chose so we don't oscillate at corners
+			SideStepSign = SideStepSign >= 0.f ? 1.f : -1.f;
+			return SideStepSign > 0.f ? R : L;
+		}
+		if (bL) { SideStepSign = -1.f; SideStepUntil = Now + 0.6f; return L; }
+		if (bR) { SideStepSign = 1.f; SideStepUntil = Now + 0.6f; return R; }
+	}
+	return Desired.RotateAngleAxis(150.f * SideStepSign, FVector::UpVector);
+}
+
+bool ACBZombie::TryClimb(const FVector& Dir)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextClimbTime || !GetCharacterMovement()->IsMovingOnGround() || Dir.IsNearlyZero()) return false;
+
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Half);
+	const FVector Ahead = Feet + Dir.GetSafeNormal2D() * 110.f;
+
+	// find the top of whatever is in front (barrier, car, sandbags, container up to ~3.4 m)
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBZombieClimb), false, this);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Ahead + FVector(0.f, 0.f, 360.f), Ahead + FVector(0.f, 0.f, 5.f), ECC_Visibility, Params)) return false;
+	if (Cast<APawn>(Hit.GetActor())) return false;
+	const float TopHeight = Hit.ImpactPoint.Z - Feet.Z;
+	if (TopHeight < 35.f || TopHeight > 340.f || Hit.ImpactNormal.Z < 0.6f) return false;
+
+	// headroom above the top
+	if (!SweepClear(Hit.ImpactPoint + FVector(0.f, 0.f, 40.f), Hit.ImpactPoint + FVector(0.f, 0.f, 40.f + Half * 1.6f), 25.f)) return false;
+
+	const float Gravity = FMath::Abs(GetWorld()->GetGravityZ()) * GetCharacterMovement()->GravityScale;
+	const float Up = FMath::Sqrt(2.f * Gravity * (TopHeight + 45.f));
+	LaunchCharacter(Dir.GetSafeNormal2D() * 280.f + FVector(0.f, 0.f, Up), true, true);
+	NextClimbTime = Now + 1.4f;
+	return true;
+}
+
+void ACBZombie::TryStartSpecial(float Dist)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Stats.SpecialCooldown <= 0.f || Now < NextSpecialTime || !Target) return;
+
+	bool bUsed = false;
+	switch (Kind)
+	{
+	case ECBZombieKind::Runner:
+		if (Dist > 300.f && Dist < 750.f && GetCharacterMovement()->IsMovingOnGround())
+		{
+			const FVector Dir = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			LaunchCharacter(Dir * 950.f + FVector(0.f, 0.f, 260.f), true, true);
+			bUsed = true;
+		}
+		break;
+
+	case ECBZombieKind::Acid:
+		if (Dist > 450.f && Dist < 1800.f && HasLineOfSight(Target))
+		{
+			bSpitPending = true;
+			SpitLandTime = Now + 0.4f + Dist / 1800.f; // flight time -> sidestep to dodge
+			SpitTargetLocation = Target->GetActorLocation() - FVector(0.f, 0.f, 70.f);
+			{
+				const FVector Mouth = GetActorLocation() + GetActorForwardVector() * 30.f * Stats.Scale + FVector(0.f, 0.f, 60.f * Stats.Scale);
+				const FVector Land = SpitTargetLocation;
+				TWeakObjectPtr<ACBZombie> Me(this);
+				ACBVfx::Projectile(this, Mouth, Land, SpitLandTime - Now, FMath::Max(120.f, Dist * 0.18f), ECBProjKind::AcidGlob, [Me, Land]()
+				{
+					if (!Me.IsValid()) return;
+					ACBVfx::Burst(Me.Get(), Land, ECBVfxKind::Acid, 140.f, 14);
+					ACBVfx::Emitter(Me.Get(), Land, ECBVfxKind::Toxic, 120.f, 2.5f);
+					UCBAudio::Play(Me.Get(), TEXT("zombie/acid_attack"), Land, 0.6f, 1.3f);
+				});
+			}
+			bUsed = true;
+		}
+		break;
+
+	case ECBZombieKind::Screamer:
+		if (Dist < 1500.f && HasLineOfSight(Target))
+		{
+			Target->ApplySlow(0.55f, 3.5f);
+			Target->AddCameraShake(0.7f);
+			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 0.5f, GetController(), this, UDamageType::StaticClass());
+			ACBVfx::Ring(this, GetActorLocation() - FVector(0.f, 0.f, 70.f), 900.f, ECBVfxKind::Dust);
+			ACBVfx::Flash(this, GetActorLocation() + FVector(0.f, 0.f, 60.f), FLinearColor(0.85f, 0.3f, 1.f), 900.f, 1200.f, 0.5f);
+			PlaySfx(TEXT("attack"), 1.f);
+			bUsed = true;
+		}
+		break;
+
+	case ECBZombieKind::Boss:
+	case ECBZombieKind::Tank:
+		if (Dist < 900.f && Dist > 400.f && GetCharacterMovement()->IsMovingOnGround())
+		{
+			// charge
+			const FVector Dir = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			LaunchCharacter(Dir * 700.f + FVector(0.f, 0.f, 120.f), true, true);
+			ACBVfx::Burst(this, GetActorLocation(), ECBVfxKind::Dust, 120.f * Stats.Scale, 12);
+			if (Kind == ECBZombieKind::Boss) PlaySfx(TEXT("roar"), 1.f);
+			bUsed = true;
+		}
+		break;
+
+	case ECBZombieKind::Crawler:
+	case ECBZombieKind::Stalker:
+		// pounce
+		if (Dist > 250.f && Dist < 650.f && GetCharacterMovement()->IsMovingOnGround() && HasLineOfSight(Target))
+		{
+			const FVector Dir = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			LaunchCharacter(Dir * (Dist * 1.6f) + FVector(0.f, 0.f, 320.f), true, true);
+			ACBVfx::Burst(this, GetActorLocation(), ECBVfxKind::Dust, 70.f, 6);
+			bPouncing = true;
+			PounceEnd = Now + 1.1f;
+			CloakUntil = Now + 3.f;
+			PlaySfx(TEXT("attack"), 0.9f);
+			bUsed = true;
+		}
+		break;
+
+	case ECBZombieKind::Bloater:
+		// waddles in and bursts when close
+		if (Dist < 200.f)
+		{
+			UGameplayStatics::ApplyDamage(this, Health + 1.f, nullptr, nullptr, UDamageType::StaticClass());
+			return;
+		}
+		break;
+
+	case ECBZombieKind::Hive:
+		if (Dist < 2200.f)
+		{
+			if (ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>())
+			{
+				GM->SpawnMinions(GetActorLocation(), 3, Wave);
+				PlaySfx(TEXT("hurt"), 1.f);
+				ACBVfx::Burst(this, GetActorLocation(), ECBVfxKind::Blood, 120.f, 12);
+				ACBVfx::Burst(this, GetActorLocation(), ECBVfxKind::Dust, 140.f, 8);
+				bUsed = true;
+			}
+		}
+		break;
+
+	case ECBZombieKind::Hooker:
+		if (Dist > 400.f && Dist < 1400.f && HasLineOfSight(Target))
+		{
+			bHookPulling = true;
+			HookEnd = Now + 0.9f;
+			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 0.5f, GetController(), this, UDamageType::StaticClass());
+			UCBAudio::Play(this, TEXT("combat/hit_melee"), Target->GetActorLocation(), 0.8f, 0.7f);
+			bUsed = true;
+		}
+		break;
+
+	default:
+		break;
+	}
+
+	if (bUsed)
+	{
+		NextSpecialTime = Now + Stats.SpecialCooldown;
+		if (SpecialMontage) PlayAnimMontage(SpecialMontage);
+		if (Kind == ECBZombieKind::Screamer || Kind == ECBZombieKind::Boss || Kind == ECBZombieKind::Acid)
+		{
+			if (LoadedScream)
+			{
+				PlayAnim(LoadedScream, false);
+				OneShotEndTime = Now + FMath::Min(1.5f, LoadedScream->GetPlayLength());
+			}
+		}
+	}
+}
+
+void ACBZombie::ResolveAttack()
+{
+	if (!Target || Target->IsDead()) return;
+	const float Dist = FVector::Dist(Target->GetActorLocation(), GetActorLocation());
+	const float Reach = Stats.AttackRange * FMath::Max(1.f, Stats.Scale * 0.8f) * 1.3f;
+
+	if (Dist <= Reach)
+	{
+		UGameplayStatics::ApplyDamage(Target, Stats.Damage, GetController(), this, UDamageType::StaticClass());
+		if (Kind == ECBZombieKind::Tank || Kind == ECBZombieKind::Boss)
+		{
+			const FVector Push = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+			Target->LaunchCharacter(Push * 500.f + FVector(0.f, 0.f, 220.f), true, true);
+		}
+	}
+}
+
+float ACBZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (State == ECBZombieState::Dead) return 0.f;
+	const float Raw = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	float Final = Raw * (100.f / (100.f + Stats.Armor));
+	if (Kind == ECBZombieKind::Riot && DamageCauser)
+	{
+		const FVector ToCauser = (DamageCauser->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (FVector::DotProduct(ToCauser, GetActorForwardVector()) > 0.55f)
+		{
+			Final *= 0.2f; // shield
+			UCBAudio::Play(this, TEXT("weapons/empty"), GetActorLocation(), 0.6f, 0.6f);
+		}
+	}
+	if (Kind == ECBZombieKind::Stalker && bCloaked) CloakUntil = GetWorld()->GetTimeSeconds() + 1.5f;
+	if (Final > 0.f && FMath::FRand() < 0.35f) PlaySfx(TEXT("hurt"), 0.7f);
+	Health -= Final;
+
+	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+	{
+		const FPointDamageEvent& PDE = static_cast<const FPointDamageEvent&>(DamageEvent);
+		LastHitDir = PDE.ShotDirection.GetSafeNormal();
+	}
+
+	// get aggro on whoever shot us
+	if (ACBCharacter* Shooter = Cast<ACBCharacter>(DamageCauser))
+	{
+		Target = Shooter;
+	}
+
+	// small stagger for weak zombies
+	// every non-heavy zombie flinches; heavies only twitch
+	const bool bHeavy = IsBoss() || Kind == ECBZombieKind::Tank;
+	if (!bHeavy)
+	{
+		LaunchCharacter(LastHitDir * (Kind == ECBZombieKind::Grunt || Kind == ECBZombieKind::Runner ? 90.f : 50.f), false, false);
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (LoadedHit && Health > 0.f && State == ECBZombieState::Chase && Now >= OneShotEndTime)
+		{
+			PlayAnim(LoadedHit, false, 1.3f);
+			OneShotEndTime = Now + 0.35f;
+		}
+	}
+
+	if (Health <= 0.f)
+	{
+		Die(LastHitDir);
+	}
+	return Final;
+}
+
+void ACBZombie::Die(const FVector& ImpulseDir)
+{
+	State = ECBZombieState::Dead;
+	bSpitPending = false;
+
+	if (AAIController* AI = Cast<AAIController>(GetController())) AI->StopMovement();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	if (HasRealMesh() && !GetMesh()->GetPhysicsAsset() && LoadedDeath)
+	{
+		PlayAnim(LoadedDeath, false);
+	}
+	else if (HasRealMesh())
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		GetMesh()->SetSimulatePhysics(true);
+		GetMesh()->AddImpulse(ImpulseDir * 350.f, NAME_None, true);
+	}
+	else
+	{
+		for (UStaticMeshComponent* Part : { PlaceholderBody.Get(), PlaceholderHead.Get(), PlaceholderArmL.Get(), PlaceholderArmR.Get() })
+		{
+			Part->SetCollisionProfileName(TEXT("PhysicsActor"));
+			Part->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+			Part->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			Part->SetSimulatePhysics(true);
+			Part->AddImpulse(ImpulseDir * 300.f + FVector(0.f, 0.f, 80.f), NAME_None, true);
+		}
+	}
+
+	if (DeathSound) UGameplayStatics::PlaySoundAtLocation(this, DeathSound, GetActorLocation());
+	else PlaySfx(TEXT("death"), 1.f);
+	ACBVfx::Burst(this, GetActorLocation(), ECBVfxKind::Blood, 60.f * Stats.Scale, 8);
+	if (Kind == ECBZombieKind::Bloater) BloaterBurst();
+	if (Kind == ECBZombieKind::Stalker) GetMesh()->SetVisibility(true, true);
+	bHookPulling = false;
+	if (ACBFx* F = KindFx.Get()) F->Destroy();
+
+	DetachFromControllerPendingDestroy();
+	SetLifeSpan(20.f);
+
+	if (ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>())
+	{
+		GM->NotifyZombieKilled(this);
+	}
+}

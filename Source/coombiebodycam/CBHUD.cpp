@@ -1,0 +1,321 @@
+#include "CBHUD.h"
+
+#include "CBCharacter.h"
+#include "CBGameMode.h"
+#include "CBAbilityComponent.h"
+
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/World.h"
+#include "CBZombie.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+
+void ACBHUD::DrawShadowed(const FString& Text, float X, float Y, const FLinearColor& Color, UFont* Font, float Scale)
+{
+	DrawText(Text, FLinearColor(0.f, 0.f, 0.f, Color.A * 0.7f), X + 1.5f, Y + 1.5f, Font, Scale);
+	DrawText(Text, Color, X, Y, Font, Scale);
+}
+
+void ACBHUD::DrawRightAligned(const FString& Text, float RightX, float Y, const FLinearColor& Color, UFont* Font, float Scale)
+{
+	float W = 0.f, H = 0.f;
+	GetTextSize(Text, W, H, Font, Scale);
+	DrawShadowed(Text, RightX - W, Y, Color, Font, Scale);
+}
+
+void ACBHUD::DrawCentered(const FString& Text, float CenterX, float Y, const FLinearColor& Color, UFont* Font, float Scale)
+{
+	float W = 0.f, H = 0.f;
+	GetTextSize(Text, W, H, Font, Scale);
+	DrawShadowed(Text, CenterX - W * 0.5f, Y, Color, Font, Scale);
+}
+
+void ACBHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!Canvas || !GEngine) return;
+
+	const float SX = Canvas->ClipX;
+	const float SY = Canvas->ClipY;
+	const float UI = FMath::Max(0.75f, SY / 1080.f);
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	UFont* Small = GEngine->GetSmallFont();
+	UFont* Medium = GEngine->GetMediumFont();
+	UFont* Large = GEngine->GetLargeFont();
+
+	const FLinearColor White(0.95f, 0.95f, 0.92f, 0.92f);
+	const FLinearColor Dim(0.85f, 0.85f, 0.82f, 0.6f);
+	const FLinearColor Red(1.f, 0.12f, 0.08f, 1.f);
+
+	ACBCharacter* Player = Cast<ACBCharacter>(GetOwningPawn());
+	ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>();
+	if (GM && GM->IsMenuLevel()) return;
+
+	// ---- body camera burn-in (top right) ----
+	const float Pad = 36.f * UI;
+	float Y = Pad;
+	const float Right = SX - Pad;
+
+	const bool bBlink = FMath::Fmod(Now, 1.2f) < 0.7f;
+	DrawRightAligned(TEXT("REC"), Right, Y, Red, Medium, 1.f * UI);
+	if (bBlink)
+	{
+		float W = 0.f, H = 0.f;
+		GetTextSize(TEXT("REC"), W, H, Medium, UI);
+		DrawRect(Red, Right - W - 20.f * UI, Y + H * 0.3f, 11.f * UI, 11.f * UI);
+	}
+	Y += 26.f * UI;
+
+	if (GM && !GM->IsMenuLevel())
+	{
+		const int32 H = FMath::FloorToInt(GM->GetTimeOfDay());
+		const int32 M = FMath::FloorToInt(FMath::Fmod(GM->GetTimeOfDay(), 1.f) * 60.f);
+		DrawRightAligned(FString::Printf(TEXT("%02d:%02d  //  %s"), H, M, *GM->GetWeatherLabel()), Right, Y, White, Medium, UI);
+	}
+	else
+	{
+		DrawRightAligned(FDateTime::Now().ToString(TEXT("%Y-%m-%d  %H:%M:%S")), Right, Y, White, Medium, UI);
+	}
+	Y += 24.f * UI;
+	DrawRightAligned(FString::Printf(TEXT("COOMBIE BC-3  %s"), *UnitId), Right, Y, Dim, Small, 1.1f * UI);
+	Y += 18.f * UI;
+	if (Player)
+	{
+		const FCBOperatorDef& Op = Player->GetOperatorDef();
+		DrawRightAligned(FString::Printf(TEXT("%s  //  %s"), *Op.Codename, *Op.DisplayName), Right, Y, Dim, Small, 1.1f * UI);
+	}
+
+	// ---- objective (top left) ----
+	if (GM && !GM->IsMenuLevel())
+	{
+		float OY = Pad;
+		DrawShadowed(GM->GetObjectiveText(), Pad, OY, White, Medium, 1.05f * UI);
+		OY += 26.f * UI;
+		if (!GM->GetObjectiveSub().IsEmpty())
+		{
+			DrawShadowed(GM->GetObjectiveSub(), Pad, OY, Dim, Small, 1.1f * UI);
+			OY += 18.f * UI;
+		}
+		if (GM->GetObjectiveBar() >= 0.f)
+		{
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f), Pad, OY + 4.f * UI, 260.f * UI, 4.f * UI);
+			DrawRect(FLinearColor(0.35f, 0.85f, 1.f, 0.9f), Pad, OY + 4.f * UI, 260.f * UI * FMath::Clamp(GM->GetObjectiveBar(), 0.f, 1.f), 4.f * UI);
+			OY += 14.f * UI;
+		}
+		const int32 T = FMath::FloorToInt(GM->GetSimTime());
+		DrawShadowed(FString::Printf(TEXT("%s  //  %s  //  %02d:%02d  //  DALGA %d%s"), *GM->GetModeDef().Name.ToUpper(), *GM->GetDifficultyDef().Name.ToUpper(), T / 60, T % 60, GM->GetWave(), GM->IsHordeNow() ? TEXT("  S\u00DCR\u00DC") : TEXT("")), Pad, OY + 4.f * UI, Dim, Small, UI);
+
+		DrawMarkers(Player, GM, UI);
+	}
+
+	// ---- health / level (bottom left) ----
+	if (Player && GM && !GM->IsMenuLevel())
+	{
+		const float BX = Pad;
+		const float BY = SY - Pad - 70.f * UI;
+		const float W = 280.f * UI;
+		const float HpF = FMath::Clamp(Player->GetHealth() / FMath::Max(1.f, Player->GetMaxHealth()), 0.f, 1.f);
+		const FLinearColor HpCol = HpF < 0.3f ? FLinearColor(1.f, 0.25f, 0.2f, 0.95f) : FLinearColor(0.9f, 0.92f, 0.88f, 0.9f);
+		DrawShadowed(FString::Printf(TEXT("%d"), FMath::CeilToInt(Player->GetHealth())), BX, BY, HpCol, Medium, 1.1f * UI);
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f), BX, BY + 26.f * UI, W, 5.f * UI);
+		DrawRect(HpCol, BX, BY + 26.f * UI, W * HpF, 5.f * UI);
+		DrawShadowed(FString::Printf(TEXT("SV %d"), GM->GetLevel()), BX, BY + 38.f * UI, FLinearColor(1.f, 0.75f, 0.25f, 0.95f), Small, 1.15f * UI);
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.1f), BX + 50.f * UI, BY + 45.f * UI, W - 50.f * UI, 3.f * UI);
+		DrawRect(FLinearColor(1.f, 0.75f, 0.25f, 0.9f), BX + 50.f * UI, BY + 45.f * UI, (W - 50.f * UI) * GM->GetXpFraction(), 3.f * UI);
+		DrawShadowed(FString::Printf(TEXT("\u00D6L\u00DC %d   //   D\u0130R\u0130LME %d"), GM->GetKills(), GM->GetRevivesLeft()), BX, BY + 54.f * UI, Dim, Small, UI);
+	}
+
+	if (!Player) return;
+
+	// ---- ammo (bottom right, minimal) ----
+	if (bShowAmmo && !Player->IsDead())
+	{
+		const float BY = SY - Pad - 40.f * UI;
+		const FString Ammo = Player->IsReloading()
+			? FString(TEXT("\u015EARJ\u00D6R DE\u011E\u0130\u015E\u0130YOR"))
+			: FString::Printf(TEXT("%d  /  %d"), Player->GetAmmoInMag(), Player->GetReserveAmmo());
+		const FLinearColor AmmoCol = (Player->GetAmmoInMag() <= Player->GetWeapon().MagSize / 5 && !Player->IsReloading()) ? FLinearColor(1.f, 0.45f, 0.2f, 0.95f) : White;
+		DrawRightAligned(Ammo, Right, BY, AmmoCol, Medium, UI);
+		DrawRightAligned(Player->GetWeapon().Name, Right, BY + 22.f * UI, Dim, Small, 1.1f * UI);
+		const TArray<FCBWeaponStats>& Ws = Player->GetWeapons();
+		FString Slots;
+		for (int32 i = 0; i < Ws.Num(); ++i) Slots += (i == Player->GetWeaponSlot() ? FString(TEXT("[")) + Ws[i].Name + TEXT("]  ") : Ws[i].Name + TEXT("  "));
+		DrawRightAligned(Slots, Right, BY - 20.f * UI, FLinearColor(0.8f, 0.8f, 0.78f, 0.45f), Small, UI);
+	}
+
+	// ---- abilities (bottom center, bodycam-minimal) ----
+	if (Player->Abilities && !Player->IsDead())
+	{
+		static const TCHAR* Keys[] = { TEXT("1"), TEXT("2"), TEXT("3"), TEXT("H") };
+		const float Slot = 230.f * UI;
+		const float Start = SX * 0.5f - Slot * 2.5f;
+		const float BY = SY - Pad - 34.f * UI;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const FCBAbilityDef& D = Player->Abilities->GetDef(i);
+			const float Left = Player->Abilities->GetCooldownLeft(i);
+			const float X = Start + Slot * i;
+			const float Fill = Left > 0.f ? 1.f - Left / FMath::Max(0.1f, D.Cooldown) : 1.f;
+			DrawRect(FLinearColor(D.Color.R, D.Color.G, D.Color.B, Left > 0.f ? 0.3f : 0.8f), X, BY + 20.f * UI, (Slot - 14.f * UI) * Fill, 2.f * UI);
+			const FString Lv = i < 3 ? FString::Printf(TEXT(" %d"), Player->Abilities->GetLevel(i)) : FString();
+			const bool bAimingThis = Player->Abilities->GetAimSlot() == i;
+			DrawShadowed(FString::Printf(TEXT("[%s] %s%s"), Keys[i], *D.Name, *Lv), X, BY, bAimingThis ? FLinearColor(D.Color.R, D.Color.G, D.Color.B, 1.f) : (Left > 0.f ? Dim : White), Small, 1.05f * UI);
+			if (Left > 0.f)
+			{
+				DrawShadowed(FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Left)), X, BY + 24.f * UI, Dim, Small, 1.f * UI);
+			}
+		}
+
+		{
+			// [B] radio fire support
+			const float X = Start + Slot * 4.f;
+			const float Left = Player->GetSupportCooldownLeft();
+			const float Fill = Left > 0.f ? 1.f - Left / FMath::Max(0.1f, Player->GetSupportCooldownTotal()) : 1.f;
+			const FLinearColor Amber(1.f, 0.72f, 0.25f, Left > 0.f ? 0.3f : 0.85f);
+			DrawRect(Amber, X, BY + 20.f * UI, (Slot - 14.f * UI) * Fill, 2.f * UI);
+			DrawShadowed(FString::Printf(TEXT("[B] %s"), *Player->GetSupportName()), X, BY, Left > 0.f ? Dim : FLinearColor(1.f, 0.85f, 0.5f, 1.f), Small, 1.05f * UI);
+			if (Left > 0.f) DrawShadowed(FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Left)), X, BY + 24.f * UI, Dim, Small, 1.f * UI);
+		}
+		// radio subtitles (web ctx.say)
+		const float RA = Player->GetRadioSubtitleAlpha();
+		if (RA > 0.f)
+		{
+			const FString Line = FString::Printf(TEXT("%s:  \"%s\""), *Player->GetRadioSpeaker(), *Player->GetRadioText());
+			const float W = FMath::Min(SX * 0.8f, (Line.Len() * 9.5f + 40.f) * UI);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f * RA), SX * 0.5f - W * 0.5f, SY * 0.78f - 6.f * UI, W, 30.f * UI);
+			DrawCentered(Line, SX * 0.5f, SY * 0.78f, FLinearColor(1.f, 0.9f, 0.6f, RA), Medium, 1.f * UI);
+		}
+		if (Player->IsJammed())
+		{
+			const float Blink = 0.6f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 10.f);
+			DrawCentered(TEXT("TUTUKLUK!  [SOL TIK / R] temizle"), SX * 0.5f, SY * 0.5f + 70.f * UI, FLinearColor(1.f, 0.35f, 0.2f, Blink), Medium, 1.f * UI);
+		}
+
+		if (Player->Abilities->IsAiming())
+		{
+			DrawCentered(TEXT("hedefi fareyle se\u00E7  //  BIRAK ya da SOL TIK: at  //  SA\u011E TIK: iptal"), SX * 0.5f, SY * 0.5f + 40.f * UI, FLinearColor(1.f, 1.f, 1.f, 0.75f), Small, 1.1f * UI);
+		}
+		// active buffs (defensive ones show their damage reduction)
+		TArray<TTuple<FString, float, FLinearColor>> Active;
+		Player->Abilities->GetActiveBuffs(Active);
+		float BY2 = BY - 34.f * UI;
+		for (const TTuple<FString, float, FLinearColor>& B : Active)
+		{
+			const FLinearColor C(B.Get<2>().R, B.Get<2>().G, B.Get<2>().B, 0.95f);
+			DrawCentered(FString::Printf(TEXT("%s  %.0f sn"), *B.Get<0>(), FMath::CeilToFloat(B.Get<1>())), SX * 0.5f, BY2, C, Small, 1.1f * UI);
+			BY2 -= 18.f * UI;
+		}
+		const float ShoutAge = Player->Abilities->GetShoutAge();
+		if (ShoutAge >= 0.f && ShoutAge < 2.5f && !Player->Abilities->GetShoutText().IsEmpty())
+		{
+			const FLinearColor C(1.f, 0.85f, 0.3f, FMath::Clamp(2.5f - ShoutAge, 0.f, 1.f));
+			DrawCentered(Player->Abilities->GetShoutText(), SX * 0.5f, SY * 0.62f, C, Large, 1.f * UI);
+		}
+	}
+
+	// ---- hit marker ----
+	{
+		float Age = 99.f;
+		const int32 HM = Player->GetHitMarker(Age);
+		const float Life = HM == 2 ? 0.35f : 0.2f;
+		if (HM >= 0 && Age < Life)
+		{
+			const float A = 1.f - Age / Life;
+			const FLinearColor C = HM == 2 ? FLinearColor(1.f, 0.15f, 0.1f, A) : FLinearColor(1.f, 1.f, 1.f, A);
+			const float In = (HM == 0 ? 7.f : 9.f) * UI, Out = (HM == 0 ? 15.f : 20.f) * UI + Age * 30.f * UI;
+			const float Cx = SX * 0.5f, Cy = SY * 0.5f;
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const float Sx = (k & 1) ? 1.f : -1.f, Sy = (k & 2) ? 1.f : -1.f;
+				DrawLine(Cx + Sx * In, Cy + Sy * In, Cx + Sx * Out, Cy + Sy * Out, C, (HM == 0 ? 2.f : 3.f) * UI);
+			}
+		}
+	}
+
+	// ---- tiny center dot (hip only) ----
+	if (bShowCenterDot && !Player->IsAiming() && !Player->IsDead())
+	{
+		const float D = 3.f * UI;
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.55f), SX * 0.5f - D * 0.5f, SY * 0.5f - D * 0.5f, D, D);
+	}
+
+	// ---- announcements ----
+	if (GM)
+	{
+		const float A = GM->GetAnnouncementAlpha();
+		if (A > 0.f)
+		{
+			FLinearColor C = Player->IsDead() ? Red : White;
+			C.A *= A;
+			DrawCentered(GM->GetAnnouncement(), SX * 0.5f, SY * 0.3f, C, Large, 0.9f * UI);
+		}
+	}
+
+	if (GM && GM->GetPickupNoteAge() < 2.5f && !GM->GetPickupNote().IsEmpty())
+	{
+		const float A = FMath::Clamp(2.5f - GM->GetPickupNoteAge(), 0.f, 1.f);
+		DrawCentered(GM->GetPickupNote(), SX * 0.5f, SY * 0.7f, FLinearColor(1.f, 0.85f, 0.45f, A), Medium, UI);
+	}
+	if (Player->IsDead() && GM)
+	{
+		const float RL = GM->GetReviveLeft();
+		if (RL >= 0.f) DrawCentered(FString::Printf(TEXT("AYA\u011EA KALKIYORSUN  %d"), FMath::CeilToInt(RL)), SX * 0.5f, SY * 0.3f + 48.f * UI, White, Medium, UI);
+		else if (GM->IsRunOver()) DrawCentered(TEXT("[ENTER]  YEN\u0130DEN BA\u015ELA"), SX * 0.5f, SY * 0.3f + 48.f * UI, Dim, Medium, UI);
+	}
+}
+
+void ACBHUD::DrawMarkers(ACBCharacter* Player, ACBGameMode* GM, float UI)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	if (!PC || !Player) return;
+	const float SX = Canvas->ClipX;
+	const float SY = Canvas->ClipY;
+	UFont* Small = GEngine->GetSmallFont();
+
+	auto Mark = [&](const FVector& World, const FString& Label, const FLinearColor& Col, float Progress)
+	{
+		FVector2D P;
+		const bool bFront = PC->ProjectWorldLocationToScreen(World, P, true);
+		const float Margin = 50.f * UI;
+		bool bEdge = !bFront || P.X < Margin || P.X > SX - Margin || P.Y < Margin || P.Y > SY - Margin;
+		if (bEdge)
+		{
+			// clamp to the screen edge in the direction of the target
+			const FVector Local = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().UnrotateVector(World - PC->PlayerCameraManager->GetCameraLocation()) : FVector::ForwardVector;
+			FVector2D Dir(Local.Y, -Local.Z);
+			if (Dir.IsNearlyZero()) Dir = FVector2D(0.f, 1.f);
+			Dir.Normalize();
+			const FVector2D C(SX * 0.5f, SY * 0.5f);
+			const float Sx = (SX * 0.5f - Margin) / FMath::Max(0.001f, FMath::Abs(Dir.X));
+			const float Sy = (SY * 0.5f - Margin) / FMath::Max(0.001f, FMath::Abs(Dir.Y));
+			P = C + Dir * FMath::Min(Sx, Sy);
+		}
+		const float D = FVector::Dist(Player->GetActorLocation(), World) / 100.f;
+		const float S = 8.f * UI;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), P.X - S * 0.5f - 1.f, P.Y - S * 0.5f - 1.f, S + 2.f, S + 2.f);
+		DrawRect(Col, P.X - S * 0.5f, P.Y - S * 0.5f, S, S);
+		DrawCentered(FString::Printf(TEXT("%s  %.0fm"), *Label, D), P.X, P.Y + 8.f * UI, FLinearColor(Col.R, Col.G, Col.B, 0.9f), Small, UI);
+		if (Progress >= 0.f)
+		{
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.15f), P.X - 30.f * UI, P.Y + 26.f * UI, 60.f * UI, 3.f * UI);
+			DrawRect(Col, P.X - 30.f * UI, P.Y + 26.f * UI, 60.f * UI * FMath::Clamp(Progress, 0.f, 1.f), 3.f * UI);
+		}
+	};
+
+	for (const FCBObjective& O : GM->GetObjectives())
+	{
+		if (!O.bActive) continue;
+		if (O.Kind == CBObj::Sample && FVector::Dist(O.Location, Player->GetActorLocation()) > 2500.f) continue;
+		float Prog = -1.f;
+		if (O.MaxHp > 0.f) Prog = O.Hp / O.MaxHp;
+		else if (O.Need > 1.f) Prog = O.Progress / O.Need;
+		Mark(O.Location + FVector(0.f, 0.f, 180.f), O.Label, FLinearColor(O.Color.R, O.Color.G, O.Color.B, 1.f), Prog);
+	}
+	for (ACBZombie* Z : GM->GetMarkedZombies())
+	{
+		Mark(Z->GetActorLocation() + FVector(0.f, 0.f, 140.f * Z->GetActorScale3D().Z), Z->IsBoss() ? FString(TEXT("BOSS")) : FString(TEXT("HEDEF")), FLinearColor(1.f, 0.25f, 0.2f, 1.f), Z->GetHealthFraction());
+	}
+}

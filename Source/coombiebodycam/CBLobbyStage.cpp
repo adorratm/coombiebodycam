@@ -1,0 +1,961 @@
+#include "CBLobbyStage.h"
+
+#include "CBAnimInstance.h"
+#include "CBOperatorKit.h"
+#include "CBTypes.h"
+#include "CBWeaponModels.h"
+
+#include "Animation/AnimData/IAnimationDataModel.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/MorphTarget.h"
+#include "Animation/Skeleton.h"
+#include "AnimationRuntime.h"
+#include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Misc/App.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/** Live-Coding-safe face-cull latch (no ACBLobbyStage layout change). */
+	TSet<uint32> GFaceCulledIds;
+
+	UMaterialInstanceDynamic* MakeBoothMat(UObject* Outer, const FLinearColor& Color, float Emissive = 0.f)
+	{
+		// Unlit solid colour \u2014 menu lighting is unreliable at Z=-80000.
+		// Project colour master (Color / Emissive / EmissiveStrength / Roughness). The engine's EmissiveMeshMaterial
+		// ignored our Color and rendered the booth as washed cyan bands.
+		UMaterialInterface* Src = LoadObject<UMaterialInterface>(
+			nullptr, TEXT("/Game/CB/Materials/M_CB_Color.M_CB_Color"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Src)
+		{
+			Src = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"),
+				nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		if (!Src)
+		{
+			Src = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"),
+				nullptr, LOAD_NoWarn | LOAD_Quiet);
+		}
+		if (!Src) return nullptr;
+		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Src, Outer);
+		if (!MID) return nullptr;
+		// EmissiveMeshMaterial outputs Color as unlit. Keep values in a readable mid-grey range.
+		const FLinearColor Lit(
+			FMath::Clamp(Color.R, 0.02f, 0.22f),
+			FMath::Clamp(Color.G, 0.02f, 0.22f),
+			FMath::Clamp(Color.B, 0.02f, 0.22f),
+			1.f);
+		MID->SetVectorParameterValue(TEXT("Color"), Lit);
+		MID->SetVectorParameterValue(TEXT("BaseColor"), Lit);
+		MID->SetVectorParameterValue(TEXT("EmissiveColor"), Lit);
+		MID->SetVectorParameterValue(TEXT("Emissive"), Lit);
+		MID->SetScalarParameterValue(TEXT("EmissiveStrength"), 0.35f);
+		MID->SetScalarParameterValue(TEXT("Roughness"), 0.85f);
+		MID->SetScalarParameterValue(TEXT("Metallic"), 0.f);
+		MID->SetScalarParameterValue(TEXT("Multiplier"), 1.f);
+		(void)Emissive;
+		return MID;
+	}
+
+	UStaticMesh* BasicMesh(const TCHAR* Path)
+	{
+		return LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	FName FindHandBone(USkeletalMeshComponent* Mesh)
+	{
+		static const TCHAR* Names[] = {
+			TEXT("rightHand"), TEXT("RightHand"), TEXT("hand_r"), TEXT("Hand_R"), TEXT("mixamorig:RightHand")
+		};
+		if (!Mesh) return NAME_None;
+		for (const TCHAR* N : Names)
+		{
+			if (Mesh->GetBoneIndex(FName(N)) != INDEX_NONE) return FName(N);
+		}
+		const int32 Num = Mesh->GetNumBones();
+		for (int32 i = 0; i < Num; ++i)
+		{
+			const FString B = Mesh->GetBoneName(i).ToString().ToLower();
+			if (B.Contains(TEXT("righthand")) || B.EndsWith(TEXT("hand_r"))) return Mesh->GetBoneName(i);
+		}
+		return NAME_None;
+	}
+
+	FName FindLeftHandBone(USkeletalMeshComponent* Mesh)
+	{
+		static const TCHAR* Names[] = {
+			TEXT("leftHand"), TEXT("LeftHand"), TEXT("hand_l"), TEXT("Hand_L"), TEXT("mixamorig:LeftHand")
+		};
+		if (!Mesh) return NAME_None;
+		for (const TCHAR* N : Names)
+		{
+			if (Mesh->GetBoneIndex(FName(N)) != INDEX_NONE) return FName(N);
+		}
+		const int32 Num = Mesh->GetNumBones();
+		for (int32 i = 0; i < Num; ++i)
+		{
+			const FString B = Mesh->GetBoneName(i).ToString().ToLower();
+			if (B.Contains(TEXT("lefthand")) || B.EndsWith(TEXT("hand_l"))) return Mesh->GetBoneName(i);
+		}
+		return NAME_None;
+	}
+
+	FName FindArmBone(USkeletalMeshComponent* Mesh, bool bRight, bool bUpper)
+	{
+		if (!Mesh) return NAME_None;
+		const TCHAR* RUpper[] = { TEXT("rightUpperArm"), TEXT("RightArm"), TEXT("upperarm_r"), TEXT("mixamorig:RightArm") };
+		const TCHAR* LUpper[] = { TEXT("leftUpperArm"), TEXT("LeftArm"), TEXT("upperarm_l"), TEXT("mixamorig:LeftArm") };
+		const TCHAR* RLower[] = { TEXT("rightLowerArm"), TEXT("RightForeArm"), TEXT("lowerarm_r"), TEXT("mixamorig:RightForeArm") };
+		const TCHAR* LLower[] = { TEXT("leftLowerArm"), TEXT("LeftForeArm"), TEXT("lowerarm_l"), TEXT("mixamorig:LeftForeArm") };
+		const TCHAR* const* Names = bRight ? (bUpper ? RUpper : RLower) : (bUpper ? LUpper : LLower);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			if (Mesh->GetBoneIndex(FName(Names[i])) != INDEX_NONE) return FName(Names[i]);
+		}
+		return NAME_None;
+	}
+
+	/** Set a bone's component-space transform, preserving its scale. */
+	void SetBoneCS(USkeletalMeshComponent* Mesh, FName Bone, const FTransform& ComponentSpace)
+	{
+		const int32 Idx = Mesh->GetBoneIndex(Bone);
+		if (Idx == INDEX_NONE) return;
+		TArray<FTransform>& CS = Mesh->GetEditableComponentSpaceTransforms();
+		if (!CS.IsValidIndex(Idx)) return;
+		FTransform T = ComponentSpace;
+		T.SetScale3D(CS[Idx].GetScale3D());
+		CS[Idx] = T;
+	}
+
+	void HardenLobbyMesh(USkeletalMeshComponent* Mesh)
+	{
+		if (!Mesh) return;
+		Mesh->SetForcedLOD(0);
+		Mesh->bEnableUpdateRateOptimizations = false;
+		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		Mesh->PrimaryComponentTick.bTickEvenWhenPaused = true;
+		Mesh->PrimaryComponentTick.bStartWithTickEnabled = true;
+		Mesh->SetComponentTickEnabled(true);
+		Mesh->SetCastShadow(false);
+		Mesh->bPauseAnims = false;
+		Mesh->bNoSkeletonUpdate = false;
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	void SanitizeLobbyFace(USkeletalMeshComponent* Mesh)
+	{
+		if (!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
+		if (Mesh->GetNumComponentSpaceTransforms() <= 0) return;
+
+		Mesh->SetAllowAnimCurveEvaluation(false);
+		Mesh->bDisableMorphTarget = true;
+		if (USkeletalMesh* Skel = Mesh->GetSkeletalMeshAsset())
+		{
+			for (UMorphTarget* MT : Skel->GetMorphTargets())
+			{
+				if (MT) Mesh->SetMorphTarget(MT->GetFName(), 0.f);
+			}
+			const TArray<FSkeletalMaterial>& Mats = Skel->GetMaterials();
+			UMaterialInterface* Body = nullptr;
+			for (const FSkeletalMaterial& M : Mats)
+			{
+				if (!M.MaterialInterface) continue;
+				const FString N = M.MaterialInterface->GetName().ToLower();
+				const FString Slot = M.MaterialSlotName.ToString().ToLower();
+				if (N.Contains(TEXT("atlas")) || N.Contains(TEXT("body")) || N.Contains(TEXT("skin"))
+					|| Slot.Contains(TEXT("body")) || Slot.Contains(TEXT("skin")) || Slot.Contains(TEXT("atlas")))
+				{
+					Body = M.MaterialInterface;
+					break;
+				}
+			}
+			if (!Body && Mats.Num() > 0) Body = Mats[0].MaterialInterface;
+			for (int32 i = 0; i < Mats.Num(); ++i)
+			{
+				const FString Slot = Mats[i].MaterialSlotName.ToString().ToLower();
+				const FString MatName = Mats[i].MaterialInterface ? Mats[i].MaterialInterface->GetName().ToLower() : FString();
+				const bool bFaceExtra = Slot.Contains(TEXT("eye")) || Slot.Contains(TEXT("teeth"))
+					|| Slot.Contains(TEXT("tongue")) || Slot.Contains(TEXT("lash"))
+					|| Slot.Contains(TEXT("cornea")) || Slot.Contains(TEXT("sclera"))
+					|| Slot.Contains(TEXT("mouth")) || Slot.Contains(TEXT("head"))
+					|| MatName.Contains(TEXT("eye")) || MatName.Contains(TEXT("teeth"))
+					|| MatName.Contains(TEXT("tongue")) || MatName.Contains(TEXT("cornea"))
+					|| MatName.Contains(TEXT("mouth"));
+				if (!bFaceExtra) continue;
+				if (Body) Mesh->SetMaterial(i, Body);
+			}
+		}
+	}
+
+	/** Hide eye/jaw extras only after a live pose exists. Never call while xforms==0. */
+	void CullLobbyFaceExtras(USkeletalMeshComponent* Mesh)
+	{
+		// HideBone on Rocketbox face bones collapses skinned verts into black holes.
+		// Face fix is AnimInstance SanitizeFaceBones (ref pose) + morph disable only.
+		(void)Mesh;
+	}
+
+	void ResetBoneVisibility(USkeletalMeshComponent* Mesh)
+	{
+		if (!Mesh) return;
+		for (int32 i = 0; i < Mesh->GetNumBones(); ++i)
+		{
+			Mesh->UnHideBoneByName(Mesh->GetBoneName(i));
+		}
+	}
+
+	UCBAnimInstance* EnsureLobbyAnim(USkeletalMeshComponent* Mesh)
+	{
+		if (!Mesh) return nullptr;
+		HardenLobbyMesh(Mesh);
+		if (Mesh->GetAnimationMode() != EAnimationMode::AnimationBlueprint
+			|| !Mesh->GetAnimInstance() || !Mesh->GetAnimInstance()->IsA<UCBAnimInstance>())
+		{
+			Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			Mesh->SetAnimInstanceClass(UCBAnimInstance::StaticClass());
+			Mesh->InitAnim(true);
+		}
+		if (UCBAnimInstance* Anim = Cast<UCBAnimInstance>(Mesh->GetAnimInstance()))
+		{
+			Anim->SetLobbyFaceSanitize(true);
+			return Anim;
+		}
+		return nullptr;
+	}
+
+	FName FindNamedBone(USkeletalMeshComponent* Mesh, const TCHAR* const* Names, int32 Count)
+	{
+		if (!Mesh) return NAME_None;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			if (Mesh->GetBoneIndex(FName(Names[i])) != INDEX_NONE) return FName(Names[i]);
+		}
+		return NAME_None;
+	}
+
+	/**
+	 * Face actor +X using REF-POSE shoulders. Animated fire/pocket arms sit in front of the
+	 * torso, so live bone positions look like a side-profile shoulder line and pick the wrong yaw.
+	 */
+	void FaceLobbyCamera(USkeletalMeshComponent* Mesh)
+	{
+		if (!Mesh || !Mesh->GetSkeletalMeshAsset()) return;
+		const FReferenceSkeleton& Ref = Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+		static const TCHAR* LNames[] = { TEXT("leftUpperArm"), TEXT("LeftArm"), TEXT("left_upperarm"), TEXT("mixamorig:LeftArm") };
+		static const TCHAR* RNames[] = { TEXT("rightUpperArm"), TEXT("RightArm"), TEXT("right_upperarm"), TEXT("mixamorig:RightArm") };
+		int32 LIdx = INDEX_NONE, RIdx = INDEX_NONE;
+		for (const TCHAR* N : LNames) { LIdx = Ref.FindBoneIndex(FName(N)); if (LIdx != INDEX_NONE) break; }
+		for (const TCHAR* N : RNames) { RIdx = Ref.FindBoneIndex(FName(N)); if (RIdx != INDEX_NONE) break; }
+		if (LIdx == INDEX_NONE || RIdx == INDEX_NONE) return;
+
+		const FVector L0 = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LIdx).GetLocation();
+		const FVector R0 = FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RIdx).GetLocation();
+		FVector Right0 = (R0 - L0); Right0.Z = 0.f;
+		if (Right0.SizeSquared() < 1.f) return;
+		Right0.Normalize();
+		const FVector Fwd0 = FVector::CrossProduct(Right0, FVector::UpVector).GetSafeNormal();
+
+		const FVector Scale = Mesh->GetRelativeScale3D();
+		const FVector Loc = Mesh->GetRelativeLocation();
+		float BestYaw = 0.f;
+		float BestScore = -1.e9f;
+		for (float TestYaw : { 0.f, 90.f, -90.f, 180.f })
+		{
+			const FVector Forward = FRotator(0.f, TestYaw, 0.f).RotateVector(Fwd0);
+			const float Score = Forward.X;
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby yawTry=%.0f refFwd=%s score=%.2f"),
+				TestYaw, *Forward.ToCompactString(), Score);
+			if (Score > BestScore) { BestScore = Score; BestYaw = TestYaw; }
+		}
+		// Align() already aims the mesh at actor +X; BestYaw matches that (tox: -90).
+		// An extra +180 flipped every operator to a rear-quarter view.
+		BestYaw = FRotator::NormalizeAxis(BestYaw);
+		Mesh->SetRelativeLocationAndRotation(Loc, FRotator(0.f, BestYaw, 0.f));
+		Mesh->SetRelativeScale3D(Scale);
+		Mesh->RefreshBoneTransforms();
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby faceYaw=%.0f shoulderFwd=%.2f"), BestYaw, BestScore);
+	}
+
+	bool PlayLobbyLoop(USkeletalMeshComponent* Mesh, UAnimSequence* Clip)
+	{
+		UCBAnimInstance* Anim = EnsureLobbyAnim(Mesh);
+		if (!Anim || !Clip) return false;
+		SanitizeLobbyFace(Mesh);
+		Anim->SetLobbyFaceSanitize(true);
+		Anim->SetLoop(Clip, 1.f, 0.f);
+		const float Len = FMath::Max(0.2f, Clip->GetPlayLength());
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Len * 0.3f / 0.033f), 6, 20);
+		for (int32 i = 0; i < Steps; ++i) Mesh->TickAnimation(0.033f, false);
+		Mesh->RefreshBoneTransforms();
+		return Anim->GetLoop() == Clip;
+	}
+
+	bool PlayLobbyAction(USkeletalMeshComponent* Mesh, UAnimSequence* Clip)
+	{
+		UCBAnimInstance* Anim = EnsureLobbyAnim(Mesh);
+		if (!Anim || !Clip) return false;
+		SanitizeLobbyFace(Mesh);
+		Anim->SetLobbyFaceSanitize(true);
+		Anim->PlayAction(Clip, 1.f, false, 0.08f, 0.15f);
+		Mesh->TickAnimation(0.016f, false);
+		Mesh->RefreshBoneTransforms();
+		return true;
+	}
+}
+
+ACBLobbyStage::ACBLobbyStage()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+	SetTickableWhenPaused(true);
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+	Turntable = CreateDefaultSubobject<USceneComponent>(TEXT("Turntable"));
+	Turntable->SetupAttachment(Root);
+
+	Model = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Model"));
+	Model->SetupAttachment(Turntable);
+	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HardenLobbyMesh(Model);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneFinder(TEXT("/Engine/BasicShapes/Plane.Plane"));
+
+	Floor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Floor"));
+	Floor->SetupAttachment(Root);
+	Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Floor->SetCastShadow(false);
+	if (Cyl.Succeeded())
+	{
+		Floor->SetStaticMesh(Cyl.Object);
+		Floor->SetRelativeScale3D(FVector(2.8f, 2.8f, 0.06f));
+		Floor->SetRelativeLocation(FVector(0.f, 0.f, 2.f));
+	}
+
+	Backdrop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Backdrop"));
+	Backdrop->SetupAttachment(Root);
+	Backdrop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Backdrop->SetCastShadow(false);
+	if (PlaneFinder.Succeeded())
+	{
+		Backdrop->SetStaticMesh(PlaneFinder.Object);
+		Backdrop->SetRelativeLocationAndRotation(FVector(-280.f, 0.f, 220.f), FRotator(0.f, 90.f, 90.f));
+		Backdrop->SetRelativeScale3D(FVector(55.f, 36.f, 1.f));
+		Backdrop->SetHiddenInGame(false);
+	}
+
+	PreviewGun = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PreviewGun"));
+	PreviewGun->SetupAttachment(Model);
+	PreviewGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PreviewGun->SetCastShadow(false);
+	PreviewGun->SetHiddenInGame(true);
+	PreviewGun->SetUsingAbsoluteScale(true);
+
+	Key = CreateDefaultSubobject<USpotLightComponent>(TEXT("Key"));
+	Key->SetupAttachment(Root);
+	Key->SetRelativeLocationAndRotation(FVector(360.f, -120.f, 280.f), FRotator(-30.f, 165.f, 0.f));
+	Key->SetIntensityUnits(ELightUnits::Candelas);
+	Key->SetIntensity(70.f);
+	Key->SetOuterConeAngle(52.f);
+	Key->SetInnerConeAngle(16.f);
+	Key->SetAttenuationRadius(1800.f);
+	Key->SetLightColor(FLinearColor(1.f, 0.97f, 0.93f));
+	Key->SetCastShadows(false);
+	Key->SetSpecularScale(0.05f);
+	Key->SetAffectGlobalIllumination(false);
+
+	Rim = CreateDefaultSubobject<UPointLightComponent>(TEXT("Rim"));
+	Rim->SetupAttachment(Root);
+	Rim->SetRelativeLocation(FVector(-80.f, 160.f, 220.f));
+	Rim->SetIntensityUnits(ELightUnits::Candelas);
+	Rim->SetIntensity(55.f);
+	Rim->SetAttenuationRadius(1000.f);
+	Rim->SetCastShadows(false);
+	Rim->SetSpecularScale(0.04f);
+	Rim->SetAffectGlobalIllumination(false);
+
+	Fill = CreateDefaultSubobject<UPointLightComponent>(TEXT("Fill"));
+	Fill->SetupAttachment(Root);
+	Fill->SetRelativeLocation(FVector(260.f, 190.f, 140.f));
+	Fill->SetIntensityUnits(ELightUnits::Candelas);
+	Fill->SetIntensity(50.f);
+	Fill->SetAttenuationRadius(1000.f);
+	Fill->SetCastShadows(false);
+	Fill->SetLightColor(FLinearColor(0.78f, 0.86f, 1.f));
+	Fill->SetSpecularScale(0.04f);
+	Fill->SetAffectGlobalIllumination(false);
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(Root);
+	Camera->SetRelativeLocationAndRotation(FVector(520.f, 20.f, 150.f), FRotator(-4.f, 185.f, 0.f));
+	Camera->SetFieldOfView(40.f);
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	Camera->PostProcessBlendWeight = 1.f;
+	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
+	PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = -0.35f;
+	PP.bOverride_AutoExposureMinBrightness = true; PP.AutoExposureMinBrightness = 1.f;
+	PP.bOverride_AutoExposureMaxBrightness = true; PP.AutoExposureMaxBrightness = 1.f;
+	PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = 0.22f;
+	PP.bOverride_BloomIntensity = true; PP.BloomIntensity = 0.02f;
+	PP.bOverride_AmbientCubemapIntensity = true; PP.AmbientCubemapIntensity = 0.f;
+	PP.bOverride_IndirectLightingIntensity = true; PP.IndirectLightingIntensity = 0.f;
+	PP.bOverride_DynamicGlobalIlluminationMethod = true;
+	PP.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
+	PP.bOverride_ReflectionMethod = true;
+	PP.ReflectionMethod = EReflectionMethod::None;
+	PP.bOverride_MotionBlurAmount = true; PP.MotionBlurAmount = 0.f;
+	PP.bOverride_AmbientOcclusionIntensity = true; PP.AmbientOcclusionIntensity = 0.2f;
+	PP.bOverride_SceneColorTint = true; PP.SceneColorTint = FLinearColor(0.94f, 0.95f, 0.98f);
+}
+
+void ACBLobbyStage::EnsureStudioBooth()
+{
+	UStaticMesh* Cube = BasicMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Plane = BasicMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+
+	// Dark charcoal studio \u2014 must read as walls, not a washed cyan void.
+	const FLinearColor Wall(0.04f, 0.05f, 0.07f);
+	const FLinearColor Pedestal(0.07f, 0.08f, 0.09f);
+
+	if (Floor)
+	{
+		if (UMaterialInstanceDynamic* FloorMID = MakeBoothMat(this, Pedestal, 0.55f)) Floor->SetMaterial(0, FloorMID);
+		Floor->SetHiddenInGame(false);
+		Floor->SetVisibility(true);
+	}
+
+	if (Backdrop)
+	{
+		if (Cube) Backdrop->SetStaticMesh(Cube);
+		else if (Plane && !Backdrop->GetStaticMesh()) Backdrop->SetStaticMesh(Plane);
+		// Large cyc immediately behind the operator \u2014 fills the lens even at FOV 40.
+		Backdrop->SetRelativeLocationAndRotation(FVector(-90.f, 0.f, 200.f), FRotator::ZeroRotator);
+		Backdrop->SetRelativeScale3D(FVector(1.0f, 70.f, 28.f));
+		Backdrop->SetHiddenInGame(false);
+		Backdrop->SetVisibility(true);
+		if (UMaterialInstanceDynamic* CycMID = MakeBoothMat(this, FLinearColor(0.05f, 0.07f, 0.10f), 1.f)) Backdrop->SetMaterial(0, CycMID);
+	}
+
+	if (!Cube) return;
+
+	auto SpawnPanel = [&](const TCHAR* Name, UStaticMesh* MeshAsset, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Color, float Emissive)
+	{
+		UStaticMeshComponent* Existing = nullptr;
+		TArray<UStaticMeshComponent*> Comps;
+		GetComponents<UStaticMeshComponent>(Comps);
+		for (UStaticMeshComponent* C : Comps)
+		{
+			if (C && C->GetName().StartsWith(Name)) { Existing = C; break; }
+		}
+		UStaticMeshComponent* W = Existing;
+		if (!W)
+		{
+			W = NewObject<UStaticMeshComponent>(this, FName(Name));
+			W->CreationMethod = EComponentCreationMethod::Instance;
+			W->SetMobility(EComponentMobility::Movable);
+			W->SetupAttachment(Root);
+			AddInstanceComponent(W);
+			W->RegisterComponent();
+			W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			W->SetCastShadow(false);
+			W->SetAffectDistanceFieldLighting(false);
+			W->bReceivesDecals = false;
+		}
+		W->SetStaticMesh(MeshAsset);
+		W->SetRelativeLocationAndRotation(Loc, Rot);
+		W->SetRelativeScale3D(Scale);
+		W->SetHiddenInGame(false);
+		W->SetVisibility(true);
+		if (UMaterialInstanceDynamic* MID = MakeBoothMat(this, Color, Emissive)) W->SetMaterial(0, MID);
+	};
+
+	SpawnPanel(TEXT("BoothBack"), Cube, FVector(-80.f, 0.f, 200.f), FRotator::ZeroRotator, FVector(1.0f, 80.f, 30.f), FLinearColor(0.035f, 0.045f, 0.06f), 1.f);
+	SpawnPanel(TEXT("BoothAccent"), Cube, FVector(-70.f, 0.f, 48.f), FRotator::ZeroRotator, FVector(0.7f, 80.f, 1.6f), FLinearColor(0.02f, 0.40f, 0.22f), 1.f);
+	SpawnPanel(TEXT("BoothLeft"), Cube, FVector(160.f, -480.f, 220.f), FRotator::ZeroRotator, FVector(24.f, 0.8f, 26.f), Wall, 1.f);
+	SpawnPanel(TEXT("BoothRight"), Cube, FVector(160.f, 480.f, 220.f), FRotator::ZeroRotator, FVector(24.f, 0.8f, 26.f), Wall, 1.f);
+	SpawnPanel(TEXT("BoothCeil"), Cube, FVector(160.f, 0.f, 560.f), FRotator::ZeroRotator, FVector(24.f, 70.f, 0.8f), Wall, 1.f);
+	SpawnPanel(TEXT("BoothFloor"), Cube, FVector(160.f, 0.f, -70.f), FRotator::ZeroRotator, FVector(24.f, 70.f, 0.8f), Pedestal, 1.f);
+	SpawnPanel(TEXT("BoothFront"), Cube, FVector(850.f, 0.f, 220.f), FRotator::ZeroRotator, FVector(0.8f, 70.f, 26.f), Wall, 1.f);
+
+	{
+		TArray<UStaticMeshComponent*> Comps;
+		GetComponents<UStaticMeshComponent>(Comps);
+		int32 BoothN = 0;
+		for (UStaticMeshComponent* C : Comps)
+		{
+			if (C && C->GetName().StartsWith(TEXT("Booth"))) ++BoothN;
+		}
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: booth panels=%d backdrop=%s floor=%s"),
+			BoothN,
+			Backdrop && Backdrop->IsVisible() ? TEXT("vis") : TEXT("hid"),
+			Floor && Floor->IsVisible() ? TEXT("vis") : TEXT("hid"));
+	}
+
+	if (Key)
+	{
+		Key->SetVisibility(true); Key->SetHiddenInGame(false);
+		Key->SetIntensity(70.f);
+		Key->SetAttenuationRadius(1800.f);
+		Key->SetSpecularScale(0.35f);
+	}
+	if (Rim)
+	{
+		Rim->SetVisibility(true); Rim->SetHiddenInGame(false);
+		Rim->SetIntensity(40.f);
+		Rim->SetSpecularScale(0.25f);
+	}
+	if (Fill)
+	{
+		Fill->SetVisibility(true); Fill->SetHiddenInGame(false);
+		Fill->SetIntensity(32.f);
+	}
+	if (Camera)
+	{
+		FPostProcessSettings& PP = Camera->PostProcessSettings;
+		PP.bOverride_VignetteIntensity = true; PP.VignetteIntensity = 0.28f;
+		PP.bOverride_AutoExposureBias = true; PP.AutoExposureBias = -1.1f;
+		PP.bOverride_AutoExposureMinBrightness = true; PP.AutoExposureMinBrightness = 1.f;
+		PP.bOverride_AutoExposureMaxBrightness = true; PP.AutoExposureMaxBrightness = 1.f;
+		PP.bOverride_BloomIntensity = true; PP.BloomIntensity = 0.01f;
+		PP.bOverride_SceneColorTint = true; PP.SceneColorTint = FLinearColor(0.96f, 0.97f, 1.f);
+	}
+}
+
+void ACBLobbyStage::BeginPlay()
+{
+	Super::BeginPlay();
+	EnsureStudioBooth();
+	HardenLobbyMesh(Model);
+	GFaceCulledIds.Remove(GetUniqueID());
+}
+
+void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& Accent, const FLinearColor& CostumeA, const FLinearColor& CostumeB)
+{
+	EnsureStudioBooth();
+	// neutral rim: a hero-coloured rim light painted the metal guns cyan / pink / purple
+	if (Rim) Rim->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.96f, 0.9f), Accent, 0.12f));
+	// Always rebuild mesh/anim \u2014 Live Coding + same-operator refresh must reapply pose/face fixes.
+	{
+		Current = OperatorId;
+		CurrentGun.Reset();
+		GestureEnd = 0.f;
+		Idle.Reset();
+		bFaceLocked = false;
+		bLobbyGunFollowHand = false;
+		Yaw = 0.f;
+		SpinVel = 0.f;
+		if (Turntable) Turntable->SetRelativeRotation(FRotator::ZeroRotator);
+		GFaceCulledIds.Remove(GetUniqueID());
+
+		const FCBOperatorKit& Kit = CBOperatorKit::Get(OperatorId);
+		ResetBoneVisibility(Model);
+		Model->EmptyOverrideMaterials();
+		HardenLobbyMesh(Model);
+		Model->SetSkeletalMeshAsset(Kit.Mesh);
+		CBOperatorKit::ApplySkin(Model);
+		Model->SetVisibility(Kit.IsValid());
+		if (Kit.IsValid())
+		{
+			if (USkeletalMesh* Skel = Kit.Mesh)
+			{
+				const TArray<FSkeletalMaterial>& Mats = Skel->GetMaterials();
+				for (int32 i = 0; i < Mats.Num(); ++i)
+				{
+					UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby mat[%d] slot=%s mat=%s"),
+						i,
+						*Mats[i].MaterialSlotName.ToString(),
+						Mats[i].MaterialInterface ? *Mats[i].MaterialInterface->GetName() : TEXT("null"));
+				}
+				UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby morphs=%d bones=%d"),
+					Skel->GetMorphTargets().Num(), Model->GetNumBones());
+				for (int32 bi = 0; bi < Model->GetNumBones(); ++bi)
+				{
+					const FString BN = Model->GetBoneName(bi).ToString().ToLower();
+					if (BN.Contains(TEXT("eye")) || BN.Contains(TEXT("jaw")) || BN.Contains(TEXT("mouth"))
+						|| BN.Contains(TEXT("teeth")) || BN.Contains(TEXT("lid")) || BN.Contains(TEXT("face")))
+					{
+						UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby faceBone[%d]=%s"), bi, *Model->GetBoneName(bi).ToString());
+					}
+				}
+			}
+			Model->SetRelativeScale3D(FVector(1.f));
+			CBOperatorKit::Align(Model, 0.f);
+
+			// Rocketbox "idle" is near-bind; radioCall lifts the hand to the ear (gun floats on chest).
+			// Prefer weapon-ready clips first so the preview grips the gun and reads as a pose.
+			// NOTE: do not use function-static Prefer[] \u2014 Live Coding keeps the old static forever.
+			// Armed lobby: reload/fire put both hands on a long gun \u2014 freeze early in the clip.
+			// Breathing idle; the arms are driven onto the preview gun by two-bone IK (ApplyLobbyRifleHold),
+			// so no frozen reload / fire frame (those left the arms twisted).
+			const TCHAR* Prefer[] = { TEXT("idle"), TEXT("pocket"), TEXT("pointFwd") };
+			UAnimSequence* Hold = nullptr;
+			int32 BestTracks = -1;
+			for (const TCHAR* Id : Prefer)
+			{
+				if (UAnimSequence* S = Kit.Find(Id))
+				{
+					int32 Tracks = 0;
+					if (const IAnimationDataModel* DM = S->GetDataModel())
+					{
+						Tracks = DM->GetNumBoneTracks();
+					}
+					if (!Hold || Tracks > BestTracks)
+					{
+						Hold = S;
+						BestTracks = Tracks;
+					}
+					// Take the first preferred clip with a real body track count.
+					if (Tracks >= 20) { Hold = S; break; }
+				}
+			}
+			Idle = Hold;
+
+			const bool bOk = PlayLobbyLoop(Model, Hold);
+			// Freeze early in the fire clip (aim / two-hand grip), not mid-recoil.
+			if (bOk)
+			{
+				if (UCBAnimInstance* A = Cast<UCBAnimInstance>(Model->GetAnimInstance()))
+				{
+					const float Len = FMath::Max(0.05f, Hold->GetPlayLength());
+					for (int32 i = 0; i < 4; ++i) Model->TickAnimation(Len * 0.02f, false);
+					Model->RefreshBoneTransforms();
+					A->SetLoop(Hold, 1.f, 0.f);
+				}
+			}
+			SanitizeLobbyFace(Model);
+			FaceLobbyCamera(Model);
+			bFaceLocked = true;
+			Model->UpdateBounds();
+			FrameCamera();
+			ReframeLeft = 36;
+
+			FVector HandCS = FVector::ZeroVector;
+			const FName Hand = FindHandBone(Model);
+			if (Hand != NAME_None)
+			{
+				HandCS = Model->GetBoneTransform(Hand).GetLocation() - Model->GetComponentLocation();
+			}
+
+			int32 Tracks = 0;
+			float Len = 0.f;
+			if (Hold)
+			{
+				Len = Hold->GetPlayLength();
+				if (const IAnimationDataModel* DM = Hold->GetDataModel()) Tracks = DM->GetNumBoneTracks();
+			}
+
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby op=%s clip=%s tracks=%d len=%.2f animOK=%d bones=%d xforms=%d handCS=%s mode=%d faceSan=%d"),
+				*OperatorId,
+				Hold ? *Hold->GetName() : TEXT("NONE"),
+				Tracks, Len,
+				bOk ? 1 : 0,
+				Model->GetNumBones(),
+				Model->GetNumComponentSpaceTransforms(),
+				*HandCS.ToCompactString(),
+				static_cast<int32>(Model->GetAnimationMode()),
+				(Cast<UCBAnimInstance>(Model->GetAnimInstance()) && Cast<UCBAnimInstance>(Model->GetAnimInstance())->IsLobbyFaceSanitize()) ? 1 : 0);
+		}
+		else if (PreviewGun) PreviewGun->SetHiddenInGame(true);
+	}
+	(void)CostumeA;
+	(void)CostumeB;
+}
+
+void ACBLobbyStage::SetPreviewWeapon(const FString& Variant)
+{
+	if (!PreviewGun || !Model || !Model->GetSkeletalMeshAsset()) return;
+	if (Variant == CurrentGun && PreviewGun->GetStaticMesh() && !PreviewGun->bHiddenInGame && ReframeLeft <= 0) return;
+	CurrentGun = Variant;
+
+	const FCBWeaponStats Stats = CBData::GetWeaponByVariant(Variant);
+	const FCBGunModel* Gun = CBWeaponModels::Find(Variant, Stats.bMelee, static_cast<int32>(Stats.Archetype));
+	UStaticMesh* Mesh = Gun ? CBWeaponModels::LoadMesh(Gun->File) : nullptr;
+	if (!Mesh)
+	{
+		PreviewGun->SetStaticMesh(nullptr);
+		PreviewGun->SetHiddenInGame(true);
+		bLobbyGunFollowHand = false;
+		return;
+	}
+
+	Model->TickAnimation(0.016f, false);
+	Model->RefreshBoneTransforms();
+	const FName Hand = FindHandBone(Model);
+	PreviewGun->EmptyOverrideMaterials();
+	PreviewGun->SetStaticMesh(Mesh);
+	PreviewGun->SetHiddenInGame(false);
+	PreviewGun->SetVisibility(true);
+	PreviewGun->SetCastShadow(true);
+	PreviewGun->bCastDynamicShadow = true;
+	PreviewGun->SetBoundsScale(2.f);
+
+	const FBox B = Mesh->GetBoundingBox();
+	const FVector Size = B.GetSize();
+	// barrel is always horizontal after import (Z is up): compact pistols are taller than long incl. the grip,
+		// so the old "longest of XYZ" test stood them on end
+		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
+	const bool bPositive = FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
+	FRotator MeshAlign = FRotator::ZeroRotator;
+	if (Axis == 0) MeshAlign.Yaw = bPositive ? 0.f : 180.f;
+	else if (Axis == 1) MeshAlign.Yaw = bPositive ? -90.f : 90.f;
+	else MeshAlign.Pitch = bPositive ? -90.f : 90.f;
+
+	bLobbyGunMelee = Stats.bMelee || Stats.Archetype == ECBWeaponArchetype::Melee;
+	// Match FP seating: MeshAlign alone puts barrel along +X (character forward).
+	// real-world size next to a 1.7 m operator (the FP viewmodel scale was making rifles ~1.3 m long)
+	float TypeScale = 0.84f;
+	FVector GripShift(-(Gun ? Gun->GripZ * 100.f : 0.f), 0.f, 0.f);
+	if (bLobbyGunMelee)
+	{
+		TypeScale = 0.95f;
+		MeshAlign.Roll += 90.f;
+		GripShift = FVector(-4.f, 0.f, 1.f);
+	}
+	else if (Stats.Archetype == ECBWeaponArchetype::Pistol)
+	{
+		TypeScale = 0.9f;
+		MeshAlign.Roll += -8.f;
+		GripShift += FVector(-2.f, 0.f, -1.f);
+	}
+	else
+	{
+		MeshAlign.Roll += -12.f;
+		GripShift += FVector(-3.f, 1.f, -2.f);
+	}
+	const float S = TypeScale * (Gun ? Gun->Scale : 1.f);
+
+	LobbyGunAlign = MeshAlign;
+	LobbyGunScale = S;
+	LobbyGunGripZ = Gun ? Gun->GripZ : 0.f;
+	LobbyGunGripShift = GripShift;
+	bLobbyGunFollowHand = true;
+	LobbyGrips = CBGunHold::Make(Gun, Stats, S);
+
+	PreviewGun->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	PreviewGun->SetUsingAbsoluteScale(false);
+	PreviewGun->AttachToComponent(Model, FAttachmentTransformRules::KeepRelativeTransform);
+	PreviewGun->SetRelativeScale3D(FVector(S));
+	PreviewGun->SetRelativeRotation(LobbyGunAlign);
+	PreviewGun->SetHiddenInGame(false);
+	PreviewGun->SetVisibility(true);
+	ApplyLobbyRifleHold();
+
+	CBWeaponModels::PolishMesh(PreviewGun, Gun, bLobbyGunMelee);
+
+	UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby gun %s hand=%s scale=%.2f seat=%s file=%s"),
+		*Variant, *Hand.ToString(), S, *PreviewGun->GetRelativeLocation().ToCompactString(), Gun ? Gun->File : TEXT("?"));
+}
+
+void ACBLobbyStage::ApplyLobbyRifleHold()
+{
+	if (!bLobbyGunFollowHand || !PreviewGun || !Model || !Model->GetSkeletalMeshAsset()) return;
+	(void)&FindLeftHandBone; // legacy helper kept for the gesture code paths
+	UCBAnimInstance* Anim = Cast<UCBAnimInstance>(Model->GetAnimInstance());
+	const FReferenceSkeleton& Ref = Model->GetSkeletalMeshAsset()->GetRefSkeleton();
+	const int32 LI = Ref.FindBoneIndex(TEXT("leftUpperArm"));
+	const int32 RI = Ref.FindBoneIndex(TEXT("rightUpperArm"));
+	if (!Anim || LI == INDEX_NONE || RI == INDEX_NONE) return;
+
+	if (PreviewGun->GetAttachParent() != Model) PreviewGun->AttachToComponent(Model, FAttachmentTransformRules::KeepWorldTransform);
+
+	// body frame from the bind-pose shoulders (idle barely moves them)
+	const FTransform Comp = Model->GetComponentTransform();
+	const FVector SL = Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LI).GetLocation());
+	const FVector SR = Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation());
+	const FVector Up = FVector::UpVector;
+	const FVector Right = (SR - SL).GetSafeNormal2D();
+	const FVector Fwd = FVector::CrossProduct(Right, Up).GetSafeNormal();
+	const float Span = FMath::Max(20.f, FVector::Dist(SL, SR));
+	const float T = GetWorld()->GetRealTimeSeconds();
+	const FVector Breath = Up * FMath::Sin(T * 1.6f) * 0.6f;
+
+	// low-ready: grip below the firing shoulder, muzzle down and across the body
+	FVector GripW;
+	FVector Barrel;
+	if (bLobbyGunMelee)
+	{
+		GripW = SR + Fwd * 22.f - Up * 52.f + Right * 2.f;
+		Barrel = (Fwd * 0.55f + Up * 0.8f - Right * 0.15f).GetSafeNormal();
+	}
+	else if (LobbyGrips.bPistol)
+	{
+		GripW = SR + Fwd * (Span * 1.0f) - Up * 40.f - Right * (Span * 0.35f);
+		Barrel = (Fwd * 0.75f - Up * 0.6f - Right * 0.2f).GetSafeNormal();
+	}
+	else
+	{
+		GripW = SR + Fwd * (Span * 0.75f) - Up * 30.f - Right * (Span * 0.05f);
+		Barrel = (Fwd * 0.82f - Up * 0.42f - Right * 0.4f).GetSafeNormal();
+	}
+	GripW += Breath;
+	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
+	const FTransform GunRoot(GunRot, GripW);
+
+	// mesh under the gun root exactly like the first-person WeaponMesh (origin = grip)
+	const FTransform Local(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
+	PreviewGun->SetWorldTransform(Local * GunRoot);
+
+	FCBHandPose R = CBGunHold::RightOnGun(GunRoot, LobbyGrips);
+	FCBHandPose L = CBGunHold::LeftOnGun(GunRoot, LobbyGrips);
+	if (bLobbyReloadGesture)
+	{
+		// mag check: strip to the magwell, tilt, seat it again
+		const float P = FMath::Clamp((T - GestureStart) / 1.5f, 0.f, 1.f);
+		const FCBHandPose Mag = [&]() { FCBHandPose M; M.Wrist = GunRoot.TransformPosition(LobbyGrips.Magwell + FVector(-2.f, -3.f, -11.f));
+			M.Finger = GunRoot.TransformVectorNoScale(FVector(0.15f, 0.25f, 1.f)).GetSafeNormal(); M.Thumb = GunRoot.GetUnitAxis(EAxis::X); M.Weight = 1.f; return M; }();
+		FCBHandPose Low = Mag;
+		Low.Wrist -= Up * 14.f;
+		if (P < 0.2f) L = CBGunHold::Lerp(L, Mag, P / 0.2f);
+		else if (P < 0.45f) L = CBGunHold::Lerp(Mag, Low, (P - 0.2f) / 0.25f);
+		else if (P < 0.7f) L = CBGunHold::Lerp(Low, Mag, (P - 0.45f) / 0.25f);
+		else L = CBGunHold::Lerp(Mag, L, (P - 0.7f) / 0.3f);
+	}
+	CBGunHold::Apply(Model, Anim, R, L, 1.f, bLobbyGunMelee ? 0.f : LobbyLeftW, -Up, Right);
+}
+
+void ACBLobbyStage::FrameCamera()
+{
+	if (!Camera || !Model || !Model->GetSkeletalMeshAsset()) return;
+	Model->RefreshBoneTransforms();
+	Model->UpdateBounds();
+	const FBoxSphereBounds WB = Model->Bounds;
+	const FVector Center = GetActorTransform().InverseTransformPosition(WB.Origin);
+	const float Height = FMath::Max(120.f, WB.BoxExtent.Z * 2.f);
+	const float Dist = FMath::Clamp(Height * 2.0f, 390.f, 540.f);
+	const float LookZ = Center.Z + Height * 0.05f;
+	const FVector CamLoc(Dist, 18.f, FMath::Clamp(LookZ, 120.f, 180.f));
+	Camera->SetRelativeLocation(CamLoc);
+	Camera->SetRelativeRotation((FVector(Center.X, Center.Y + 3.f, LookZ) - CamLoc).Rotation());
+	Camera->SetFieldOfView(40.f);
+}
+
+void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
+{
+	const FCBOperatorKit& Kit = CBOperatorKit::Get(Current);
+	FString Id = FString(ClipId).ToLower();
+	GestureStart = GetWorld()->GetRealTimeSeconds();
+	// never "fire" in the lobby; reload = procedural mag check on the IK'd gun
+	if (Id.Contains(TEXT("fire"))) Id = TEXT("pointfwd");
+	if (Id.Contains(TEXT("reload")))
+	{
+		if (bLobbyGunMelee || !PreviewGun || PreviewGun->bHiddenInGame) return;
+		bLobbyReloadGesture = true;
+		GestureEnd = GestureStart + 1.6f;
+		return;
+	}
+	if (Id.Contains(TEXT("shout")) || Id.Contains(TEXT("scream"))) Id = TEXT("pointFwd");
+	if (Id == TEXT("pointfwd")) Id = TEXT("pointFwd");
+	UAnimSequence* G = Kit.Find(*Id);
+	if (!G) G = Kit.Find(TEXT("pointFwd"));
+	if (G)
+	{
+		bLobbyReloadGesture = false;
+		PlayLobbyAction(Model, G);
+		SanitizeLobbyFace(Model);
+		GestureEnd = GetWorld()->GetRealTimeSeconds() + G->GetPlayLength() * 0.85f;
+	}
+}
+
+void ACBLobbyStage::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Dt = FApp::GetDeltaTime();
+
+	if (Model && Model->GetSkeletalMeshAsset())
+	{
+		// Menu/UIOnly can starve skeletal mesh anim ticks \u2014 drive pose every frame.
+		Model->bPauseAnims = false;
+		Model->bNoSkeletonUpdate = false;
+		Model->TickAnimation(FMath::Max(0.001f, Dt), false);
+		Model->RefreshBoneTransforms();
+		SanitizeLobbyFace(Model);
+		if (!GFaceCulledIds.Contains(GetUniqueID())
+			&& Model->GetNumBones() > 0
+			&& Model->GetNumComponentSpaceTransforms() == Model->GetNumBones())
+		{
+			CullLobbyFaceExtras(Model);
+			GFaceCulledIds.Add(GetUniqueID());
+		}
+
+		if (Idle.IsValid() && GestureEnd <= 0.f)
+		{
+			if (UCBAnimInstance* Anim = Cast<UCBAnimInstance>(Model->GetAnimInstance()))
+			{
+				Anim->SetLobbyFaceSanitize(true);
+				if (Anim->GetLoop() != Idle.Get())
+				{
+					PlayLobbyLoop(Model, Idle.Get());
+				}
+			}
+			else
+			{
+				PlayLobbyLoop(Model, Idle.Get());
+			}
+		}
+
+		// gestures borrow the left arm; the right hand never lets go of the gun
+		LobbyLeftW = FMath::FInterpTo(LobbyLeftW, (GestureEnd > 0.f && !bLobbyReloadGesture) ? 0.f : 1.f, Dt, 7.f);
+		ApplyLobbyRifleHold();
+
+		static int32 PosePulse = 0;
+		if ((++PosePulse % 60) == 0)
+		{
+			const FName Hand = FindHandBone(Model);
+			const FVector HandCS = (Hand != NAME_None)
+				? Model->GetComponentTransform().InverseTransformPosition(Model->GetBoneTransform(Hand).GetLocation())
+				: FVector::ZeroVector;
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby tick handCS=%s gun=%s loop=%s"),
+				*HandCS.ToCompactString(),
+				PreviewGun ? *PreviewGun->GetRelativeLocation().ToCompactString() : TEXT("-"),
+				Idle.IsValid() ? *Idle->GetName() : TEXT("NONE"));
+		}
+	}
+
+	static int32 BoothPulse = 0;
+	if ((++BoothPulse % 45) == 0) EnsureStudioBooth();
+
+	if (GestureEnd > 0.f && GetWorld()->GetRealTimeSeconds() >= GestureEnd)
+	{
+		GestureEnd = 0.f;
+		bLobbyReloadGesture = false;
+		if (Idle.IsValid()) PlayLobbyLoop(Model, Idle.Get());
+	}
+	if (ReframeLeft > 0)
+	{
+		--ReframeLeft;
+		// Keep the frozen grip \u2014 do NOT PlayLobbyLoop (that restarts rate=1 and melts the pose).
+		if (Idle.IsValid() && (ReframeLeft == 24 || ReframeLeft == 12))
+		{
+			if (UCBAnimInstance* A = Cast<UCBAnimInstance>(Model->GetAnimInstance()))
+			{
+				A->SetLoop(Idle.Get(), 1.f, 0.2f);
+			}
+			Model->RefreshBoneTransforms();
+			ApplyLobbyRifleHold();
+		}
+		if (ReframeLeft == 0 || ReframeLeft == 6)
+		{
+			FrameCamera();
+			if (!CurrentGun.IsEmpty())
+			{
+				const FString Gun = CurrentGun;
+				CurrentGun.Reset();
+				SetPreviewWeapon(Gun);
+			}
+		}
+	}
+	// No auto-spin until facing/face/gun read correctly \u2014 drag-spin still works via AddSpin.
+	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
+	Yaw += SpinVel * Dt;
+	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+}

@@ -1,0 +1,17 @@
+# Unreal generated
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Backup/
+_to_delete/
+*.sln
+*.slnx
+*.suo
+*.VC.db
+.vs/
+# Imported content is rebuilt from SourceArt by SourceArt/cb_build_world.py
+Content/
+# Large third-party art not redistributed here (see README)
+SourceArt/PolyHaven/
+SourceArt/Mixamo/

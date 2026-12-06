@@ -1,0 +1,364 @@
+// COOMBIE BODYCAM - first-person bodycam operator
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "CBTypes.h"
+#include "CBAbilityData.h"
+#include "CBGunHold.h"
+#include "CBCharacter.generated.h"
+
+class UCameraComponent;
+class USpotLightComponent;
+class UPointLightComponent;
+class UStaticMeshComponent;
+class UInputAction;
+class UInputMappingContext;
+class UNiagaraSystem;
+class UMaterialInterface;
+class UNavigationInvokerComponent;
+class UCBAbilityComponent;
+class UCBAnimInstance;
+class UAnimSequence;
+class USkeletalMesh;
+class UMaterialInstanceDynamic;
+class ACBZombie;
+struct FInputActionValue;
+
+/** procedural first-person hand actions (CoD-style viewmodel) */
+enum class ECBHandAct : uint8 { None, Reload, Jam, Pump, Bolt, Radio, Throw, Cast, Shout, Melee };
+
+UCLASS(Config = Game)
+class COOMBIEBODYCAM_API ACBCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ACBCharacter();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void NotifyControllerChanged() override;
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+	virtual void Landed(const FHitResult& Hit) override;
+
+	// ---------- Operator / loadout ----------
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "COOMBIE|Operator") ECBOperator Operator = ECBOperator::Reis;
+	/** Weapon variants (web armory ids): 0 primary, 1 secondary, 2 melee */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "COOMBIE|Operator") TArray<FString> Loadout;
+
+	/** Console: CBOperator 0..11 */
+	UFUNCTION(Exec) void CBOperator(int32 Index);
+	/** Console: CBWeapon <variant>, e.g. CBWeapon ak_ravager */
+	UFUNCTION(Exec) void CBWeapon(const FString& Variant);
+
+	void ApplyLoadout(ECBOperator InOperator, const TArray<FString>& InLoadout, const int32 InAbilityLevels[3]);
+	void Revive();
+
+	// ---------- Bodycam feel ----------
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float BaseFOV = 98.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float AimFOV = 72.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float CameraLagSpeed = 13.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float AimLagSpeed = 24.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float LeanDistance = 32.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float LeanRoll = 11.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float MouseSensitivity = 0.45f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") float GamepadLookRate = 150.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") FVector RigBaseOffset = FVector(6.f, 4.f, 66.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") FVector WeaponHipOffset = FVector(34.f, 13.f, -15.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Bodycam") FVector WeaponAimOffset = FVector(27.f, 0.f, -8.f);
+
+	// ---------- Full body (Mixamo operator, see DefaultGame.ini) ----------
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") TSoftObjectPtr<USkeletalMesh> BodyMesh;
+	/** Chest bone the bodycam is clipped to */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName CameraBone = TEXT("mixamorig:Spine2");
+	/** body mode: camera = chest bone + this offset in actor space (X forward, Z up) */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector CameraBoneOffset = FVector(30.f, 0.f, 4.f);
+	/** body mode: fine aim-space nudge after seating the grip in the palm (X along barrel) */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector HandGripOffset = FVector(3.f, 0.f, 1.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName HandBone = TEXT("mixamorig:RightHand");
+	/** melee / hand-local seat: offset & rotation relative to rightHand bone */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector HandWeaponOffset = FVector(4.f, 1.5f, 0.5f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FRotator HandWeaponRotation = FRotator(8.f, 85.f, 95.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName UpperBodyBone = TEXT("mixamorig:Spine");
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName HeadBone = TEXT("mixamorig:Head");
+	/** +1 / -1: flips the spine bend if looking up bends the body down */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") float AimPitchSign = -1.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") float WalkAnimSpeed = 150.f;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") float RunAnimSpeed = 420.f;
+
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimIdle;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimWalk;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimWalkBack;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimStrafeLeft;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimStrafeRight;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimRun;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimCrouchIdle;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimCrouchWalk;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimFire;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimReload;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimThrow;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimCast;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimShout;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimDash;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimMelee;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimJump;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body|Anim") TSoftObjectPtr<UAnimSequence> AnimDeath;
+
+	// ---------- Components ----------
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USceneComponent> BodycamRig;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USceneComponent> WeaponRoot;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> WeaponMesh;
+	/** first-person arms: the operator mesh again, collapsed to shoulders/arms/hands and IK'd onto the gun */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USkeletalMeshComponent> FPArms;
+	/** mag / radio / grenade held in the left hand during hand actions */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> FPProp;
+	/** camera-space point the shoulder line sits at (cm) */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FVector FPShoulderOffset = FVector(-2.f, 0.f, -32.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float FPArmsScale = 1.24f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> PlaceholderBarrel;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USceneComponent> Muzzle;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UPointLightComponent> MuzzleFlash;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USpotLightComponent> Flashlight;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UNavigationInvokerComponent> NavInvoker;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UCBAbilityComponent> Abilities;
+
+	// ---------- Real weapon meshes (DefaultGame.ini, filled by the import script) ----------
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> LongGunMesh;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> PistolMesh;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> MeleeMesh;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FRotator WeaponMeshRotation = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FVector WeaponMeshOffset = FVector(14.f, 0.f, -2.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float WeaponMeshScale = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "COOMBIE|FX") TObjectPtr<UNiagaraSystem> ImpactFX;
+	UPROPERTY(EditDefaultsOnly, Category = "COOMBIE|FX") TObjectPtr<UNiagaraSystem> BloodFX;
+	UPROPERTY(EditDefaultsOnly, Category = "COOMBIE|FX") TObjectPtr<UMaterialInterface> BulletHoleDecal;
+
+	// ---------- State (HUD) ----------
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetHealth() const { return Health; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetMaxHealth() const { return MaxHealth; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") int32 GetAmmoInMag() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") int32 GetReserveAmmo() const { return Reserve.IsValidIndex(Slot) ? Reserve[Slot] : 0; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsReloading() const { return bReloading; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsDead() const { return bDead; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsAiming() const { return bAiming; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetDamageFlash() const { return DamageFlash; }
+	const FCBOperatorDef& GetOperatorDef() const { return OperatorDef; }
+	ECBOperator GetOperator() const { return Operator; }
+	/** silent health loss (infection mode); dies at zero */
+	void Drain(float Amount);
+	/** ammo crate pickup: adds a share of every gun's reserve */
+	void AddAmmoFraction(float Fraction);
+	/** V: elbow / rifle-butt shove */
+	void Shove();
+	/** camo colours from the lobby (web costumeLook palette) */
+	void SetCostume(const FLinearColor& Primary, const FLinearColor& Secondary);
+	FLinearColor CostumePrimary = FLinearColor(0.23f, 0.25f, 0.2f);
+	FLinearColor CostumeSecondary = FLinearColor(0.14f, 0.15f, 0.12f);
+	const FCBWeaponStats& GetWeapon() const { return Weapon; }
+	int32 GetWeaponSlot() const { return Slot; }
+	const TArray<FCBWeaponStats>& GetWeapons() const { return Weapons; }
+	bool HasBody() const;
+
+	const TArray<FVector>& GetTrail() const { return Trail; }
+
+	void HealFraction(float Fraction);
+	void AddCameraShake(float Amount) { HitShake = FMath::Max(HitShake, Amount); }
+	void PlayAbilityAnim(ECBAbilityAnim Anim);
+	/** support radio: left hand keys the radio, gun drops to low-ready */
+	void StartRadioCall(float Duration);
+	void SetRadioSubtitle(const FString& Speaker, const FString& Text, float Duration);
+	const FString& GetRadioSpeaker() const { return RadioSpeaker; }
+	const FString& GetRadioText() const { return RadioText; }
+	float GetRadioSubtitleAlpha() const;
+	bool IsJammed() const { return bJammed; }
+	/** -1 none, 0 hit, 1 headshot, 2 kill; age in seconds */
+	int32 GetHitMarker(float& OutAge) const { OutAge = GetWorld() ? GetWorld()->GetTimeSeconds() - HitMarkerTime : 99.f; return HitMarkerKind; }
+	float HitMarkerTime = -100.f;
+	int32 HitMarkerKind = -1;
+	float GetSupportCooldownLeft() const;
+	float GetSupportCooldownTotal() const { return SupportCooldownTotal; }
+	FString GetSupportName() const;
+	/** B: call this hero's fire support (web support.ts) */
+	void CallSupport();
+	void ApplySlow(float Multiplier, float Duration);
+	void Resupply(float HealFraction);
+	/** Run-time stat modifiers from level-up cards / power-ups */
+	float BonusDamage = 1.f;
+	float BonusFireRate = 1.f;
+	/** Lobby: hide FP body/gun and ignore combat input while the stage camera is active. */
+	void SetLobbyDormant(bool bDormant);
+	bool IsLobbyDormant() const { return bLobbyDormant; }
+	float BonusMove = 1.f;
+	float BonusMaxHealth = 0.f;
+	float BonusReload = 1.f;
+	float BonusArmor = 0.f;
+	void RefreshMaxHealth();
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	// input
+	void EnsureInputAssets();
+	void OnMoveForward(const FInputActionValue& Value);
+	void OnMoveRight(const FInputActionValue& Value);
+	void OnMoveStop(const FInputActionValue& Value);
+	void OnStrafeStop(const FInputActionValue& Value);
+	void OnLook(const FInputActionValue& Value);
+	void OnLookPad(const FInputActionValue& Value);
+	void OnFirePressed(const FInputActionValue& Value);
+	void OnFireReleased(const FInputActionValue& Value);
+	void OnAimPressed(const FInputActionValue& Value);
+	void OnAimReleased(const FInputActionValue& Value);
+	void OnSprintPressed(const FInputActionValue& Value);
+	void OnSprintReleased(const FInputActionValue& Value);
+	void OnJumpPressed(const FInputActionValue& Value);
+	void OnJumpReleased(const FInputActionValue& Value);
+	void OnCrouchToggle(const FInputActionValue& Value);
+	void OnReload(const FInputActionValue& Value);
+	void OnLeanLeftPressed(const FInputActionValue& Value);
+	void OnLeanLeftReleased(const FInputActionValue& Value);
+	void OnLeanRightPressed(const FInputActionValue& Value);
+	void OnLeanRightReleased(const FInputActionValue& Value);
+	void OnFlashlight(const FInputActionValue& Value);
+	void OnRestart(const FInputActionValue& Value);
+	void OnAbility1Pressed(const FInputActionValue& Value);
+	void OnAbility2Pressed(const FInputActionValue& Value);
+	void OnAbility3Pressed(const FInputActionValue& Value);
+	void OnAbility1Released(const FInputActionValue& Value);
+	void OnAbility2Released(const FInputActionValue& Value);
+	void OnAbility3Released(const FInputActionValue& Value);
+	void OnShout(const FInputActionValue& Value);
+	void OnSwitchWeapon(const FInputActionValue& Value);
+	void OnMelee(const FInputActionValue& Value);
+	void OnPause(const FInputActionValue& Value);
+
+	// gameplay
+	void ApplyOperator();
+	void ApplyWeaponMesh();
+	void SetupBody();
+	void ApplyMapExposure();
+	/** Camera-space hip/ADS hold for the current weapon archetype (realistic viewmodel framing). */
+	void GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector& OutAdsLoc, FRotator& OutAdsRot, float& OutWeight) const;
+	void EquipSlot(int32 NewSlot);
+	bool CanFire() const;
+	void FireOnce();
+	void HitScan(const FVector& Start, const FVector& Dir, float Range, float Damage, int32 PierceLeft, TArray<AActor*>& Ignore);
+	void ApplyImpact(const FHitResult& Hit, const FVector& Dir, float Damage, bool bHead);
+	void MeleeAttack(const FCBWeaponStats& W);
+	void StartReload();
+	void FinishReload();
+	void Die();
+	bool IsSprinting() const;
+	void UpdateMovementSpeed();
+	void UpdateBodycam(float Dt);
+	void UpdateBodyAnimation(float Dt);
+	void UpdateFootsteps(float Dt);
+	void ApplyBodycamPostProcess();
+	void UpdateTrail();
+
+	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
+	UPROPERTY() TObjectPtr<UInputAction> IA_MoveForward;
+	UPROPERTY() TObjectPtr<UInputAction> IA_MoveRight;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Look;
+	UPROPERTY() TObjectPtr<UInputAction> IA_LookPad;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Fire;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Aim;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Sprint;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Jump;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Crouch;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Reload;
+	UPROPERTY() TObjectPtr<UInputAction> IA_LeanLeft;
+	UPROPERTY() TObjectPtr<UInputAction> IA_LeanRight;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Flashlight;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Restart;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Ability1;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Ability2;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Ability3;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Shout;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Switch;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Melee;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Pause;
+
+	UPROPERTY() TObjectPtr<UCBAnimInstance> BodyAnim;
+	bool bKitBody = false;
+	UPROPERTY() TObjectPtr<UAnimSequence> ShoveAnim;
+	UPROPERTY() TObjectPtr<UCBAnimInstance> FPAnim;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Support;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
+	void OnSupport(const FInputActionValue& Value);
+	void SetupFPArms(USkeletalMesh* Asset);
+	void UpdateFPArms(float Dt);
+	void StartHandAction(ECBHandAct Act, float Duration);
+	FCBGunGrips Grips;
+	ECBHandAct HandAct = ECBHandAct::None;
+	float HandActStart = 0.f;
+	float HandActDur = 1.f;
+	int32 HandSoundStage = 0;
+	bool bJammed = false;
+	FVector HandGunOffset = FVector::ZeroVector;
+	FRotator HandGunRot = FRotator::ZeroRotator;
+	FString RadioSpeaker;
+	FString RadioText;
+	float RadioSubtitleStart = -100.f;
+	float RadioSubtitleDur = 0.f;
+	float NextSupportTime = 0.f;
+	float SupportCooldownTotal = 1.f;
+	float NextShoveTime = 0.f;
+	ECBOperator BodyOperator = ECBOperator::Count;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAnims;
+
+	FCBOperatorDef OperatorDef;
+	FCBWeaponStats Weapon;
+	TArray<FCBWeaponStats> Weapons;
+	TArray<int32> Ammo;
+	TArray<int32> Reserve;
+	int32 Slot = 0;
+	int32 AbilityLevels[3] = { 1, 1, 1 };
+
+	float Health = 100.f;
+	float MaxHealth = 100.f;
+	float Armor = 0.f;
+	float WalkSpeed = 260.f;
+
+	bool bDead = false;
+	bool bLobbyDormant = false;
+	bool bAiming = false;
+	bool bSprintHeld = false;
+	bool bTriggerHeld = false;
+	bool bReloading = false;
+	float ReloadEndTime = 0.f;
+	float LastFireTime = -100.f;
+	float MuzzleFlashEndTime = 0.f;
+	float DeathTime = 0.f;
+	float ForwardInput = 0.f;
+	float RightInput = 0.f;
+	float SlowMultiplier = 1.f;
+	float SlowEndTime = 0.f;
+	float FootstepDistance = 0.f;
+	float NextMeleeTime = 0.f;
+	float SwitchEndTime = 0.f;
+
+	TArray<FVector> Trail;
+
+	// bodycam procedural state
+	bool bBodycamInit = false;
+	FRotator SmoothedView = FRotator::ZeroRotator;
+	FRotator RecoilKick = FRotator::ZeroRotator;
+	float BobPhase = 0.f;
+	float BobAmount = 0.f;
+	float LeanTarget = 0.f;
+	float LeanAlpha = 0.f;
+	float LandDip = 0.f;
+	float HitShake = 0.f;
+	float DamageFlash = 0.f;
+	float AimAlpha = 0.f;
+	float SprintAlpha = 0.f;
+	float ReloadAlpha = 0.f;
+	float WeaponKick = 0.f;
+	float SwitchAlpha = 0.f;
+};

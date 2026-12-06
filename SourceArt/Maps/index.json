@@ -1,0 +1,328 @@
+[
+ {
+  "id": "city",
+  "name": "Ölü Şehir",
+  "half": 100,
+  "ops": 2316,
+  "counts": {
+   "ground": 1,
+   "patch": 33,
+   "dash": 228,
+   "box": 8,
+   "building": 60,
+   "window": 1469,
+   "prop": 442,
+   "bag": 45,
+   "lamp": 30
+  }
+ },
+ {
+  "id": "hospital",
+  "name": "Karantina Hastanesi",
+  "half": 90,
+  "ops": 467,
+  "counts": {
+   "ground": 1,
+   "patch": 3,
+   "building": 9,
+   "window": 286,
+   "prop": 137,
+   "dash": 21,
+   "box": 2,
+   "fence": 3,
+   "lamp": 5
+  }
+ },
+ {
+  "id": "military",
+  "name": "Askeri Üs Kartal",
+  "half": 100,
+  "ops": 525,
+  "counts": {
+   "ground": 1,
+   "patch": 2,
+   "building": 10,
+   "prop": 99,
+   "window": 95,
+   "container": 23,
+   "bag": 280,
+   "explosive": 7,
+   "fence": 4,
+   "fire": 4
+  }
+ },
+ {
+  "id": "harbor",
+  "name": "Kuzey Limanı",
+  "half": 100,
+  "ops": 326,
+  "counts": {
+   "ground": 1,
+   "box": 1,
+   "prop": 101,
+   "container": 103,
+   "building": 2,
+   "window": 104,
+   "lamp": 10,
+   "explosive": 3,
+   "mesh": 1
+  }
+ },
+ {
+  "id": "forest",
+  "name": "Kara Orman",
+  "half": 95,
+  "ops": 416,
+  "counts": {
+   "ground": 1,
+   "patch": 2,
+   "building": 4,
+   "prop": 230,
+   "fire": 1,
+   "tree": 178
+  }
+ },
+ {
+  "id": "highway",
+  "name": "Otoyol 9",
+  "half": 110,
+  "ops": 456,
+  "counts": {
+   "ground": 1,
+   "patch": 4,
+   "dash": 75,
+   "box": 6,
+   "prop": 347,
+   "building": 1,
+   "window": 11,
+   "lamp": 11
+  }
+ },
+ {
+  "id": "industrial",
+  "name": "Sanayi Bölgesi",
+  "half": 100,
+  "ops": 1583,
+  "counts": {
+   "ground": 1,
+   "patch": 6,
+   "dash": 166,
+   "box": 6,
+   "building": 15,
+   "window": 1022,
+   "prop": 329,
+   "container": 10,
+   "lamp": 16,
+   "explosive": 8,
+   "fire": 4
+  }
+ },
+ {
+  "id": "snow",
+  "name": "Kar Köyü",
+  "half": 95,
+  "ops": 320,
+  "counts": {
+   "ground": 1,
+   "patch": 2,
+   "box": 4,
+   "building": 16,
+   "prop": 75,
+   "window": 101,
+   "tree": 118,
+   "fire": 3
+  }
+ },
+ {
+  "id": "desert",
+  "name": "Çöl Kasabası",
+  "half": 105,
+  "ops": 395,
+  "counts": {
+   "ground": 1,
+   "patch": 2,
+   "dash": 31,
+   "box": 4,
+   "building": 18,
+   "prop": 210,
+   "window": 127,
+   "fire": 2
+  }
+ },
+ {
+  "id": "lab",
+  "name": "Yeraltı Laboratuvarı",
+  "half": 80,
+  "ops": 286,
+  "counts": {
+   "ground": 1,
+   "box": 89,
+   "prop": 179,
+   "lamp": 17
+  }
+ },
+ {
+  "id": "village",
+  "name": "Terk Edilmiş Köy",
+  "half": 95,
+  "ops": 318,
+  "counts": {
+   "ground": 1,
+   "patch": 6,
+   "tree": 49,
+   "building": 9,
+   "window": 44,
+   "box": 13,
+   "prop": 191,
+   "lamp": 4,
+   "fire": 1
+  }
+ },
+ {
+  "id": "mall",
+  "name": "Alışveriş Merkezi",
+  "half": 100,
+  "ops": 985,
+  "counts": {
+   "ground": 1,
+   "building": 9,
+   "window": 534,
+   "prop": 212,
+   "patch": 5,
+   "bag": 110,
+   "container": 6,
+   "explosive": 1,
+   "dash": 86,
+   "box": 6,
+   "lamp": 15
+  }
+ },
+ {
+  "id": "airport",
+  "name": "Kapalı Havalimanı",
+  "half": 120,
+  "ops": 685,
+  "counts": {
+   "ground": 1,
+   "patch": 6,
+   "dash": 39,
+   "building": 6,
+   "window": 305,
+   "prop": 313,
+   "fence": 4,
+   "lamp": 9,
+   "fire": 2
+  }
+ },
+ {
+  "id": "campus",
+  "name": "Üniversite Kampüsü",
+  "half": 100,
+  "ops": 1286,
+  "counts": {
+   "ground": 1,
+   "patch": 4,
+   "dash": 24,
+   "box": 2,
+   "building": 13,
+   "window": 908,
+   "prop": 244,
+   "tree": 85,
+   "lamp": 5
+  }
+ },
+ {
+  "id": "river",
+  "name": "Nehir Kasabası",
+  "half": 100,
+  "ops": 652,
+  "counts": {
+   "ground": 1,
+   "patch": 3,
+   "water": 3,
+   "blocker": 6,
+   "box": 9,
+   "building": 31,
+   "window": 305,
+   "prop": 243,
+   "tree": 45,
+   "explosive": 3,
+   "lamp": 3
+  }
+ },
+ {
+  "id": "canyon",
+  "name": "Kızıl Kanyon",
+  "half": 100,
+  "ops": 276,
+  "counts": {
+   "ground": 1,
+   "box": 117,
+   "building": 4,
+   "prop": 152,
+   "fire": 2
+  }
+ },
+ {
+  "id": "fortress",
+  "name": "Kale Kuşatması",
+  "half": 95,
+  "ops": 164,
+  "counts": {
+   "ground": 1,
+   "building": 17,
+   "prop": 125,
+   "box": 15,
+   "explosive": 2,
+   "fire": 4
+  }
+ },
+ {
+  "id": "volcano",
+  "name": "Kül Dağı",
+  "half": 95,
+  "ops": 161,
+  "counts": {
+   "ground": 1,
+   "patch": 10,
+   "lava": 10,
+   "blocker": 10,
+   "light": 4,
+   "box": 14,
+   "prop": 111,
+   "fire": 1
+  }
+ },
+ {
+  "id": "maze",
+  "name": "Çit Labirenti",
+  "half": 80,
+  "ops": 150,
+  "counts": {
+   "ground": 1,
+   "box": 74,
+   "prop": 73,
+   "lamp": 2
+  }
+ },
+ {
+  "id": "lunapark",
+  "name": "Terk Edilmiş Lunapark",
+  "half": 92,
+  "ops": 2554,
+  "counts": {
+   "ground": 1,
+   "patch": 2,
+   "blocker": 83,
+   "box": 6,
+   "prop": 178,
+   "building": 1,
+   "window": 27,
+   "light": 4,
+   "fence": 30,
+   "tree": 20,
+   "lamp": 4,
+   "mesh": 2198
+  }
+ }
+]

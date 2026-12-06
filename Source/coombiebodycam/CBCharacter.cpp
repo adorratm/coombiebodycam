@@ -1,0 +1,1913 @@
+#include "CBCharacter.h"
+
+#include "CBAbilityComponent.h"
+#include "CBAnimInstance.h"
+#include "CBAudio.h"
+#include "CBFx.h"
+#include "CBGameMode.h"
+#include "CBOperatorKit.h"
+#include "CBVfx.h"
+#include "CBWeaponModels.h"
+#include "CBSupport.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
+static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
+static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
+static TAutoConsoleVariable<FString> CVarFPHold(TEXT("cb.fp.Hold"), TEXT(""), TEXT("extra hip-hold offset x,y,z (cm, camera space)"));
+static TAutoConsoleVariable<FString> CVarFPHoldRot(TEXT("cb.fp.HoldRot"), TEXT(""), TEXT("extra hip-hold rotation pitch,yaw,roll"));
+static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("draw IK targets"));
+#include "AnimationRuntime.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "CBZombie.h"
+
+#include "Animation/AnimSequence.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/LightComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/ScopeExit.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "NavigationInvokerComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "UObject/ConstructorHelpers.h"
+
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+
+ACBCharacter::ACBCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	GetCapsuleComponent()->InitCapsuleSize(36.f, 90.f);
+	bUseControllerRotationYaw = true;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxWalkSpeed = WalkSpeed;
+	Move->MaxWalkSpeedCrouched = 130.f;
+	Move->GetNavAgentPropertiesRef().bCanCrouch = true;
+	Move->BrakingDecelerationWalking = 1500.f;
+	Move->GroundFriction = 7.f;
+	Move->MaxAcceleration = 1400.f;
+	Move->JumpZVelocity = 360.f;
+	Move->AirControl = 0.12f;
+
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
+	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+	BodycamRig = CreateDefaultSubobject<USceneComponent>(TEXT("BodycamRig"));
+	BodycamRig->SetupAttachment(GetCapsuleComponent());
+	BodycamRig->SetRelativeLocation(RigBaseOffset);
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("BodycamCamera"));
+	Camera->SetupAttachment(BodycamRig);
+	Camera->bUsePawnControlRotation = false;
+	Camera->SetFieldOfView(BaseFOV);
+
+	WeaponRoot = CreateDefaultSubobject<USceneComponent>(TEXT("WeaponRoot"));
+	WeaponRoot->SetupAttachment(Camera);
+	WeaponRoot->SetRelativeLocation(WeaponHipOffset);
+
+	auto SetupFPMesh = [](UStaticMeshComponent* C)
+	{
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		C->SetGenerateOverlapEvents(false);
+	};
+
+	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
+	WeaponMesh->SetupAttachment(WeaponRoot);
+	SetupFPMesh(WeaponMesh);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+	FPArms = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("FPArms"));
+	FPArms->SetupAttachment(Camera);
+	FPArms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FPArms->SetGenerateOverlapEvents(false);
+	FPArms->SetCastShadow(false);
+	FPArms->bCastDynamicShadow = false;
+	FPArms->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	FPArms->SetVisibility(false);
+
+	FPProp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FPProp"));
+	FPProp->SetupAttachment(Camera);
+	SetupFPMesh(FPProp);
+	if (CubeMesh.Succeeded()) FPProp->SetStaticMesh(CubeMesh.Object);
+	FPProp->SetVisibility(false);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	PlaceholderBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBody"));
+	PlaceholderBody->SetupAttachment(WeaponRoot);
+	SetupFPMesh(PlaceholderBody);
+	PlaceholderBarrel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBarrel"));
+	PlaceholderBarrel->SetupAttachment(WeaponRoot);
+	SetupFPMesh(PlaceholderBarrel);
+	if (CubeMesh.Succeeded())
+	{
+		PlaceholderBody->SetStaticMesh(CubeMesh.Object);
+		PlaceholderBody->SetRelativeScale3D(FVector(0.42f, 0.045f, 0.085f));
+		PlaceholderBody->SetRelativeLocation(FVector(4.f, 0.f, -1.f));
+	}
+	if (CylMesh.Succeeded())
+	{
+		PlaceholderBarrel->SetStaticMesh(CylMesh.Object);
+		PlaceholderBarrel->SetRelativeScale3D(FVector(0.022f, 0.022f, 0.26f));
+		PlaceholderBarrel->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		PlaceholderBarrel->SetRelativeLocation(FVector(34.f, 0.f, 1.5f));
+	}
+
+	Muzzle = CreateDefaultSubobject<USceneComponent>(TEXT("Muzzle"));
+	Muzzle->SetupAttachment(WeaponRoot);
+	Muzzle->SetRelativeLocation(FVector(48.f, 0.f, 1.5f));
+
+	MuzzleFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
+	MuzzleFlash->SetupAttachment(Muzzle);
+	MuzzleFlash->SetIntensityUnits(ELightUnits::Candelas);
+	MuzzleFlash->SetIntensity(120.f);
+	MuzzleFlash->SetAttenuationRadius(900.f);
+	MuzzleFlash->SetLightColor(FLinearColor(1.f, 0.62f, 0.3f));
+	MuzzleFlash->SetCastShadows(false);
+	MuzzleFlash->SetVisibility(false);
+
+	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+	Flashlight->SetupAttachment(WeaponRoot);
+	Flashlight->SetRelativeLocation(FVector(30.f, 4.f, -3.f));
+	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
+	Flashlight->SetIntensity(900.f);
+	Flashlight->SetAttenuationRadius(3500.f);
+	Flashlight->SetInnerConeAngle(10.f);
+	Flashlight->SetOuterConeAngle(26.f);
+	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
+
+	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));
+	NavInvoker->SetGenerationRadii(6000.f, 7500.f);
+
+	Abilities = CreateDefaultSubobject<UCBAbilityComponent>(TEXT("Abilities"));
+
+	Loadout = { TEXT(""), TEXT("pistol"), TEXT("knife") };
+	ApplyBodycamPostProcess();
+}
+
+void ACBCharacter::ApplyBodycamPostProcess()
+{
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	Camera->PostProcessBlendWeight = 1.f;
+	PP.bOverride_FilmGrainIntensity = true;      PP.FilmGrainIntensity = 0.22f;
+	PP.bOverride_SceneFringeIntensity = true;    PP.SceneFringeIntensity = 0.7f;
+	PP.bOverride_ChromaticAberrationStartOffset = true; PP.ChromaticAberrationStartOffset = 0.2f;
+	PP.bOverride_VignetteIntensity = true;       PP.VignetteIntensity = 0.45f;
+	PP.bOverride_MotionBlurAmount = true;        PP.MotionBlurAmount = 0.25f;
+	PP.bOverride_MotionBlurMax = true;           PP.MotionBlurMax = 3.f;
+	PP.bOverride_BloomIntensity = true;          PP.BloomIntensity = 0.55f;
+	PP.bOverride_AutoExposureSpeedUp = true;     PP.AutoExposureSpeedUp = 3.5f;
+	PP.bOverride_AutoExposureSpeedDown = true;   PP.AutoExposureSpeedDown = 1.8f;
+	PP.bOverride_AutoExposureMinBrightness = true; PP.AutoExposureMinBrightness = -3.f;
+	PP.bOverride_AutoExposureMaxBrightness = true; PP.AutoExposureMaxBrightness = 10.f;
+	PP.bOverride_AutoExposureBias = true;          PP.AutoExposureBias = 0.15f;
+	PP.bOverride_ColorSaturation = true;         PP.ColorSaturation = FVector4(0.9f, 0.9f, 0.9f, 1.f);
+	PP.bOverride_ColorContrast = true;           PP.ColorContrast = FVector4(1.12f, 1.12f, 1.12f, 1.f);
+	PP.bOverride_SceneColorTint = true;          PP.SceneColorTint = FLinearColor::White;
+}
+
+void ACBCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	ApplyMapExposure();
+	SetupBody();
+	ApplyOperator();
+}
+
+void ACBCharacter::ApplyMapExposure()
+{
+	// The COOMBIE maps are lit like the web game: moonlight / dusk around 1-2 lux. Free auto exposure turns
+	// that into flat daylight, so lock exposure to a night range derived from the map's sun.
+	float Sun = -1.f;
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+	{
+		if (const ULightComponent* L = It->GetLightComponent()) Sun = FMath::Max(Sun, L->Intensity);
+	}
+	if (Sun < 0.f || Sun > 4.f) return; // test arena / bright custom level: keep the wide range
+	const float EV = FMath::Clamp(1.8f + (1.5f - Sun) * 0.8f, 1.2f, 2.6f);
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	PP.AutoExposureMinBrightness = EV - 0.6f;
+	PP.AutoExposureMaxBrightness = EV + 0.2f;
+	PP.AutoExposureBias = 0.f;
+}
+
+bool ACBCharacter::HasBody() const
+{
+	return GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr && BodyAnim != nullptr;
+}
+
+void ACBCharacter::SetupBody()
+{
+	// 1st choice: the operator's own web model with the web animation library (CBOperatorKit),
+	// 2nd: a body configured in DefaultGame.ini (Mixamo)
+	const FCBOperatorKit& Kit = CBOperatorKit::Get(CBData::OperatorId(Operator));
+	USkeletalMesh* BodyAsset = Kit.IsValid() ? Kit.Mesh : BodyMesh.LoadSynchronous();
+	if (!BodyAsset)
+	{
+		BodyAnim = nullptr;
+		return;
+	}
+	bKitBody = Kit.IsValid();
+	BodyOperator = Operator;
+	if (bKitBody)
+	{
+		CameraBone = TEXT("upperChest");
+		HandBone = TEXT("rightHand");
+		HeadBone = TEXT("head");
+		UpperBodyBone = TEXT("spine");
+		auto Use = [&Kit](TSoftObjectPtr<UAnimSequence>& AnimSlot, const TCHAR* Clip) { if (UAnimSequence* S = Kit.Find(Clip)) AnimSlot = S; };
+		Use(AnimIdle, TEXT("idle")); Use(AnimWalk, TEXT("walk")); Use(AnimWalkBack, TEXT("walkBack"));
+		Use(AnimStrafeLeft, TEXT("strafeLeft")); Use(AnimStrafeRight, TEXT("strafeRight")); Use(AnimRun, TEXT("run"));
+		Use(AnimCrouchIdle, TEXT("idle")); Use(AnimCrouchWalk, TEXT("walk"));
+		Use(AnimFire, TEXT("fire")); Use(AnimReload, TEXT("reload")); Use(AnimThrow, TEXT("castThrow"));
+		Use(AnimCast, TEXT("ability")); Use(AnimShout, TEXT("castShout")); Use(AnimDash, TEXT("castRoll"));
+		Use(AnimMelee, TEXT("castMelee")); Use(AnimJump, TEXT("jump")); Use(AnimDeath, TEXT("deathA"));
+		ShoveAnim = Kit.Find(TEXT("castShove"));
+	}
+
+	GetMesh()->SetSkeletalMeshAsset(BodyAsset);
+	if (bKitBody) CBOperatorKit::ApplySkin(GetMesh());
+	GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	GetMesh()->SetAnimInstanceClass(UCBAnimInstance::StaticClass());
+	GetMesh()->SetVisibility(true);
+	BodyAnim = Cast<UCBAnimInstance>(GetMesh()->GetAnimInstance());
+	if (!BodyAnim) return;
+	BodyAnim->SetUpperBodyRoot(UpperBodyBone);
+	if (bKitBody) CBOperatorKit::Align(GetMesh(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+
+	// Bodycam sits in the chest: hide head/neck/arms so they never fill the lens as brown slabs.
+	// The gun is a clean camera-space viewmodel instead of fighting Rocketbox hand axes.
+	static const TCHAR* HideForBodycam[] = {
+		TEXT("head"), TEXT("neck"),
+		TEXT("leftShoulder"), TEXT("rightShoulder"),
+		TEXT("leftUpperArm"), TEXT("rightUpperArm"),
+		TEXT("leftLowerArm"), TEXT("rightLowerArm"),
+		TEXT("leftHand"), TEXT("rightHand"),
+		TEXT("leftEye"), TEXT("rightEye"), TEXT("jaw")
+	};
+	for (const TCHAR* Bone : HideForBodycam)
+	{
+		GetMesh()->UnHideBoneByName(FName(Bone));
+		GetMesh()->HideBoneByName(FName(Bone), EPhysBodyOp::PBO_None);
+	}
+	if (HeadBone != NAME_None) GetMesh()->HideBoneByName(HeadBone, EPhysBodyOp::PBO_None);
+	GetMesh()->SetCastShadow(true);
+	GetMesh()->bCastHiddenShadow = true;
+
+	LoadedAnims.Reset();
+	for (TSoftObjectPtr<UAnimSequence>* P : { &AnimIdle, &AnimWalk, &AnimWalkBack, &AnimStrafeLeft, &AnimStrafeRight, &AnimRun, &AnimCrouchIdle,
+		&AnimCrouchWalk, &AnimFire, &AnimReload, &AnimThrow, &AnimCast, &AnimShout, &AnimDash, &AnimMelee, &AnimJump, &AnimDeath })
+	{
+		if (UAnimSequence* S = P->LoadSynchronous()) LoadedAnims.Add(S);
+	}
+
+	BodycamRig->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform);
+	// Viewmodel gun rides the camera \u2014 avoids Rocketbox hand-axis mess in FP.
+	WeaponRoot->AttachToComponent(Camera, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	WeaponRoot->SetRelativeLocation(WeaponHipOffset);
+	WeaponRoot->SetRelativeRotation(FRotator::ZeroRotator);
+	BodyAnim->SetLoop(AnimIdle.Get(), 1.f, 0.f);
+	SetCostume(CostumePrimary, CostumeSecondary);
+	ApplyWeaponMesh();
+	SetupFPArms(BodyAsset);
+
+	if (IConsoleVariable* NearClip = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SetNearClipPlane")))
+	{
+		NearClip->Set(12.f, ECVF_SetByCode);
+	}
+}
+
+void ACBCharacter::CBOperator(int32 Index)
+{
+	Operator = static_cast<ECBOperator>(FMath::Clamp(Index, 0, static_cast<int32>(ECBOperator::Count) - 1));
+	Loadout[0] = TEXT("");
+	ApplyOperator();
+}
+
+void ACBCharacter::CBWeapon(const FString& Variant)
+{
+	Loadout[0] = Variant;
+	ApplyOperator();
+}
+
+void ACBCharacter::ApplyLoadout(ECBOperator InOperator, const TArray<FString>& InLoadout, const int32 InAbilityLevels[3])
+{
+	Operator = InOperator;
+	for (int32 i = 0; i < 3 && i < InLoadout.Num(); ++i) Loadout[i] = InLoadout[i];
+	for (int32 i = 0; i < 3; ++i) AbilityLevels[i] = FMath::Clamp(InAbilityLevels[i], 1, 5);
+	ApplyOperator();
+}
+
+void ACBCharacter::ApplyOperator()
+{
+	OperatorDef = CBData::GetOperator(Operator);
+	MaxHealth = OperatorDef.Health;
+	Armor = OperatorDef.Armor;
+	WalkSpeed = OperatorDef.WalkSpeed;
+	if (Operator == ECBOperator::Ironclad) Armor += 40.f;
+
+	if (Loadout.Num() < 3) Loadout.SetNum(3);
+	if (Loadout[0].IsEmpty()) Loadout[0] = OperatorDef.DefaultWeapon;
+	if (Loadout[1].IsEmpty()) Loadout[1] = TEXT("pistol");
+	if (Loadout[2].IsEmpty()) Loadout[2] = TEXT("knife");
+
+	Weapons.Reset();
+	Ammo.Reset();
+	Reserve.Reset();
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FCBWeaponStats W = CBData::GetWeaponByVariant(Loadout[i]);
+		if (i == 0 && Operator == ECBOperator::Breaker) W.MagSize = FMath::RoundToInt(W.MagSize * 1.3f);
+		if (Operator == ECBOperator::Ghost) W.HeadshotMultiplier *= 1.5f;
+		if (Operator == ECBOperator::Warden) W.RecoilPitch *= 0.8f;
+		if (Operator == ECBOperator::Havoc) W.AoeRadius *= 1.15f;
+		Weapons.Add(W);
+		Ammo.Add(W.MagSize);
+		Reserve.Add(W.ReserveAmmo);
+	}
+
+	Health = MaxHealth + BonusMaxHealth;
+	if (Abilities) Abilities->RefreshForOperator(Operator, AbilityLevels);
+	if (HasActorBegunPlay() && (!BodyAnim || BodyOperator != Operator)) SetupBody();
+	GetCharacterMovement()->MaxWalkSpeedCrouched = WalkSpeed * 0.5f;
+	EquipSlot(0);
+}
+
+void ACBCharacter::RefreshMaxHealth()
+{
+	const float Old = MaxHealth;
+	MaxHealth = OperatorDef.Health + BonusMaxHealth;
+	Health = FMath::Min(MaxHealth, Health + FMath::Max(0.f, MaxHealth - Old));
+}
+
+void ACBCharacter::EquipSlot(int32 NewSlot)
+{
+	Slot = FMath::Clamp(NewSlot, 0, Weapons.Num() - 1);
+	if (!Weapons.IsValidIndex(Slot)) return;
+	Weapon = Weapons[Slot];
+	bReloading = false;
+	SwitchEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + 0.35f : 0.f;
+	SwitchAlpha = 1.f;
+	MuzzleFlash->SetLightColor(Weapon.FlashColor);
+	UpdateMovementSpeed();
+	ApplyWeaponMesh();
+	if (GetWorld() && GetWorld()->HasBegunPlay()) UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f);
+}
+
+void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector& OutAdsLoc, FRotator& OutAdsRot, float& OutWeight) const
+{
+	// Camera space: +X forward, +Y right, +Z up. Weight 0=light pistol \u2026 1=heavy LMG.
+	struct FHoldTweak
+	{
+		static FVector Parse(const FString& S, const FVector& D)
+		{
+			TArray<FString> P;
+			S.ParseIntoArray(P, TEXT(","), true);
+			return P.Num() == 3 ? FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2])) : D;
+		}
+	};
+	ON_SCOPE_EXIT
+	{
+		OutHipLoc += FHoldTweak::Parse(CVarFPHold.GetValueOnGameThread(), FVector::ZeroVector);
+		const FVector R = FHoldTweak::Parse(CVarFPHoldRot.GetValueOnGameThread(), FVector::ZeroVector);
+		OutHipRot += FRotator(R.X, R.Y, R.Z);
+	};
+	OutHipLoc = WeaponHipOffset;
+	OutHipRot = FRotator(-4.f, 6.f, -7.f);
+	OutAdsLoc = WeaponAimOffset;
+	OutAdsRot = FRotator(-1.f, 0.5f, -2.f);
+	OutWeight = 0.62f;
+
+	if (Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee)
+	{
+		OutHipLoc = FVector(26.f, 12.f, -14.f);
+		OutHipRot = FRotator(18.f, 12.f, 22.f);
+		OutAdsLoc = FVector(28.f, 6.f, -9.f);
+		OutAdsRot = FRotator(10.f, 4.f, 12.f);
+		OutWeight = 0.35f;
+		return;
+	}
+
+	switch (Weapon.Archetype)
+	{
+	case ECBWeaponArchetype::Pistol:
+		// Extended isosceles: centered, forward, slight cant \u2014 reads as a handgun.
+		OutHipLoc = FVector(30.f, 6.5f, -10.f);
+		OutHipRot = FRotator(-1.f, 2.f, -6.f);
+		OutAdsLoc = FVector(23.f, 0.2f, -5.5f);
+		OutAdsRot = FRotator(0.f, 0.f, -1.f);
+		OutWeight = 0.22f;
+		break;
+	case ECBWeaponArchetype::SMG:
+		OutHipLoc = FVector(31.f, 10.f, -13.f);
+		OutHipRot = FRotator(-3.f, 4.f, -8.f);
+		OutAdsLoc = FVector(24.f, 0.5f, -6.5f);
+		OutAdsRot = FRotator(-0.5f, 0.f, -2.f);
+		OutWeight = 0.4f;
+		break;
+	case ECBWeaponArchetype::Shotgun:
+		OutHipLoc = FVector(29.f, 13.5f, -17.f);
+		OutHipRot = FRotator(-5.f, 7.f, -9.f);
+		OutAdsLoc = FVector(22.f, 1.f, -7.f);
+		OutAdsRot = FRotator(-1.5f, 0.5f, -3.f);
+		OutWeight = 0.72f;
+		break;
+	case ECBWeaponArchetype::Sniper:
+		OutHipLoc = FVector(28.f, 12.f, -15.f);
+		OutHipRot = FRotator(-3.f, 5.f, -5.f);
+		OutAdsLoc = FVector(19.f, 0.f, -4.5f);
+		OutAdsRot = FRotator(0.f, 0.f, 0.f);
+		OutWeight = 0.7f;
+		break;
+	case ECBWeaponArchetype::LMG:
+		OutHipLoc = FVector(27.f, 15.f, -18.f);
+		OutHipRot = FRotator(-6.f, 8.f, -10.f);
+		OutAdsLoc = FVector(23.f, 2.f, -8.f);
+		OutAdsRot = FRotator(-2.f, 1.f, -4.f);
+		OutWeight = 0.95f;
+		break;
+	default: // Rifle / Carbine
+		// Stock toward right shoulder, receiver in view, barrel to crosshair.
+		OutHipLoc = FVector(30.f, 13.5f, -15.5f);
+		OutHipRot = FRotator(-4.f, 6.f, -8.f);
+		OutAdsLoc = FVector(21.5f, 0.8f, -6.f);
+		OutAdsRot = FRotator(-1.f, 0.2f, -2.f);
+		OutWeight = 0.62f;
+		break;
+	}
+}
+
+void ACBCharacter::ApplyWeaponMesh()
+{
+	// 1st: the web gun model for this variant (CBWeaponModels), 2nd: ini meshes, 3rd: placeholder blocks
+	const FCBGunModel* Model = CBWeaponModels::Find(Weapon.Variant, Weapon.bMelee, static_cast<int32>(Weapon.Archetype));
+	UStaticMesh* GunMesh = Model ? CBWeaponModels::LoadMesh(Model->File) : nullptr;
+	const bool bWebModel = GunMesh != nullptr;
+	Grips = CBGunHold::Make(nullptr, Weapon, 1.f);
+	HandAct = ECBHandAct::None;
+	bJammed = false;
+	if (!GunMesh)
+	{
+		if (Weapon.bMelee) GunMesh = MeleeMesh.LoadSynchronous();
+		else GunMesh = (Weapon.Archetype == ECBWeaponArchetype::Pistol && !PistolMesh.IsNull()) ? PistolMesh.LoadSynchronous() : LongGunMesh.LoadSynchronous();
+	}
+	WeaponMesh->SetStaticMesh(GunMesh);
+	WeaponMesh->EmptyOverrideMaterials();
+	WeaponMesh->SetCastShadow(false); // viewmodel: no self-shadow / VSM flicker on gun
+	WeaponMesh->SetRenderCustomDepth(true);
+	WeaponMesh->SetBoundsScale(2.f);
+	WeaponMesh->bCastDynamicShadow = false;
+	WeaponMesh->SetHiddenInGame(false);
+	WeaponMesh->SetVisibility(true);
+
+	if (GunMesh && bWebModel)
+	{
+		// origin = grip. Barrel/tip = long axis \u2192 align to +X (forward in WeaponRoot / aim space).
+		const FBox B = GunMesh->GetBoundingBox();
+		const FVector Size = B.GetSize();
+		// barrel is always horizontal after import (Z is up): compact pistols are taller than long incl. the grip,
+		// so the old "longest of XYZ" test stood them on end
+		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
+		const bool bPositive = FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
+		FRotator Align = FRotator::ZeroRotator;
+		if (Axis == 0) Align.Yaw = bPositive ? 0.f : 180.f;
+		else if (Axis == 1) Align.Yaw = bPositive ? -90.f : 90.f;
+		else Align.Pitch = bPositive ? -90.f : 90.f;
+
+		// Seat the grip on the viewmodel root: origin = grip, long axis \u2192 +X (aim forward).
+		float TypeScale = 1.16f;
+		FVector GripShift(-(Model->GripZ * 100.f), 0.f, 0.f);
+		if (Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee)
+		{
+			TypeScale = 1.25f;
+			Align.Roll += 90.f;
+			GripShift = FVector(-4.f, 0.f, 1.f);
+		}
+		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol)
+		{
+			TypeScale = 1.22f;
+			Align.Roll += -6.f;
+			Align.Pitch += 2.f;
+			GripShift += FVector(-1.5f, 0.4f, -0.8f);
+		}
+		else if (Weapon.Archetype == ECBWeaponArchetype::SMG)
+		{
+			TypeScale = 1.18f;
+			Align.Roll += -10.f;
+			GripShift += FVector(-2.5f, 0.8f, -1.5f);
+		}
+		else if (Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::LMG)
+		{
+			TypeScale = 1.14f;
+			Align.Roll += -14.f;
+			GripShift += FVector(-3.5f, 1.2f, -2.2f);
+		}
+		else if (Weapon.Archetype == ECBWeaponArchetype::Sniper)
+		{
+			TypeScale = 1.12f;
+			Align.Roll += -8.f;
+			GripShift += FVector(-2.f, 0.6f, -1.2f);
+		}
+		else
+		{
+			TypeScale = 1.16f;
+			Align.Roll += -11.f;
+			GripShift += FVector(-3.f, 1.f, -1.8f);
+		}
+
+		const float S = TypeScale * Model->Scale;
+		WeaponMesh->SetRelativeScale3D(FVector(S));
+		WeaponMesh->SetRelativeRotation(Align);
+		WeaponMesh->SetRelativeLocation(GripShift * S);
+		const FVector MuzzleLocal((Model->Muzzle.Z - Model->GripZ) * 100.f * S + 2.f, 0.f, Model->Muzzle.Y * 100.f * S);
+		Muzzle->SetRelativeLocation(MuzzleLocal);
+		Flashlight->SetRelativeLocation(FVector(MuzzleLocal.X * 0.6f, 3.f, MuzzleLocal.Z - 4.f));
+		CBWeaponModels::PolishMesh(WeaponMesh, Model, Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee);
+		Grips = CBGunHold::Make(Model, Weapon, S);
+	}
+	else if (GunMesh)
+	{
+		const FBox B = GunMesh->GetBoundingBox();
+		const FVector Size = B.GetSize();
+		FRotator Align = FRotator::ZeroRotator;
+		if (Size.Y >= Size.X && Size.Y >= Size.Z) Align = FRotator(0.f, -90.f, 0.f);
+		else if (Size.Z >= Size.X && Size.Z >= Size.Y) Align = FRotator(-90.f, 0.f, 0.f);
+		const FRotator Final = (FQuat(WeaponMeshRotation) * FQuat(Align)).Rotator();
+		const FVector CenterRotated = Final.RotateVector(B.GetCenter() * WeaponMeshScale);
+		WeaponMesh->SetRelativeScale3D(FVector(WeaponMeshScale));
+		WeaponMesh->SetRelativeRotation(Final);
+		WeaponMesh->SetRelativeLocation(WeaponMeshOffset - CenterRotated);
+		const float HalfLen = Size.GetMax() * 0.5f * WeaponMeshScale;
+		Muzzle->SetRelativeLocation(WeaponMeshOffset + FVector(HalfLen, 0.f, 2.f));
+		Flashlight->SetRelativeLocation(WeaponMeshOffset + FVector(HalfLen * 0.6f, 3.f, -3.f));
+	}
+	const bool bShowPlaceholder = !GunMesh && !Weapon.bMelee;
+	PlaceholderBody->SetVisibility(bShowPlaceholder);
+	PlaceholderBarrel->SetVisibility(bShowPlaceholder);
+}
+
+void ACBCharacter::AddAmmoFraction(float Fraction)
+{
+	for (int32 i = 0; i < Weapons.Num(); ++i)
+	{
+		if (Weapons[i].bMelee) continue;
+		Reserve[i] = FMath::Min(Weapons[i].ReserveAmmo * 2, Reserve[i] + FMath::CeilToInt(Weapons[i].ReserveAmmo * Fraction));
+	}
+}
+
+void ACBCharacter::Shove()
+{
+	// V: elbow / rifle-butt shove (web castShove). Works mid-reload and does not cancel it.
+	UWorld* World = GetWorld();
+	const float Now = World->GetTimeSeconds();
+	if (bDead || Now < NextShoveTime) return;
+	NextShoveTime = Now + 0.85f;
+	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.9f, 0.85f);
+	if (BodyAnim && ShoveAnim) BodyAnim->PlayAction(ShoveAnim, 2.4f, true, 0.04f, 0.12f);
+	WeaponKick += 5.f;
+	RecoilKick += FRotator(-2.f, 0.f, 3.f);
+	HitShake = FMath::Max(HitShake, 0.3f);
+
+	const FVector Origin = GetActorLocation();
+	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.5f * BonusDamage;
+	bool bHit = false;
+	for (TActorIterator<ACBZombie> It(World); It; ++It)
+	{
+		if (It->IsDead()) continue;
+		const FVector To = It->GetActorLocation() - Origin;
+		const float Reach = 200.f + 30.f * It->GetActorScale3D().X;
+		if (To.Size2D() > Reach || FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < 0.35f) continue;
+		UGameplayStatics::ApplyDamage(*It, Dmg, GetController(), this, UDamageType::StaticClass());
+		const float Heavy = It->IsBoss() || It->GetKind() == ECBZombieKind::Tank ? 0.25f : 1.f;
+		It->ApplyKnock(To.GetSafeNormal2D() * 650.f * Heavy + FVector(0.f, 0.f, 160.f * Heavy));
+		It->Stagger(Heavy < 1.f ? 0.3f : 0.9f);
+		UCBAudio::Play(this, TEXT("combat/hit_melee"), It->GetActorLocation(), 0.8f, 0.9f);
+		ACBVfx::Impact(this, It->GetActorLocation() + FVector(0.f, 0.f, 40.f), -To.GetSafeNormal2D(), true);
+		bHit = true;
+	}
+	if (bHit) HitShake = FMath::Max(HitShake, 0.5f);
+	if (HandAct == ECBHandAct::None) StartHandAction(ECBHandAct::Melee, 0.42f);
+}
+
+// ------------------------------------------------------------------ input
+
+void ACBCharacter::EnsureInputAssets()
+{
+	if (MappingContext) return;
+
+	auto MakeAction = [this](const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* A = NewObject<UInputAction>(this, FName(Name));
+		A->ValueType = Type;
+		return A;
+	};
+	IA_MoveForward = MakeAction(TEXT("IA_MoveForward"), EInputActionValueType::Axis1D);
+	IA_MoveRight   = MakeAction(TEXT("IA_MoveRight"), EInputActionValueType::Axis1D);
+	IA_Look        = MakeAction(TEXT("IA_Look"), EInputActionValueType::Axis2D);
+	IA_LookPad     = MakeAction(TEXT("IA_LookPad"), EInputActionValueType::Axis2D);
+	IA_Fire        = MakeAction(TEXT("IA_Fire"), EInputActionValueType::Boolean);
+	IA_Aim         = MakeAction(TEXT("IA_Aim"), EInputActionValueType::Boolean);
+	IA_Sprint      = MakeAction(TEXT("IA_Sprint"), EInputActionValueType::Boolean);
+	IA_Jump        = MakeAction(TEXT("IA_Jump"), EInputActionValueType::Boolean);
+	IA_Crouch      = MakeAction(TEXT("IA_Crouch"), EInputActionValueType::Boolean);
+	IA_Reload      = MakeAction(TEXT("IA_Reload"), EInputActionValueType::Boolean);
+	IA_LeanLeft    = MakeAction(TEXT("IA_LeanLeft"), EInputActionValueType::Boolean);
+	IA_LeanRight   = MakeAction(TEXT("IA_LeanRight"), EInputActionValueType::Boolean);
+	IA_Flashlight  = MakeAction(TEXT("IA_Flashlight"), EInputActionValueType::Boolean);
+	IA_Restart     = MakeAction(TEXT("IA_Restart"), EInputActionValueType::Boolean);
+	IA_Ability1    = MakeAction(TEXT("IA_Ability1"), EInputActionValueType::Boolean);
+	IA_Ability2    = MakeAction(TEXT("IA_Ability2"), EInputActionValueType::Boolean);
+	IA_Ability3    = MakeAction(TEXT("IA_Ability3"), EInputActionValueType::Boolean);
+	IA_Shout       = MakeAction(TEXT("IA_Shout"), EInputActionValueType::Boolean);
+	IA_Switch      = MakeAction(TEXT("IA_Switch"), EInputActionValueType::Axis1D);
+	IA_Melee       = MakeAction(TEXT("IA_Melee"), EInputActionValueType::Boolean);
+	IA_Support     = MakeAction(TEXT("IA_Support"), EInputActionValueType::Boolean);
+	IA_Pause       = MakeAction(TEXT("IA_Pause"), EInputActionValueType::Boolean);
+	IA_Pause->bTriggerWhenPaused = true;
+
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Bodycam"));
+	UInputMappingContext* C = MappingContext;
+	auto MapNegated = [this, C](UInputAction* Action, const FKey& Key)
+	{
+		FEnhancedActionKeyMapping& M = C->MapKey(Action, Key);
+		M.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+	};
+
+	C->MapKey(IA_MoveForward, EKeys::W);
+	MapNegated(IA_MoveForward, EKeys::S);
+	C->MapKey(IA_MoveRight, EKeys::D);
+	MapNegated(IA_MoveRight, EKeys::A);
+	C->MapKey(IA_Look, EKeys::Mouse2D);
+	C->MapKey(IA_Fire, EKeys::LeftMouseButton);
+	C->MapKey(IA_Aim, EKeys::RightMouseButton);
+	C->MapKey(IA_Sprint, EKeys::LeftShift);
+	C->MapKey(IA_Jump, EKeys::SpaceBar);
+	C->MapKey(IA_Crouch, EKeys::C);
+	C->MapKey(IA_Crouch, EKeys::LeftControl);
+	C->MapKey(IA_Reload, EKeys::R);
+	C->MapKey(IA_LeanLeft, EKeys::Q);
+	C->MapKey(IA_LeanRight, EKeys::E);
+	C->MapKey(IA_Flashlight, EKeys::F);
+	C->MapKey(IA_Restart, EKeys::Enter);
+	C->MapKey(IA_Ability1, EKeys::One);
+	C->MapKey(IA_Ability2, EKeys::Two);
+	C->MapKey(IA_Ability3, EKeys::Three);
+	C->MapKey(IA_Shout, EKeys::H);
+	C->MapKey(IA_Switch, EKeys::MouseWheelAxis);
+	C->MapKey(IA_Melee, EKeys::V);
+	C->MapKey(IA_Support, EKeys::B);
+	C->MapKey(IA_Pause, EKeys::Escape);
+	C->MapKey(IA_Pause, EKeys::P);
+
+	C->MapKey(IA_MoveForward, EKeys::Gamepad_LeftY);
+	C->MapKey(IA_MoveRight, EKeys::Gamepad_LeftX);
+	C->MapKey(IA_LookPad, EKeys::Gamepad_Right2D);
+	C->MapKey(IA_Fire, EKeys::Gamepad_RightTrigger);
+	C->MapKey(IA_Aim, EKeys::Gamepad_LeftTrigger);
+	C->MapKey(IA_Sprint, EKeys::Gamepad_LeftThumbstick);
+	C->MapKey(IA_Jump, EKeys::Gamepad_FaceButton_Bottom);
+	C->MapKey(IA_Crouch, EKeys::Gamepad_FaceButton_Right);
+	C->MapKey(IA_Reload, EKeys::Gamepad_FaceButton_Left);
+	C->MapKey(IA_LeanLeft, EKeys::Gamepad_LeftShoulder);
+	C->MapKey(IA_LeanRight, EKeys::Gamepad_RightShoulder);
+	C->MapKey(IA_Flashlight, EKeys::Gamepad_DPad_Up);
+	C->MapKey(IA_Ability1, EKeys::Gamepad_DPad_Left);
+	C->MapKey(IA_Ability2, EKeys::Gamepad_DPad_Right);
+	C->MapKey(IA_Ability3, EKeys::Gamepad_FaceButton_Top);
+	C->MapKey(IA_Shout, EKeys::Gamepad_DPad_Down);
+	C->MapKey(IA_Melee, EKeys::Gamepad_RightThumbstick);
+	C->MapKey(IA_Pause, EKeys::Gamepad_Special_Right);
+}
+
+void ACBCharacter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+	EnsureInputAssets();
+	if (APlayerController* PC = Cast<APlayerController>(Controller))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Sub->AddMappingContext(MappingContext, 0);
+		}
+		PC->ConsoleCommand(TEXT("r.Upscale.Panini.D 0.45"));
+		PC->ConsoleCommand(TEXT("r.Upscale.Panini.S 0.05"));
+		PC->ConsoleCommand(TEXT("r.Tonemapper.Sharpen 1.2"));
+	}
+}
+
+void ACBCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	EnsureInputAssets();
+	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EIC) return;
+
+	EIC->BindAction(IA_MoveForward, ETriggerEvent::Triggered, this, &ACBCharacter::OnMoveForward);
+	EIC->BindAction(IA_MoveForward, ETriggerEvent::Completed, this, &ACBCharacter::OnMoveStop);
+	EIC->BindAction(IA_MoveRight, ETriggerEvent::Triggered, this, &ACBCharacter::OnMoveRight);
+	EIC->BindAction(IA_MoveRight, ETriggerEvent::Completed, this, &ACBCharacter::OnStrafeStop);
+	EIC->BindAction(IA_Look, ETriggerEvent::Triggered, this, &ACBCharacter::OnLook);
+	EIC->BindAction(IA_LookPad, ETriggerEvent::Triggered, this, &ACBCharacter::OnLookPad);
+	EIC->BindAction(IA_Fire, ETriggerEvent::Started, this, &ACBCharacter::OnFirePressed);
+	EIC->BindAction(IA_Fire, ETriggerEvent::Completed, this, &ACBCharacter::OnFireReleased);
+	EIC->BindAction(IA_Aim, ETriggerEvent::Started, this, &ACBCharacter::OnAimPressed);
+	EIC->BindAction(IA_Aim, ETriggerEvent::Completed, this, &ACBCharacter::OnAimReleased);
+	EIC->BindAction(IA_Sprint, ETriggerEvent::Started, this, &ACBCharacter::OnSprintPressed);
+	EIC->BindAction(IA_Sprint, ETriggerEvent::Completed, this, &ACBCharacter::OnSprintReleased);
+	EIC->BindAction(IA_Jump, ETriggerEvent::Started, this, &ACBCharacter::OnJumpPressed);
+	EIC->BindAction(IA_Jump, ETriggerEvent::Completed, this, &ACBCharacter::OnJumpReleased);
+	EIC->BindAction(IA_Crouch, ETriggerEvent::Started, this, &ACBCharacter::OnCrouchToggle);
+	EIC->BindAction(IA_Reload, ETriggerEvent::Started, this, &ACBCharacter::OnReload);
+	EIC->BindAction(IA_LeanLeft, ETriggerEvent::Started, this, &ACBCharacter::OnLeanLeftPressed);
+	EIC->BindAction(IA_LeanLeft, ETriggerEvent::Completed, this, &ACBCharacter::OnLeanLeftReleased);
+	EIC->BindAction(IA_LeanRight, ETriggerEvent::Started, this, &ACBCharacter::OnLeanRightPressed);
+	EIC->BindAction(IA_LeanRight, ETriggerEvent::Completed, this, &ACBCharacter::OnLeanRightReleased);
+	EIC->BindAction(IA_Flashlight, ETriggerEvent::Started, this, &ACBCharacter::OnFlashlight);
+	EIC->BindAction(IA_Restart, ETriggerEvent::Started, this, &ACBCharacter::OnRestart);
+	EIC->BindAction(IA_Ability1, ETriggerEvent::Started, this, &ACBCharacter::OnAbility1Pressed);
+	EIC->BindAction(IA_Ability2, ETriggerEvent::Started, this, &ACBCharacter::OnAbility2Pressed);
+	EIC->BindAction(IA_Ability3, ETriggerEvent::Started, this, &ACBCharacter::OnAbility3Pressed);
+	EIC->BindAction(IA_Ability1, ETriggerEvent::Completed, this, &ACBCharacter::OnAbility1Released);
+	EIC->BindAction(IA_Ability2, ETriggerEvent::Completed, this, &ACBCharacter::OnAbility2Released);
+	EIC->BindAction(IA_Ability3, ETriggerEvent::Completed, this, &ACBCharacter::OnAbility3Released);
+	EIC->BindAction(IA_Shout, ETriggerEvent::Started, this, &ACBCharacter::OnShout);
+	EIC->BindAction(IA_Switch, ETriggerEvent::Triggered, this, &ACBCharacter::OnSwitchWeapon);
+	EIC->BindAction(IA_Melee, ETriggerEvent::Started, this, &ACBCharacter::OnMelee);
+	EIC->BindAction(IA_Support, ETriggerEvent::Started, this, &ACBCharacter::OnSupport);
+	EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &ACBCharacter::OnPause);
+}
+
+void ACBCharacter::OnMoveForward(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	ForwardInput = Value.Get<float>();
+	AddMovementInput(GetActorForwardVector(), ForwardInput);
+}
+
+void ACBCharacter::OnMoveRight(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	RightInput = Value.Get<float>();
+	AddMovementInput(GetActorRightVector(), RightInput);
+}
+
+void ACBCharacter::OnMoveStop(const FInputActionValue& Value) { ForwardInput = 0.f; }
+void ACBCharacter::OnStrafeStop(const FInputActionValue& Value) { RightInput = 0.f; }
+
+void ACBCharacter::OnLook(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	const FVector2D V = Value.Get<FVector2D>();
+	const float Sens = MouseSensitivity * (bAiming ? 0.6f : 1.f);
+	AddControllerYawInput(V.X * Sens);
+	AddControllerPitchInput(-V.Y * Sens);
+}
+
+void ACBCharacter::OnLookPad(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	const FVector2D V = Value.Get<FVector2D>();
+	const float Rate = GamepadLookRate * (bAiming ? 0.55f : 1.f) * GetWorld()->GetDeltaSeconds();
+	AddControllerYawInput(V.X * Rate);
+	AddControllerPitchInput(-V.Y * Rate);
+}
+
+void ACBCharacter::SetLobbyDormant(bool bDormant)
+{
+	bLobbyDormant = bDormant;
+	bTriggerHeld = false;
+	bAiming = false;
+	SetActorHiddenInGame(bDormant);
+	SetActorEnableCollision(!bDormant);
+	if (WeaponRoot) WeaponRoot->SetHiddenInGame(bDormant, true);
+	if (WeaponMesh) WeaponMesh->SetVisibility(!bDormant);
+	if (PlaceholderBody) PlaceholderBody->SetVisibility(false);
+	if (PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
+	if (MuzzleFlash) MuzzleFlash->SetVisibility(false);
+	if (Flashlight) Flashlight->SetVisibility(false);
+	if (GetMesh()) GetMesh()->SetVisibility(!bDormant);
+	if (FPArms) FPArms->SetVisibility(!bDormant && FPAnim != nullptr);
+	if (FPProp) FPProp->SetVisibility(false);
+	if (Camera) Camera->SetActive(!bDormant);
+	if (bDormant) DisableInput(Cast<APlayerController>(GetController()));
+	else EnableInput(Cast<APlayerController>(GetController()));
+}
+
+void ACBCharacter::OnFirePressed(const FInputActionValue& Value)
+{
+	if (bLobbyDormant || bDead) return;
+	// menus / pause / lobby: a click on UI must never pull the trigger
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (PC->bShowMouseCursor) return;
+	}
+	bTriggerHeld = true;
+	if (Abilities && Abilities->IsAiming())
+	{
+		Abilities->ConfirmAim();
+		bTriggerHeld = false;
+		return;
+	}
+	if (bJammed && HandAct != ECBHandAct::Jam && !bReloading)
+	{
+		// dead trigger -> tap, rack, bang (malfunction drill)
+		UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.8f, 0.8f);
+		StartHandAction(ECBHandAct::Jam, 1.25f);
+		bTriggerHeld = false;
+		return;
+	}
+	if (CanFire()) FireOnce();
+}
+
+void ACBCharacter::OnFireReleased(const FInputActionValue& Value) { bTriggerHeld = false; }
+
+void ACBCharacter::OnAimPressed(const FInputActionValue& Value)
+{
+	if (Abilities && Abilities->IsAiming())
+	{
+		Abilities->CancelAim();
+		return;
+	}
+	bAiming = !bDead;
+	UpdateMovementSpeed();
+}
+
+void ACBCharacter::OnAimReleased(const FInputActionValue& Value) { bAiming = false; UpdateMovementSpeed(); }
+void ACBCharacter::OnSprintPressed(const FInputActionValue& Value) { bSprintHeld = true; UpdateMovementSpeed(); }
+void ACBCharacter::OnSprintReleased(const FInputActionValue& Value) { bSprintHeld = false; UpdateMovementSpeed(); }
+
+void ACBCharacter::OnJumpPressed(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	Jump();
+	if (BodyAnim && AnimJump.Get() && GetCharacterMovement()->IsMovingOnGround()) BodyAnim->PlayAction(AnimJump.Get(), 1.2f, false, 0.08f, 0.25f);
+}
+
+void ACBCharacter::OnJumpReleased(const FInputActionValue& Value) { StopJumping(); }
+
+void ACBCharacter::OnCrouchToggle(const FInputActionValue& Value)
+{
+	if (bDead) return;
+	if (bIsCrouched) UnCrouch(); else Crouch();
+}
+
+void ACBCharacter::OnReload(const FInputActionValue& Value) { StartReload(); }
+void ACBCharacter::OnLeanLeftPressed(const FInputActionValue& Value) { LeanTarget = -1.f; }
+void ACBCharacter::OnLeanLeftReleased(const FInputActionValue& Value) { if (LeanTarget < 0.f) LeanTarget = 0.f; }
+void ACBCharacter::OnLeanRightPressed(const FInputActionValue& Value) { LeanTarget = 1.f; }
+void ACBCharacter::OnLeanRightReleased(const FInputActionValue& Value) { if (LeanTarget > 0.f) LeanTarget = 0.f; }
+
+void ACBCharacter::OnFlashlight(const FInputActionValue& Value)
+{
+	Flashlight->ToggleVisibility();
+	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.35f, 1.6f);
+}
+
+void ACBCharacter::OnRestart(const FInputActionValue& Value)
+{
+	if (bDead)
+	{
+		ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>();
+		if (GM && GM->IsRunOver()) GM->RestartRun();
+	}
+}
+
+void ACBCharacter::OnAbility1Pressed(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Press(0); }
+void ACBCharacter::OnAbility2Pressed(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Press(1); }
+void ACBCharacter::OnAbility3Pressed(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Press(2); }
+void ACBCharacter::OnAbility1Released(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Release(0); }
+void ACBCharacter::OnAbility2Released(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Release(1); }
+void ACBCharacter::OnAbility3Released(const FInputActionValue& Value) { if (!bDead && Abilities) Abilities->Release(2); }
+void ACBCharacter::OnShout(const FInputActionValue& Value) { if (!bDead && Abilities) { Abilities->Press(3); Abilities->Release(3); } }
+
+void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
+{
+	if (bDead || Weapons.Num() < 2) return;
+	const float V = Value.Get<float>();
+	if (FMath::Abs(V) < 0.1f || GetWorld()->GetTimeSeconds() < SwitchEndTime - 0.2f) return;
+	const int32 Dir = V > 0.f ? -1 : 1;
+	EquipSlot((Slot + Dir + Weapons.Num()) % Weapons.Num());
+}
+
+void ACBCharacter::OnMelee(const FInputActionValue& Value)
+{
+	Shove();
+}
+
+void ACBCharacter::OnPause(const FInputActionValue& Value)
+{
+	if (ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>()) GM->TogglePause();
+}
+
+// ------------------------------------------------------------------ gameplay
+
+bool ACBCharacter::IsSprinting() const
+{
+	return bSprintHeld && !bAiming && !bIsCrouched && !bTriggerHeld && !bDead && ForwardInput > 0.3f && GetVelocity().Size2D() > 50.f;
+}
+
+void ACBCharacter::UpdateMovementSpeed()
+{
+	float Speed = WalkSpeed;
+	if (bSprintHeld && !bAiming) Speed *= 1.75f;
+	if (bAiming) Speed *= 0.55f;
+	if (Weapon.Archetype == ECBWeaponArchetype::LMG) Speed *= 0.9f;
+	Speed *= SlowMultiplier * BonusMove;
+	if (Abilities) Speed *= Abilities->GetMoveMult();
+	GetCharacterMovement()->MaxWalkSpeed = Speed;
+}
+
+void ACBCharacter::ApplySlow(float Multiplier, float Duration)
+{
+	SlowMultiplier = FMath::Clamp(Multiplier, 0.2f, 1.f);
+	SlowEndTime = GetWorld()->GetTimeSeconds() + Duration;
+	HitShake = FMath::Max(HitShake, 0.6f);
+}
+
+void ACBCharacter::Resupply(float HealFraction)
+{
+	if (bDead) return;
+	for (int32 i = 0; i < Weapons.Num(); ++i) Reserve[i] = FMath::Max(Reserve[i], Weapons[i].ReserveAmmo);
+	Health = FMath::Min(MaxHealth, Health + MaxHealth * HealFraction);
+}
+
+void ACBCharacter::SetCostume(const FLinearColor& Primary, const FLinearColor& Secondary)
+{
+	CostumePrimary = Primary;
+	CostumeSecondary = Secondary;
+	if (!GetMesh() || !GetMesh()->GetSkeletalMeshAsset()) return;
+	for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i)
+	{
+		if (UMaterialInstanceDynamic* MID = GetMesh()->CreateAndSetMaterialInstanceDynamic(i))
+		{
+			// CB body materials expose Tint / Tint2 (see cb_build_world.py); other materials ignore these
+			MID->SetVectorParameterValue(TEXT("Tint"), Primary);
+			MID->SetVectorParameterValue(TEXT("Tint2"), Secondary);
+		}
+	}
+}
+
+void ACBCharacter::Drain(float Amount)
+{
+	if (bDead || Amount <= 0.f) return;
+	Health -= Amount;
+	if (Health <= 0.f)
+	{
+		Health = 0.f;
+		Die();
+	}
+}
+
+void ACBCharacter::HealFraction(float Fraction)
+{
+	if (bDead) return;
+	Health = FMath::Min(MaxHealth, Health + MaxHealth * Fraction);
+}
+
+void ACBCharacter::PlayAbilityAnim(ECBAbilityAnim Anim)
+{
+	if (!BodyAnim) return;
+	UAnimSequence* S = nullptr;
+	switch (Anim)
+	{
+	case ECBAbilityAnim::Throw: S = AnimThrow.Get(); break;
+	case ECBAbilityAnim::Dash:  S = AnimDash.Get(); break;
+	case ECBAbilityAnim::Shout: S = AnimShout.Get(); break;
+	default:                    S = AnimCast.Get(); break;
+	}
+	if (S) BodyAnim->PlayAction(S, 1.4f, Anim != ECBAbilityAnim::Dash, 0.1f, 0.2f);
+	if (bReloading) return;
+	switch (Anim)
+	{
+	case ECBAbilityAnim::Throw: StartHandAction(ECBHandAct::Throw, 0.7f); break;
+	case ECBAbilityAnim::Shout: StartHandAction(ECBHandAct::Shout, 0.9f); break;
+	case ECBAbilityAnim::Cast:  StartHandAction(ECBHandAct::Cast, 0.65f); break;
+	default: break;
+	}
+}
+
+bool ACBCharacter::CanFire() const
+{
+	if (bLobbyDormant || bDead || bReloading || IsSprinting() || Weapon.bMelee) return false;
+	if (GetWorld()->GetTimeSeconds() < SwitchEndTime) return false;
+	if (bJammed || HandAct == ECBHandAct::Jam || HandAct == ECBHandAct::Radio || HandAct == ECBHandAct::Throw
+		|| HandAct == ECBHandAct::Bolt || HandAct == ECBHandAct::Pump || HandAct == ECBHandAct::Shout) return false;
+	const float RateMult = (Abilities ? Abilities->GetFireRateMult() : 1.f) * BonusFireRate;
+	return GetWorld()->GetTimeSeconds() - LastFireTime >= 60.f / FMath::Max(1.f, Weapon.RPM * RateMult);
+}
+
+void ACBCharacter::FireOnce()
+{
+	if (Weapon.bMelee)
+	{
+		MeleeAttack(Weapon);
+		return;
+	}
+	UWorld* World = GetWorld();
+	const float Now = World->GetTimeSeconds();
+	if (Ammo[Slot] <= 0)
+	{
+		LastFireTime = Now;
+		UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.7f);
+		StartReload();
+		return;
+	}
+	--Ammo[Slot];
+	LastFireTime = Now;
+
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector Forward = Camera->GetForwardVector();
+	float Spread = FMath::Lerp(Weapon.SpreadHip, Weapon.SpreadADS, AimAlpha);
+	Spread += (GetVelocity().Size2D() / 600.f) * (bAiming ? 0.4f : 1.5f);
+	if (!GetCharacterMovement()->IsMovingOnGround()) Spread += 3.f;
+	if (bIsCrouched) Spread *= 0.8f;
+
+	const bool bCrit = Abilities && FMath::FRand() < Abilities->GetCritChance();
+	const float DmgMul = (bCrit ? 2.f : 1.f) * (Abilities ? Abilities->GetDamageMult() : 1.f) * BonusDamage;
+	for (int32 i = 0; i < Weapon.Pellets; ++i)
+	{
+		const FVector Dir = FMath::VRandCone(Forward, FMath::DegreesToRadians(Spread));
+		TArray<AActor*> Ignore;
+		Ignore.Add(this);
+		HitScan(Start, Dir, Weapon.Range, Weapon.Damage * DmgMul, Weapon.Pierce, Ignore);
+	}
+
+	const float RecoilMul = (bAiming ? 0.65f : 1.f) * (bIsCrouched ? 0.8f : 1.f);
+	const float P = Weapon.RecoilPitch * RecoilMul * FMath::FRandRange(0.8f, 1.2f);
+	const float Y = Weapon.RecoilYaw * RecoilMul * FMath::FRandRange(-1.f, 1.f);
+	if (Controller) Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(P, Y, 0.f));
+	// Pistols: snappy torque. Long guns: heavier muzzle climb + roll.
+	const float Mass = (Weapon.Archetype == ECBWeaponArchetype::Pistol) ? 0.7f
+		: ((Weapon.Archetype == ECBWeaponArchetype::LMG || Weapon.Archetype == ECBWeaponArchetype::Shotgun) ? 1.25f : 1.f);
+	RecoilKick += FRotator(P * 0.9f * Mass, Y * 0.6f, FMath::FRandRange(-1.f, 1.f) * P * (0.55f + 0.35f * Mass));
+	WeaponKick += (2.2f + P) * Mass;
+
+	MuzzleFlash->SetVisibility(true);
+	MuzzleFlashEndTime = Now + 0.045f;
+	if (FMath::FRand() < 0.35f) ACBVfx::MuzzleSmoke(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector());
+	UCBAudio::Play2D(this, FString(TEXT("weapons/")) + (Weapon.Sfx.IsEmpty() ? FString(TEXT("rifle")) : Weapon.Sfx), 0.85f);
+	MakeNoise(1.f, this, GetActorLocation());
+	if (BodyAnim && AnimFire.Get() && !BodyAnim->IsActionPlaying()) BodyAnim->PlayAction(AnimFire.Get(), 1.6f, true, 0.03f, 0.12f);
+
+	if (Ammo[Slot] <= 0 && Reserve[Slot] > 0) { StartReload(); return; }
+	// stoppages: cheap / hot automatics jam a little more often
+	// rare: roughly once every 500-1000 rounds, and never on a fresh magazine
+	const float JamChance = Weapon.Archetype == ECBWeaponArchetype::Pistol ? 0.001f : (Weapon.bAutomatic ? 0.0015f : 0.001f);
+	const bool bFreshMag = Ammo[Slot] > Weapon.MagSize - 5;
+	if (Ammo[Slot] > 0 && !bFreshMag && FMath::FRand() < JamChance)
+	{
+		bJammed = true;
+		bTriggerHeld = false;
+		return;
+	}
+	if (Grips.bPump) StartHandAction(ECBHandAct::Pump, FMath::Clamp(60.f / FMath::Max(1.f, Weapon.RPM) * 0.75f, 0.3f, 0.5f));
+	else if (Grips.bBolt) StartHandAction(ECBHandAct::Bolt, FMath::Clamp(60.f / FMath::Max(1.f, Weapon.RPM) * 0.85f, 0.55f, 0.9f));
+}
+
+void ACBCharacter::HitScan(const FVector& Start, const FVector& Dir, float Range, float Damage, int32 PierceLeft, TArray<AActor*>& Ignore)
+{
+	UWorld* World = GetWorld();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBFire), true);
+	Params.AddIgnoredActors(Ignore);
+	FHitResult Hit;
+	const FVector End = Start + Dir * Range;
+	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	const FVector TracerEnd = bHit ? Hit.ImpactPoint : End;
+	if (FMath::FRand() < 0.45f)
+	{
+		ACBFx::SpawnBeam(World, Muzzle->GetComponentLocation(), TracerEnd, 0.6f, Weapon.TracerColor, 0.035f);
+	}
+	if (!bHit) return;
+
+	ACBZombie* Zombie = Cast<ACBZombie>(Hit.GetActor());
+	const bool bHead = Zombie && Zombie->IsHeadshot(Hit);
+	const float Falloff = (float)FMath::GetMappedRangeValueClamped(FVector2D(Weapon.FalloffStart, Range), FVector2D(1.0, 0.55), (double)Hit.Distance);
+	ApplyImpact(Hit, Dir, Damage * Falloff * (bHead ? Weapon.HeadshotMultiplier : 1.f), bHead);
+
+	if (Zombie && PierceLeft > 0)
+	{
+		Ignore.Add(Zombie);
+		HitScan(Hit.ImpactPoint + Dir * 5.f, Dir, Range - Hit.Distance, Damage * 0.8f, PierceLeft - 1, Ignore);
+	}
+}
+
+void ACBCharacter::ApplyImpact(const FHitResult& Hit, const FVector& Dir, float Damage, bool bHead)
+{
+	UWorld* World = GetWorld();
+	ACBZombie* Zombie = Cast<ACBZombie>(Hit.GetActor());
+	if (Zombie)
+	{
+		UGameplayStatics::ApplyPointDamage(Zombie, Damage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+		// CoD-style hit confirm: white tick, bigger on headshots, red + kill sound on the killing round
+		const bool bKill = Zombie->IsDead();
+		HitMarkerTime = World->GetTimeSeconds();
+		HitMarkerKind = bKill ? 2 : (bHead ? 1 : 0);
+		if (bKill) UCBAudio::Play2D(this, TEXT("combat/kill"), 0.55f, FMath::FRandRange(0.95f, 1.05f));
+		else UCBAudio::Play2D(this, TEXT("combat/hit_crit"), bHead ? 0.5f : 0.22f, bHead ? 1.0f : 1.6f);
+		UCBAudio::Play(this, bHead ? FString(TEXT("combat/hit_crit")) : UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), Hit.ImpactPoint, bHead ? 0.9f : 0.6f);
+		if (BloodFX) UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BloodFX, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+		ACBVfx::Impact(this, Hit.ImpactPoint, Hit.ImpactNormal, true);
+		if (FMath::FRand() < FMath::Max(Weapon.StatusChance, 0.18f))
+		{
+			switch (Weapon.Impact)
+			{
+			case ECBImpact::Incendiary: Zombie->ApplyStatus(ECBStatus::Burn, 2.f, 4.f); break;
+			case ECBImpact::Cryo:       Zombie->ApplyStatus(ECBStatus::Chill, 2.5f, 3.f); break;
+			case ECBImpact::Toxic:      Zombie->ApplyStatus(ECBStatus::Toxin, 2.f, 4.f); break;
+			default: break;
+			}
+		}
+		if (Weapon.Impact == ECBImpact::Heavy) Zombie->ApplyKnock(Dir.GetSafeNormal2D() * 140.f);
+	}
+	else
+	{
+		ACBVfx::Impact(this, Hit.ImpactPoint, Hit.ImpactNormal, false);
+		if (ImpactFX) UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactFX, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+		if (BulletHoleDecal) UGameplayStatics::SpawnDecalAtLocation(this, BulletHoleDecal, FVector(4.f, 5.f, 5.f), Hit.ImpactPoint, (-Hit.ImpactNormal).Rotation(), 25.f);
+		// explosive props
+		if (Hit.GetActor() && Hit.GetActor()->CanBeDamaged() && !Hit.GetActor()->IsA<ACBCharacter>())
+		{
+			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Dir, Hit, GetController(), this, UDamageType::StaticClass());
+		}
+	}
+
+	// shock: chain to nearby zombies
+	if (Weapon.Impact == ECBImpact::Shock && Weapon.Chain > 0 && Zombie)
+	{
+		TArray<ACBZombie*> Done = { Zombie };
+		FVector From = Hit.ImpactPoint;
+		for (int32 c = 0; c < Weapon.Chain; ++c)
+		{
+			ACBZombie* Best = nullptr;
+			float BestD = 700.f * 700.f;
+			for (TActorIterator<ACBZombie> It(World); It; ++It)
+			{
+				if (It->IsDead() || Done.Contains(*It)) continue;
+				const float D = FVector::DistSquared(It->GetActorLocation(), From);
+				if (D < BestD) { BestD = D; Best = *It; }
+			}
+			if (!Best) break;
+			const FVector To = Best->GetActorLocation() + FVector(0.f, 0.f, 30.f);
+			ACBVfx::Lightning(this, From, To, Weapon.TracerColor, 2.f);
+			UGameplayStatics::ApplyDamage(Best, Damage * 0.6f, GetController(), this, UDamageType::StaticClass());
+			Done.Add(Best);
+			From = To;
+		}
+	}
+
+	// explosive rounds
+	if (Weapon.Impact == ECBImpact::Explosive || Weapon.AoeRadius > 0.f)
+	{
+		const float R = FMath::Max(Weapon.AoeRadius, 220.f);
+		ACBVfx::Explosion(this, Hit.ImpactPoint, R, FLinearColor(1.f, 0.45f, 0.12f), false, false);
+		UCBAudio::Play(this, TEXT("support/explosion"), Hit.ImpactPoint, 0.8f);
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (*It == Zombie || It->IsDead()) continue;
+			if (FVector::Dist(It->GetActorLocation(), Hit.ImpactPoint) < R)
+			{
+				UGameplayStatics::ApplyDamage(*It, Damage * 0.7f, GetController(), this, UDamageType::StaticClass());
+				if (Weapon.Impact == ECBImpact::Incendiary) It->ApplyStatus(ECBStatus::Burn, 2.f, 4.f);
+			}
+		}
+	}
+}
+
+void ACBCharacter::MeleeAttack(const FCBWeaponStats& W)
+{
+	UWorld* World = GetWorld();
+	const float Now = World->GetTimeSeconds();
+	if (Now < NextMeleeTime || bDead) return;
+	NextMeleeTime = Now + FMath::Max(0.3f, 60.f / FMath::Max(1.f, W.RPM));
+
+	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.8f);
+	if (BodyAnim && AnimMelee.Get()) BodyAnim->PlayAction(AnimMelee.Get(), 1.5f, true, 0.05f, 0.15f);
+	WeaponKick += 6.f;
+	HitShake = FMath::Max(HitShake, 0.25f);
+
+	const FVector Origin = GetActorLocation();
+	const FVector Fwd = Camera->GetForwardVector().GetSafeNormal2D();
+	const float Reach = FMath::Max(W.Range, 200.f) + 40.f;
+	const float CosArc = FMath::Cos(FMath::DegreesToRadians(FMath::Max(W.MeleeArcDeg, 40.f)));
+	bool bHitAny = false;
+	for (TActorIterator<ACBZombie> It(World); It; ++It)
+	{
+		if (It->IsDead()) continue;
+		const FVector To = It->GetActorLocation() - Origin;
+		if (To.Size2D() > Reach + 40.f * It->GetActorScale3D().X) continue;
+		if (FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < CosArc) continue;
+		const float Dmg = W.Damage * BonusDamage * (Abilities ? Abilities->GetDamageMult() : 1.f);
+		UGameplayStatics::ApplyDamage(*It, Dmg, GetController(), this, UDamageType::StaticClass());
+		It->ApplyKnock(To.GetSafeNormal2D() * (W.Impact == ECBImpact::Heavy ? 450.f : 220.f) + FVector(0.f, 0.f, 120.f));
+		UCBAudio::Play(this, TEXT("combat/hit_melee"), It->GetActorLocation(), 0.8f);
+		bHitAny = true;
+	}
+	if (bHitAny) HitShake = FMath::Max(HitShake, 0.45f);
+}
+
+void ACBCharacter::StartReload()
+{
+	if (bJammed && !bDead && HandAct != ECBHandAct::Jam && !Weapon.bMelee) { StartHandAction(ECBHandAct::Jam, 1.25f); return; }
+	if (bDead || bReloading || Weapon.bMelee || !Ammo.IsValidIndex(Slot) || Ammo[Slot] >= Weapon.MagSize || Reserve[Slot] <= 0) return;
+	bReloading = true;
+	const float Time = Weapon.ReloadTime * BonusReload;
+	ReloadEndTime = GetWorld()->GetTimeSeconds() + Time;
+	StartHandAction(ECBHandAct::Reload, Time);
+	if (BodyAnim && AnimReload.Get())
+	{
+		BodyAnim->PlayAction(AnimReload.Get(), AnimReload.Get()->GetPlayLength() / FMath::Max(0.3f, Time), true, 0.12f, 0.2f);
+	}
+}
+
+void ACBCharacter::FinishReload()
+{
+	bReloading = false;
+	const int32 Need = Weapon.MagSize - Ammo[Slot];
+	const int32 Take = FMath::Min(Need, Reserve[Slot]);
+	Ammo[Slot] += Take;
+	Reserve[Slot] -= Take;
+}
+
+float ACBCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (bDead) return 0.f;
+	if (Abilities && Abilities->IsInvulnerable()) return 0.f;
+	const float Raw = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	const float Final = Raw * (150.f / (150.f + Armor + BonusArmor)) * (1.f - (Abilities ? Abilities->GetArmorBonus() : 0.f));
+	Health -= Final;
+	DamageFlash = 1.f;
+	HitShake = 1.f;
+	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.8f);
+	if (Health <= 0.f)
+	{
+		Health = 0.f;
+		Die();
+	}
+	return Final;
+}
+
+void ACBCharacter::Die()
+{
+	bDead = true;
+	bTriggerHeld = false;
+	bAiming = false;
+	bReloading = false;
+	DeathTime = GetWorld()->GetTimeSeconds();
+	GetCharacterMovement()->DisableMovement();
+	if (Controller) Controller->SetIgnoreLookInput(true);
+	if (Abilities) Abilities->CancelAim();
+	if (BodyAnim && AnimDeath.Get()) BodyAnim->PlayAction(AnimDeath.Get(), 1.f, false, 0.1f, 0.01f);
+	if (ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>()) GM->NotifyPlayerDied(this);
+}
+
+void ACBCharacter::Revive()
+{
+	bDead = false;
+	Health = MaxHealth * 0.6f;
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	if (Controller) Controller->SetIgnoreLookInput(false);
+	if (BodyAnim) BodyAnim->StopAction();
+	if (Abilities) Abilities->GrantInvulnerability(2.5f);
+	for (int32 i = 0; i < Weapons.Num(); ++i) Ammo[i] = Weapons[i].MagSize;
+}
+
+void ACBCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	const float FallSpeed = FMath::Abs(GetCharacterMovement()->Velocity.Z);
+	LandDip = -FMath::Clamp(FallSpeed / 70.f, 2.f, 12.f);
+	HitShake = FMath::Max(HitShake, FMath::Clamp(FallSpeed / 1500.f, 0.f, 0.6f));
+	UCBAudio::Play(this, TEXT("player/footstep"), GetActorLocation() - FVector(0.f, 0.f, 80.f), 0.9f, 0.8f);
+}
+
+// ------------------------------------------------------------------ tick
+
+void ACBCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	if (bReloading && Now >= ReloadEndTime) FinishReload();
+	if (bTriggerHeld && Weapon.bAutomatic && CanFire()) FireOnce();
+	if (MuzzleFlash->IsVisible() && Now >= MuzzleFlashEndTime) MuzzleFlash->SetVisibility(false);
+	if (SlowMultiplier < 1.f && Now >= SlowEndTime) SlowMultiplier = 1.f;
+	UpdateMovementSpeed();
+
+	UpdateTrail();
+	UpdateFootsteps(DeltaSeconds);
+	UpdateBodyAnimation(DeltaSeconds);
+	UpdateBodycam(DeltaSeconds);
+	UpdateFPArms(DeltaSeconds);
+}
+
+void ACBCharacter::UpdateTrail()
+{
+	if (bDead || !GetCharacterMovement()->IsMovingOnGround()) return;
+	const FVector P = GetActorLocation();
+	if (Trail.Num() == 0 || FVector::Dist(Trail.Last(), P) > 140.f)
+	{
+		Trail.Add(P);
+		if (Trail.Num() > 48) Trail.RemoveAt(0);
+	}
+}
+
+void ACBCharacter::UpdateFootsteps(float Dt)
+{
+	if (bDead || !GetCharacterMovement()->IsMovingOnGround()) return;
+	const float Speed = GetVelocity().Size2D();
+	if (Speed < 60.f) return;
+	FootstepDistance += Speed * Dt;
+	const float Stride = IsSprinting() ? 210.f : (bIsCrouched ? 110.f : 150.f);
+	if (FootstepDistance >= Stride)
+	{
+		FootstepDistance = 0.f;
+		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation() - FVector(0.f, 0.f, 85.f), bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f));
+	}
+}
+
+void ACBCharacter::UpdateBodyAnimation(float Dt)
+{
+	if (!BodyAnim) return;
+
+	// spine follows the aim pitch so the gun points where the camera looks
+	const float Pitch = FRotator::NormalizeAxis(Controller ? Controller->GetControlRotation().Pitch : 0.f);
+	const FVector AxisCS = GetMesh()->GetComponentTransform().InverseTransformVectorNoScale(GetActorRightVector());
+	BodyAnim->SetAim(FMath::Clamp(Pitch, -70.f, 70.f) * AimPitchSign, AxisCS);
+
+	if (bDead) return;
+	const FVector Vel = GetVelocity();
+	const float Speed = Vel.Size2D();
+	const float Fwd = FVector::DotProduct(Vel, GetActorForwardVector());
+	const float Right = FVector::DotProduct(Vel, GetActorRightVector());
+	UAnimSequence* Loop = AnimIdle.Get();
+	float Rate = 1.f;
+
+	if (bIsCrouched)
+	{
+		Loop = (Speed > 30.f && AnimCrouchWalk.Get()) ? AnimCrouchWalk.Get() : (AnimCrouchIdle.Get() ? AnimCrouchIdle.Get() : Loop);
+		Rate = Speed > 30.f ? FMath::Clamp(Speed / 120.f, 0.6f, 1.6f) : 1.f;
+	}
+	else if (Speed > 40.f)
+	{
+		if (IsSprinting() && AnimRun.Get())
+		{
+			Loop = AnimRun.Get();
+			Rate = FMath::Clamp(Speed / RunAnimSpeed, 0.7f, 1.5f);
+		}
+		else if (FMath::Abs(Right) > FMath::Abs(Fwd) * 1.2f)
+		{
+			Loop = Right > 0.f ? (AnimStrafeRight.Get() ? AnimStrafeRight.Get() : AnimWalk.Get()) : (AnimStrafeLeft.Get() ? AnimStrafeLeft.Get() : AnimWalk.Get());
+			Rate = FMath::Clamp(Speed / WalkAnimSpeed, 0.6f, 1.8f);
+		}
+		else if (Fwd < -20.f && AnimWalkBack.Get())
+		{
+			Loop = AnimWalkBack.Get();
+			Rate = FMath::Clamp(Speed / WalkAnimSpeed, 0.6f, 1.8f);
+		}
+		else
+		{
+			Loop = AnimWalk.Get() ? AnimWalk.Get() : Loop;
+			Rate = FMath::Clamp(Speed / WalkAnimSpeed, 0.6f, 1.8f);
+		}
+	}
+	if (Loop) BodyAnim->SetLoop(Loop, Rate, 0.22f);
+}
+
+void ACBCharacter::UpdateBodycam(float Dt)
+{
+	if (Dt <= 0.f) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FRotator Ctrl = Controller ? Controller->GetControlRotation() : GetActorRotation();
+	const bool bBody = HasBody();
+
+	if (!bBodycamInit)
+	{
+		SmoothedView = Ctrl;
+		bBodycamInit = true;
+	}
+	SmoothedView = FMath::RInterpTo(SmoothedView, Ctrl, Dt, bAiming ? AimLagSpeed : CameraLagSpeed);
+	const FRotator LagDelta = (Ctrl - SmoothedView).GetNormalized();
+
+	const bool bGrounded = GetCharacterMovement()->IsMovingOnGround();
+	const float Speed2D = GetVelocity().Size2D();
+	const float MoveAlpha = bGrounded ? FMath::Clamp(Speed2D / 500.f, 0.f, 1.f) : 0.f;
+	// with a real body the chest already bounces; keep only a little procedural bob
+	const float BobScale = bBody ? 0.35f : 1.f;
+	BobPhase += Dt * (3.5f + Speed2D * 0.013f);
+	BobAmount = FMath::FInterpTo(BobAmount, MoveAlpha * (bAiming ? 0.35f : 1.f) * BobScale, Dt, 6.f);
+	const float BobZ = FMath::Sin(BobPhase * 2.f) * 1.9f * BobAmount;
+	const float BobY = FMath::Sin(BobPhase) * 1.5f * BobAmount;
+	const float BobRoll = FMath::Sin(BobPhase) * 1.3f * BobAmount;
+	const float Breath = FMath::Sin(Now * 1.6f) * (bAiming ? 0.12f : 0.3f);
+
+	LeanAlpha = FMath::FInterpTo(LeanAlpha, bDead ? 0.f : LeanTarget, Dt, 8.f);
+	RecoilKick = FMath::RInterpTo(RecoilKick, FRotator::ZeroRotator, Dt, 9.f);
+	LandDip = FMath::FInterpTo(LandDip, 0.f, Dt, 7.f);
+	HitShake = FMath::FInterpTo(HitShake, 0.f, Dt, 4.f);
+	DamageFlash = FMath::FInterpTo(DamageFlash, 0.f, Dt, 2.2f);
+
+	const float Jit = bAiming ? 0.08f : 0.18f;
+	FRotator Shake(FMath::PerlinNoise1D(Now * 1.1f) * Jit, FMath::PerlinNoise1D(Now * 0.9f + 17.f) * Jit, FMath::PerlinNoise1D(Now * 0.7f + 41.f) * Jit);
+	if (HitShake > 0.01f)
+	{
+		Shake += FRotator(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * HitShake * 2.2f;
+	}
+
+	FRotator Final = SmoothedView + RecoilKick + Shake;
+	Final.Pitch += BobZ * 0.35f + Breath * 0.4f;
+	Final.Yaw += BobY * 0.25f;
+	Final.Roll += BobRoll + LeanAlpha * LeanRoll;
+
+	if (bBody)
+	{
+		// bodycam clipped to the chest: follows the animated chest bone, offset in actor space, plus lean
+		const FVector Chest = GetMesh()->GetSocketLocation(CameraBone);
+		const FVector Fwd = GetActorForwardVector(), Rt = GetActorRightVector();
+		BodycamRig->SetWorldLocation(Chest + Fwd * CameraBoneOffset.X + Rt * (CameraBoneOffset.Y + LeanAlpha * LeanDistance) + FVector(0.f, 0.f, CameraBoneOffset.Z + LandDip));
+	}
+	else
+	{
+		FVector Loc = RigBaseOffset + FVector(0.f, LeanAlpha * LeanDistance + BobY, BobZ + LandDip + Breath * 0.5f);
+		if (bDead)
+		{
+			const float A = FMath::InterpEaseIn(0.f, 1.f, FMath::Clamp((Now - DeathTime) / 0.9f, 0.f, 1.f), 2.f);
+			Loc = FMath::Lerp(Loc, FVector(25.f, 10.f, -72.f), A);
+		}
+		BodycamRig->SetRelativeLocation(Loc);
+	}
+	if (bDead)
+	{
+		const float A = FMath::InterpEaseIn(0.f, 1.f, FMath::Clamp((Now - DeathTime) / 0.9f, 0.f, 1.f), 2.f);
+		Final.Roll = FMath::Lerp(Final.Roll, 78.0, (double)A);
+		Final.Pitch = FMath::Lerp(Final.Pitch, -12.0, (double)A);
+	}
+	BodycamRig->SetWorldRotation(Final);
+
+	// Viewmodel rides the camera \u2014 archetype hold + weight drives realistic hip/ADS feel.
+	FVector HipLoc, AdsLoc;
+	FRotator HipRot, AdsRot;
+	float HoldWeight = 0.6f;
+	GetViewHold(HipLoc, HipRot, AdsLoc, AdsRot, HoldWeight);
+
+	const float AimSpeed = FMath::Lerp(16.f, 8.5f, HoldWeight);
+	AimAlpha = FMath::FInterpTo(AimAlpha, (bAiming && !bReloading && !bDead) ? 1.f : 0.f, Dt, AimSpeed);
+	SprintAlpha = FMath::FInterpTo(SprintAlpha, IsSprinting() ? 1.f : 0.f, Dt, 8.f);
+	ReloadAlpha = FMath::FInterpTo(ReloadAlpha, (bReloading || bDead) ? 1.f : 0.f, Dt, 9.f);
+	WeaponKick = FMath::FInterpTo(WeaponKick, 0.f, Dt, FMath::Lerp(18.f, 9.f, HoldWeight));
+	SwitchAlpha = FMath::FInterpTo(SwitchAlpha, 0.f, Dt, 7.f);
+
+	{
+		FVector WLoc = FMath::Lerp(HipLoc, AdsLoc, AimAlpha);
+		FRotator WRot = FMath::Lerp(HipRot, AdsRot, AimAlpha);
+
+		// Idle / breath sway \u2014 light guns wander more; ADS clamps it hard.
+		const float SwayAmp = FMath::Lerp(1.15f, 0.4f, HoldWeight) * FMath::Lerp(1.f, 0.12f, AimAlpha);
+		WLoc += FVector(
+			FMath::Sin(Now * 1.25f) * 0.12f,
+			FMath::Sin(Now * 1.05f + 2.1f) * 0.55f,
+			FMath::Cos(Now * 1.55f) * 0.38f) * SwayAmp;
+		WRot.Pitch += FMath::Sin(Now * 1.35f) * 0.4f * SwayAmp;
+		WRot.Yaw += FMath::Cos(Now * 1.1f + 0.7f) * 0.5f * SwayAmp;
+		WRot.Roll += FMath::Sin(Now * 0.85f + 1.3f) * 0.55f * SwayAmp;
+
+		// Look inertia \u2014 heavier weapons lag the camera more (stock mass).
+		const float LagMul = 0.28f + HoldWeight * 0.4f;
+		const float KickMul = 0.55f + HoldWeight * 0.45f;
+		WLoc += FVector(-WeaponKick * KickMul, -LagDelta.Yaw * LagMul, -LagDelta.Pitch * LagMul) * (1.f - AimAlpha * 0.55f);
+		WLoc += FVector(0.f, BobY * 0.5f, BobZ * 0.5f) * (1.f - AimAlpha * 0.75f) * FMath::Lerp(1.f, 0.55f, HoldWeight);
+
+		const float Rl = ReloadAlpha;
+		const float Mag = bReloading ? FMath::Sin(FMath::Clamp(1.f - (ReloadEndTime - Now) / FMath::Max(0.1f, Weapon.ReloadTime), 0.f, 1.f) * PI) : 0.f;
+		// Sprint: long guns across the chest; pistols drop lower/side.
+		const FVector SprintOff = (Weapon.Archetype == ECBWeaponArchetype::Pistol)
+			? FVector(-2.f, 8.f, -9.f)
+			: FVector(-5.f, 7.f, -8.f);
+		WLoc += SprintOff * SprintAlpha + FVector(-2.f, -3.f, -5.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
+
+		WRot.Pitch += -LagDelta.Pitch * (0.35f + HoldWeight * 0.35f) + WeaponKick * KickMul
+			- SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 8.f : 16.f)
+			+ Rl * 7.f + Mag * 4.f;
+		WRot.Yaw += -LagDelta.Yaw * (0.35f + HoldWeight * 0.3f)
+			+ SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 18.f : 30.f)
+			+ Rl * 8.f;
+		// CoD-style reload cant: ~20 deg roll toward the support hand, small lift while seating the mag
+		WRot.Roll += Rl * 20.f - Mag * 6.f + SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 6.f : 4.f);
+
+		WLoc += HandGunOffset;
+		WRot += HandGunRot;
+		WeaponRoot->SetRelativeLocationAndRotation(WLoc, WRot);
+	}
+
+	const float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
+		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? FMath::Lerp(BaseFOV, AimFOV, 0.65f) : AimFOV);
+	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f);
+
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	const float LowHP = FMath::Clamp(1.f - Health / FMath::Max(1.f, MaxHealth * 0.5f), 0.f, 1.f);
+	float Sat = 0.82f - LowHP * 0.5f;
+	if (bDead) Sat = 0.1f;
+	PP.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
+	PP.VignetteIntensity = 0.6f + DamageFlash * 0.5f + LowHP * 0.3f;
+	PP.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.5f, 0.5f), FMath::Clamp(DamageFlash * 0.7f, 0.f, 1.f));
+}
+
+// ------------------------------------------------------------------ first-person arms (CoD-style viewmodel)
+
+void ACBCharacter::SetupFPArms(USkeletalMesh* Asset)
+{
+	FPAnim = nullptr;
+	if (!FPArms) return;
+	if (!Asset || !bKitBody)
+	{
+		FPArms->SetVisibility(false);
+		return;
+	}
+	FPArms->SetSkeletalMeshAsset(Asset);
+	FPArms->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	FPArms->SetAnimInstanceClass(UCBAnimInstance::StaticClass());
+	FPAnim = Cast<UCBAnimInstance>(FPArms->GetAnimInstance());
+	if (!FPAnim)
+	{
+		FPArms->SetVisibility(false);
+		return;
+	}
+	FPAnim->SetFPArmsOnly(true);
+	// a frozen 'fire' frame gives closed trigger fingers / gripping hands; IK places wrists and elbows
+	UAnimSequence* Hold = AnimFire.Get() ? AnimFire.Get() : AnimIdle.Get();
+	FPAnim->SetLoop(Hold, 0.f, 0.f);
+
+	CBOperatorKit::Align(FPArms, 0.f);
+	FPArms->SetRelativeScale3D(FPArms->GetRelativeScale3D() * FPArmsScale);
+	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+	const int32 LI = Ref.FindBoneIndex(TEXT("leftUpperArm"));
+	const int32 RI = Ref.FindBoneIndex(TEXT("rightUpperArm"));
+	if (LI != INDEX_NONE && RI != INDEX_NONE)
+	{
+		const FVector Mid = (FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LI).GetLocation()
+			+ FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation()) * 0.5f;
+		const FVector Rel = FPArms->GetRelativeRotation().RotateVector(Mid * FPArms->GetRelativeScale3D());
+		FPArms->SetRelativeLocation(FPShoulderOffset - Rel);
+	}
+	FPArms->SetBoundsScale(4.f);
+	FPArms->bUseAttachParentBound = false;
+	FPArms->SetRenderCustomDepth(true);
+	// share the operator's sleeves / gloves tint
+	for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i) FPArms->SetMaterial(i, GetMesh()->GetMaterial(i));
+	FPArms->SetVisibility(!bLobbyDormant && !bDead);
+}
+
+void ACBCharacter::StartHandAction(ECBHandAct Act, float Duration)
+{
+	if (!GetWorld()) return;
+	HandAct = Act;
+	HandActStart = GetWorld()->GetTimeSeconds();
+	HandActDur = FMath::Max(0.1f, Duration);
+	HandSoundStage = 0;
+}
+
+void ACBCharacter::StartRadioCall(float Duration)
+{
+	if (bReloading || bDead) return;
+	StartHandAction(ECBHandAct::Radio, Duration);
+	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.35f, 1.6f);
+}
+
+void ACBCharacter::SetRadioSubtitle(const FString& Speaker, const FString& Text, float Duration)
+{
+	RadioSpeaker = Speaker;
+	RadioText = Text;
+	RadioSubtitleStart = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	RadioSubtitleDur = Duration;
+}
+
+float ACBCharacter::GetRadioSubtitleAlpha() const
+{
+	if (!GetWorld() || RadioText.IsEmpty()) return 0.f;
+	const float Age = GetWorld()->GetTimeSeconds() - RadioSubtitleStart;
+	return FMath::Clamp(FMath::Min(Age / 0.15f, (RadioSubtitleDur - Age) / 0.4f), 0.f, 1.f);
+}
+
+float ACBCharacter::GetSupportCooldownLeft() const
+{
+	return GetWorld() ? FMath::Max(0.f, NextSupportTime - GetWorld()->GetTimeSeconds()) : 0.f;
+}
+
+FString ACBCharacter::GetSupportName() const
+{
+	return CBSupport::Name(CBSupport::ForOperator(Operator));
+}
+
+void ACBCharacter::OnSupport(const FInputActionValue& Value) { CallSupport(); }
+
+void ACBCharacter::CallSupport()
+{
+	UWorld* World = GetWorld();
+	if (!World || bDead || bLobbyDormant) return;
+	const float Now = World->GetTimeSeconds();
+	if (Now < NextSupportTime)
+	{
+		SetRadioSubtitle(TEXT("TELS\u0130Z"), FString::Printf(TEXT("Hat me\u015Fgul... %d sn"), FMath::CeilToInt(NextSupportTime - Now)), 1.6f);
+		UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.5f, 1.4f);
+		return;
+	}
+	const ECBSupportKind Kind = CBSupport::ForOperator(Operator);
+	FVector Target;
+	if (Kind == ECBSupportKind::Supply)
+	{
+		Target = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 650.f;
+	}
+	else
+	{
+		const FVector From = Camera->GetComponentLocation();
+		const FVector To = From + Camera->GetForwardVector() * 7000.f;
+		FHitResult Hit;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBSupportAim), false, this);
+		if (World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) Target = Hit.ImpactPoint;
+		else Target = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 2500.f;
+		// keep the danger-close stuff off the caller
+		const FVector Flat = Target - GetActorLocation();
+		if (Flat.Size2D() < 900.f) Target = GetActorLocation() + Flat.GetSafeNormal2D() * 900.f;
+	}
+	int32 Sum = 3;
+	if (Abilities) Sum = Abilities->GetLevel(0) + Abilities->GetLevel(1) + Abilities->GetLevel(2);
+	SupportCooldownTotal = CBSupport::Cooldown(Kind) * FMath::Max(0.72f, 1.f - 0.014f * (Sum - 3));
+	NextSupportTime = Now + SupportCooldownTotal;
+	ACBSupport::Call(this, Kind, Target);
+}
+
+void ACBCharacter::UpdateFPArms(float Dt)
+{
+	if (!FPArms || !FPAnim) return;
+	// hidden while the gun is dropped out of view for a weapon swap: the IK'd arms would sweep through the lens
+	const bool bShow = !bDead && !bLobbyDormant && SwitchAlpha < 0.45f;
+	if (FPArms->IsVisible() != bShow) FPArms->SetVisibility(bShow);
+	if (!bShow)
+	{
+		FPProp->SetVisibility(false);
+		HandGunOffset = FVector::ZeroVector;
+		HandGunRot = FRotator::ZeroRotator;
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	{
+		// live tuning: cb.fp.Shoulder "x,y,z" / cb.fp.Scale
+		const FString SS = CVarFPShoulder.GetValueOnGameThread();
+		const float SC = CVarFPScale.GetValueOnGameThread();
+		if ((!SS.IsEmpty() || SC > 0.f) && FPArms->GetSkeletalMeshAsset())
+		{
+			FVector Sh = FPShoulderOffset;
+			TArray<FString> P;
+			SS.ParseIntoArray(P, TEXT(","), true);
+			if (P.Num() == 3) Sh = FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2]));
+			const FReferenceSkeleton& Ref = FPArms->GetSkeletalMeshAsset()->GetRefSkeleton();
+			const int32 LI = Ref.FindBoneIndex(TEXT("leftUpperArm")), RI = Ref.FindBoneIndex(TEXT("rightUpperArm"));
+			if (SC > 0.f) FPArms->SetRelativeScale3D(FVector(SC));
+			if (LI != INDEX_NONE && RI != INDEX_NONE)
+			{
+				const FVector Mid = (FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LI).GetLocation()
+					+ FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation()) * 0.5f;
+				FPArms->SetRelativeLocation(Sh - FPArms->GetRelativeRotation().RotateVector(Mid * FPArms->GetRelativeScale3D()));
+			}
+		}
+	}
+	const FTransform Gun = WeaponRoot->GetComponentTransform();
+	const FTransform Cam = Camera->GetComponentTransform();
+	auto CP = [&](float X, float Y, float Z) { return Cam.TransformPosition(FVector(X, Y, Z)); };
+	auto CD = [&](float X, float Y, float Z) { return Cam.TransformVectorNoScale(FVector(X, Y, Z)).GetSafeNormal(); };
+	auto GP = [&](const FVector& L) { return Gun.TransformPosition(L); };
+	auto GD = [&](float X, float Y, float Z) { return Gun.TransformVectorNoScale(FVector(X, Y, Z)).GetSafeNormal(); };
+	auto Pose = [](const FVector& W, const FVector& F, const FVector& T) { FCBHandPose P; P.Wrist = W; P.Finger = F; P.Thumb = T; P.Weight = 1.f; return P; };
+	auto Seg = [](float t, float A, float B) { return FMath::Clamp((t - A) / FMath::Max(0.001f, B - A), 0.f, 1.f); };
+	auto Sound = [this](int32 Stage, const TCHAR* Name, float Vol, float Pitch)
+	{
+		if (HandSoundStage < Stage) { HandSoundStage = Stage; UCBAudio::Play2D(this, Name, Vol, Pitch); }
+	};
+
+	FCBHandPose R = CBGunHold::RightOnGun(Gun, Grips);
+	const FCBHandPose LGun = CBGunHold::LeftOnGun(Gun, Grips);
+	FCBHandPose L = LGun;
+	if (Grips.bMelee) L = Pose(CP(12.f, -26.f, -44.f), CD(0.6f, 0.f, 0.8f), CD(0.f, 1.f, 0.f));
+
+	FVector GunOff = FVector::ZeroVector;
+	FRotator GunRot = FRotator::ZeroRotator;
+	bool bProp = false;
+	FVector PropScale(0.03f, 0.075f, 0.19f);
+	FLinearColor PropColor(0.05f, 0.05f, 0.055f);
+
+	float t = HandAct != ECBHandAct::None ? (Now - HandActStart) / HandActDur : 0.f;
+	if (HandAct != ECBHandAct::None && t >= 1.f)
+	{
+		if (HandAct == ECBHandAct::Jam) bJammed = false;
+		HandAct = ECBHandAct::None;
+		t = 0.f;
+	}
+	if (HandAct == ECBHandAct::Reload && !bReloading) HandAct = ECBHandAct::None;
+
+	// shared poses
+	const FCBHandPose Magwell = Pose(GP(Grips.Magwell + FVector(-2.f, -3.f, -11.f)), GD(0.15f, 0.25f, 1.f), GD(1.f, 0.f, 0.f));
+	const FCBHandPose Pouch = Pose(CP(14.f, -17.f, -46.f), CD(0.3f, 0.2f, 1.f), CD(1.f, 0.f, 0.f));
+	const FVector ChargeAt = Grips.Charge + (Grips.bPistol ? FVector(-2.f, -6.f, 0.f) : FVector(-3.f, -9.f, 1.f));
+	const FCBHandPose Charge = Pose(GP(ChargeAt), GD(0.1f, 1.f, Grips.bPistol ? 0.2f : 0.f), GD(0.f, 0.f, 1.f));
+	FCBHandPose ChargeBack = Charge;
+	ChargeBack.Wrist -= GD(1.f, 0.f, 0.f) * (Grips.bPistol ? 6.f : 8.f);
+
+	switch (HandAct)
+	{
+	case ECBHandAct::Reload:
+	{
+		if (Grips.bShotgun)
+		{
+			// tube-fed: shell after shell into the loading port, pump at the end
+			const FCBHandPose Port = Pose(GP(Grips.Magwell + FVector(-4.f, -4.f, -9.f)), GD(0.3f, 0.4f, 0.9f), GD(1.f, 0.f, 0.f));
+			const int32 Shells = FMath::Clamp(Weapon.MagSize - (Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0), 1, 6);
+			PropScale = FVector(0.022f, 0.022f, 0.07f);
+			PropColor = FLinearColor(0.55f, 0.06f, 0.04f);
+			if (t < 0.08f) L = CBGunHold::Lerp(LGun, Pouch, Seg(t, 0.f, 0.08f));
+			else if (t < 0.85f)
+			{
+				const float K = Seg(t, 0.08f, 0.85f) * Shells;
+				const float Ph = FMath::Frac(K);
+				if (Ph < 0.45f) { L = CBGunHold::Lerp(Pouch, Port, Ph / 0.45f); bProp = true; }
+				else if (Ph < 0.6f) { L = Port; L.Wrist += GD(1.f, 0.f, 0.f) * 4.f * FMath::Sin((Ph - 0.45f) / 0.15f * PI); bProp = Ph < 0.52f; }
+				else L = CBGunHold::Lerp(Port, Pouch, (Ph - 0.6f) / 0.4f);
+				Sound(FMath::FloorToInt(K) * 2 + (Ph >= 0.5f ? 2 : 1), Ph >= 0.5f ? TEXT("weapons/reload") : TEXT("weapons/empty"), Ph >= 0.5f ? 0.5f : 0.0f, 1.35f);
+			}
+			else
+			{
+				const float P = Seg(t, 0.85f, 1.f);
+				L = CBGunHold::Lerp(Pouch, LGun, FMath::Min(1.f, P * 3.f));
+				L.Wrist -= GD(1.f, 0.f, 0.f) * 10.f * FMath::Sin(FMath::Clamp(P * 1.5f - 0.3f, 0.f, 1.f) * PI);
+				Sound(100, TEXT("weapons/switch"), 0.7f, 0.75f);
+			}
+			GunRot = FRotator(4.f, 6.f, 22.f);
+			break;
+		}
+		// box mag: strip -> pouch -> insert -> seat -> charge -> back to the handguard
+		if (t < 0.12f) L = CBGunHold::Lerp(LGun, Magwell, Seg(t, 0.f, 0.12f));
+		else if (t < 0.30f) { L = CBGunHold::Lerp(Magwell, Pouch, Seg(t, 0.12f, 0.30f)); bProp = true; Sound(1, TEXT("weapons/reload"), 0.55f, 1.15f); }
+		else if (t < 0.42f) { L = Pouch; bProp = true; }
+		else if (t < 0.62f) { L = CBGunHold::Lerp(Pouch, Magwell, Seg(t, 0.42f, 0.62f)); bProp = true; }
+		else if (t < 0.70f)
+		{
+			L = Magwell;
+			L.Wrist += GD(0.f, 0.f, 1.f) * 3.f * FMath::Sin(Seg(t, 0.62f, 0.70f) * PI);
+			bProp = t < 0.66f;
+			Sound(2, TEXT("weapons/reload"), 0.75f, 0.85f);
+		}
+		else if (t < 0.78f) L = CBGunHold::Lerp(Magwell, Charge, Seg(t, 0.70f, 0.78f));
+		else if (t < 0.84f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.78f, 0.84f)); Sound(3, TEXT("weapons/switch"), 0.75f, Grips.bPistol ? 1.2f : 0.9f); }
+		else if (t < 0.88f) L = CBGunHold::Lerp(ChargeBack, Charge, Seg(t, 0.84f, 0.88f));
+		else L = CBGunHold::Lerp(Charge, LGun, Seg(t, 0.88f, 1.f));
+		if (Grips.bPistol) PropScale = FVector(0.025f, 0.03f, 0.12f);
+		break;
+	}
+	case ECBHandAct::Jam:
+	{
+		// tap (slap the mag) - rack - ready, gun rolled to look at the ejection port
+		const float Roll = FMath::Sin(FMath::Clamp(t * 1.2f, 0.f, 1.f) * PI);
+		GunRot = FRotator(6.f * Roll, 10.f * Roll, 42.f * Roll);
+		GunOff = FVector(-3.f, -4.f, -3.f) * Roll;
+		if (t < 0.2f) L = CBGunHold::Lerp(LGun, Magwell, Seg(t, 0.f, 0.2f));
+		else if (t < 0.28f) { L = Magwell; L.Wrist += GD(0.f, 0.f, 1.f) * 5.f * FMath::Sin(Seg(t, 0.2f, 0.28f) * PI); Sound(1, TEXT("weapons/empty"), 0.9f, 0.6f); }
+		else if (t < 0.45f) L = CBGunHold::Lerp(Magwell, Charge, Seg(t, 0.28f, 0.45f));
+		else if (t < 0.58f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.45f, 0.58f)); Sound(2, TEXT("weapons/switch"), 0.85f, 0.85f); }
+		else if (t < 0.66f) L = CBGunHold::Lerp(ChargeBack, Charge, Seg(t, 0.58f, 0.66f));
+		else L = CBGunHold::Lerp(Charge, LGun, Seg(t, 0.66f, 0.9f));
+		if (t > 0.5f && HandSoundStage == 2)
+		{
+			HandSoundStage = 3;
+			// the dud round flies out of the port
+			ACBVfx::Burst(this, Muzzle->GetComponentLocation() - Gun.GetUnitAxis(EAxis::X) * 25.f, ECBVfxKind::Smoke, 12.f, 2);
+		}
+		break;
+	}
+	case ECBHandAct::Pump:
+	{
+		const float S = FMath::Sin(FMath::Clamp(t * 1.15f, 0.f, 1.f) * PI);
+		L.Wrist -= GD(1.f, 0.f, 0.f) * 10.f * S;
+		GunRot.Pitch += 3.f * S;
+		if (t > 0.35f) Sound(1, TEXT("weapons/switch"), 0.7f, 0.75f);
+		break;
+	}
+	case ECBHandAct::Bolt:
+	{
+		// right hand leaves the grip: lift, pull, push, lock
+		const FVector BoltAt = Grips.Charge + FVector(-1.f, 7.f, -1.f);
+		const FCBHandPose B0 = Pose(GP(BoltAt + FVector(-5.f, 4.f, -3.f)), GD(0.1f, -0.7f, -0.7f), GD(1.f, 0.f, 0.f));
+		FCBHandPose B1 = B0;
+		B1.Wrist -= GD(1.f, 0.f, 0.f) * 9.f;
+		if (t < 0.22f) R = CBGunHold::Lerp(R, B0, Seg(t, 0.f, 0.22f));
+		else if (t < 0.45f) { R = CBGunHold::Lerp(B0, B1, Seg(t, 0.22f, 0.45f)); Sound(1, TEXT("weapons/switch"), 0.7f, 0.7f); }
+		else if (t < 0.68f) { R = CBGunHold::Lerp(B1, B0, Seg(t, 0.45f, 0.68f)); Sound(2, TEXT("weapons/reload"), 0.35f, 1.4f); }
+		else R = CBGunHold::Lerp(B0, R, Seg(t, 0.68f, 1.f));
+		GunRot = FRotator(2.f, 0.f, 12.f) * FMath::Sin(t * PI);
+		break;
+	}
+	case ECBHandAct::Radio:
+	{
+		const float A = FMath::Clamp(FMath::Min(t / 0.14f, (1.f - t) / 0.14f), 0.f, 1.f);
+		const float S = A * A * (3.f - 2.f * A);
+		GunOff = FVector(-6.f, 7.f, -13.f) * S;
+		GunRot = FRotator(-24.f, 14.f, 10.f) * S;
+		const FCBHandPose Radio = Pose(CP(17.f, -8.f, -16.f) + CD(0.f, 0.f, 1.f) * FMath::Sin(Now * 3.f) * 0.4f, CD(-0.25f, 0.35f, 1.f), CD(-1.f, 0.2f, 0.1f));
+		L = CBGunHold::Lerp(LGun, Radio, S);
+		bProp = S > 0.4f;
+		PropScale = FVector(0.035f, 0.06f, 0.15f);
+		PropColor = FLinearColor(0.03f, 0.035f, 0.03f);
+		break;
+	}
+	case ECBHandAct::Shout:
+	{
+		const float S = FMath::Sin(t * PI);
+		GunOff = FVector(-3.f, 4.f, -8.f) * S;
+		GunRot = FRotator(-12.f, 8.f, 0.f) * S;
+		L = CBGunHold::Lerp(LGun, Pose(CP(15.f, -5.f, -7.f), CD(0.f, 0.45f, 1.f), CD(1.f, 0.f, 0.f)), FMath::Min(1.f, S * 1.6f));
+		break;
+	}
+	case ECBHandAct::Throw:
+	{
+		const float S = FMath::Sin(t * PI);
+		GunOff = FVector(-2.f, 6.f, -12.f) * S;
+		GunRot = FRotator(-15.f, 12.f, 0.f) * S;
+		const FCBHandPose Back = Pose(CP(4.f, -30.f, 6.f), CD(0.2f, 0.2f, 1.f), CD(1.f, 0.f, 0.f));
+		const FCBHandPose Out = Pose(CP(58.f, -8.f, 4.f), CD(1.f, 0.f, -0.2f), CD(0.f, 1.f, 0.2f));
+		if (t < 0.3f) { L = CBGunHold::Lerp(LGun, Back, Seg(t, 0.f, 0.3f)); bProp = true; }
+		else if (t < 0.5f) { L = CBGunHold::Lerp(Back, Out, Seg(t, 0.3f, 0.5f)); bProp = t < 0.44f; }
+		else L = CBGunHold::Lerp(Out, LGun, Seg(t, 0.55f, 1.f));
+		PropScale = FVector(0.055f, 0.055f, 0.08f);
+		PropColor = FLinearColor(0.12f, 0.15f, 0.08f);
+		break;
+	}
+	case ECBHandAct::Cast:
+	{
+		const float S = FMath::Sin(t * PI);
+		GunOff = FVector(-2.f, 5.f, -9.f) * S;
+		GunRot = FRotator(-10.f, 10.f, 0.f) * S;
+		L = CBGunHold::Lerp(LGun, Pose(CP(44.f, -10.f, -2.f), CD(0.15f, 0.f, 1.f), CD(0.f, 1.f, 0.f)), FMath::Min(1.f, S * 1.5f));
+		break;
+	}
+	case ECBHandAct::Melee:
+	{
+		const float S = FMath::Sin(t * PI);
+		GunOff = FVector(4.f, -3.f, 2.f) * S;
+		GunRot = FRotator(6.f, -14.f, -18.f) * S;
+		L = CBGunHold::Lerp(LGun, Pose(CP(48.f, -7.f, -8.f), CD(1.f, 0.1f, 0.f), CD(0.f, 0.f, 1.f)), FMath::Min(1.f, S * 1.4f));
+		break;
+	}
+	default: break;
+	}
+
+	HandGunOffset = FMath::VInterpTo(HandGunOffset, GunOff, Dt, 14.f);
+	HandGunRot = FMath::RInterpTo(HandGunRot, GunRot, Dt, 14.f);
+
+	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y));
+	if (CVarFPDebug.GetValueOnGameThread() != 0)
+	{
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: armsScale=%s rel=%s | R wrist(cam)=%s  L wrist(cam)=%s | grip(cam)=%s support(gun)=%s"),
+			*FPArms->GetRelativeScale3D().ToCompactString(), *FPArms->GetRelativeLocation().ToCompactString(),
+			*Cam.InverseTransformPosition(R.Wrist).ToCompactString(), *Cam.InverseTransformPosition(L.Wrist).ToCompactString(),
+			*Cam.InverseTransformPosition(Gun.GetLocation()).ToCompactString(), *Grips.Support.ToCompactString());
+		for (const FName B : { FName(TEXT("rightHand")), FName(TEXT("leftHand")), FName(TEXT("rightUpperArm")), FName(TEXT("leftUpperArm")) })
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE FP:   %s at cam %s"), *B.ToString(), *Cam.InverseTransformPosition(FPArms->GetBoneLocation(B)).ToCompactString());
+	}
+
+	if (bProp)
+	{
+		if (!FPPropMID)
+		{
+			FPPropMID = UMaterialInstanceDynamic::Create(FPProp->GetMaterial(0), this);
+			FPProp->SetMaterial(0, FPPropMID);
+		}
+		if (FPPropMID) FPPropMID->SetVectorParameterValue(TEXT("Color"), PropColor);
+		const FVector At = L.Wrist + L.Finger * 8.f + FVector::CrossProduct(L.Finger, L.Thumb).GetSafeNormal() * 2.f;
+		FPProp->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromZX(L.Finger, L.Thumb).Rotator());
+		FPProp->SetWorldScale3D(PropScale);
+	}
+	if (FPProp->IsVisible() != bProp) FPProp->SetVisibility(bProp);
+}
