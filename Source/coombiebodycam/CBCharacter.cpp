@@ -393,6 +393,9 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 	};
 	ON_SCOPE_EXIT
 	{
+		// CoD framing: long guns sit further out, a bit more central and higher so the firing hand on the grip is in frame
+		const bool bLong = !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee || Weapon.Archetype == ECBWeaponArchetype::Pistol);
+		if (bLong) OutHipLoc += FVector(6.f, -3.f, 4.f);
 		OutHipLoc += FHoldTweak::Parse(CVarFPHold.GetValueOnGameThread(), FVector::ZeroVector);
 		const FVector R = FHoldTweak::Parse(CVarFPHoldRot.GetValueOnGameThread(), FVector::ZeroVector);
 		OutHipRot += FRotator(R.X, R.Y, R.Z);
