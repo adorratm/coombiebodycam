@@ -24,7 +24,7 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "HAL/IConsoleManager.h"
-static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 0, TEXT("lobby: use the retargeted Lyra weapon idles (retarget pose still needs alignment)"));
+static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 1, TEXT("lobby: Lyra body stance + IK hands on the gun"));
 
 namespace
 {
@@ -774,8 +774,11 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 
 	// body frame from the bind-pose shoulders (idle barely moves them)
 	const FTransform Comp = Model->GetComponentTransform();
-	const FVector SL = Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LI).GetLocation());
-	const FVector SR = Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation());
+	// Lyra stance: the body is authored (bladed stance, weight shift, breathing), so take the live shoulders
+	const FVector SL = bLyraHold ? Model->GetBoneLocation(TEXT("leftUpperArm"), EBoneSpaces::WorldSpace)
+		: Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, LI).GetLocation());
+	const FVector SR = bLyraHold ? Model->GetBoneLocation(TEXT("rightUpperArm"), EBoneSpaces::WorldSpace)
+		: Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation());
 	const FVector Up = FVector::UpVector;
 	const FVector Right = (SR - SL).GetSafeNormal2D();
 	const FVector Fwd = FVector::CrossProduct(Right, Up).GetSafeNormal();
@@ -785,7 +788,7 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 
 	// low-ready: grip below the firing shoulder, muzzle down and across the body
 	FTransform LyraRoot;
-	if (bLyraHold && !bLobbyGunMelee && LobbyLyraGunRoot(LyraRoot))
+	if (false && bLyraHold && !bLobbyGunMelee && LobbyLyraGunRoot(LyraRoot))
 	{
 		const FTransform LocalL(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
 		PreviewGun->SetWorldTransform(LocalL * LyraRoot);
@@ -793,7 +796,8 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 		FCBHandPose RR = CBGunHold::RightOnGun(LyraRoot, LobbyGrips);
 		if (!LobbyGrips.bPistol) LL.Wrist += LyraRoot.TransformVectorNoScale(FVector(3.f, 0.f, 12.f));
 		// right arm keeps the authored pose (weight 0); only the support hand is pulled onto the gun
-		CBGunHold::Apply(Model, Anim, RR, LL, 0.f, LobbyLeftW, -Up, Right);
+		// both arms are authored by the clip; IK only nudges the support hand onto the rail
+		CBGunHold::Apply(Model, Anim, RR, LL, 0.f, LobbyGrips.bPistol ? 0.f : LobbyLeftW * 0.35f, -Up, Right);
 		return;
 	}
 	FVector GripW;
@@ -811,7 +815,8 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	else
 	{
 		GripW = SR + Fwd * (Span * 0.75f) - Up * 30.f - Right * (Span * 0.05f);
-		Barrel = (Fwd * 0.82f - Up * 0.42f - Right * 0.4f).GetSafeNormal();
+		// low ready, muzzle down and across the body; a touch more across in the bladed Lyra stance so the rifle reads in profile
+		Barrel = bLyraHold ? (Fwd * 0.7f - Up * 0.5f - Right * 0.65f).GetSafeNormal() : (Fwd * 0.82f - Up * 0.42f - Right * 0.4f).GetSafeNormal();
 	}
 	GripW += Breath;
 	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
@@ -1019,21 +1024,20 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 
 bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 {
-	// Fit the gun into the palm the animation authored: the hand's finger / thumb directions fix the gun's
-	// orientation (inverse of CBGunHold::RightOnGun), the wrist fixes its position.
+	// Fit the gun to the authored two-hand hold: grip in the right palm, barrel through the support hand
+	// (long guns) or along the firing forearm (pistols), top of the gun towards world up.
 	if (!Model || !Model->GetSkeletalMeshAsset()) return false;
-	const FName H(TEXT("rightHand")), M(TEXT("rightMiddleProximal")), T(TEXT("rightThumbProximal"));
-	if (Model->GetBoneIndex(H) == INDEX_NONE || Model->GetBoneIndex(M) == INDEX_NONE || Model->GetBoneIndex(T) == INDEX_NONE) return false;
-	const FVector Wh = Model->GetBoneLocation(H, EBoneSpaces::WorldSpace);
-	const FVector Fw = (Model->GetBoneLocation(M, EBoneSpaces::WorldSpace) - Wh).GetSafeNormal();
-	FVector Tw = (Model->GetBoneLocation(T, EBoneSpaces::WorldSpace) - Wh).GetSafeNormal();
-	if (Fw.IsNearlyZero() || Tw.IsNearlyZero()) return false;
-	const FVector Fg = FVector(0.9f, -0.2f, 0.35f).GetSafeNormal();
-	const FVector Tg = FVector(0.35f, -0.3f, 0.9f).GetSafeNormal();
-	const FQuat Qw = FRotationMatrix::MakeFromXY(Fw, Tw).ToQuat();
-	const FQuat Qg = FRotationMatrix::MakeFromXY(Fg, Tg).ToQuat();
-	const FQuat Q = Qw * Qg.Inverse();
+	const FName RH(TEXT("rightHand")), LH(TEXT("leftHand")), RE(TEXT("rightLowerArm"));
+	if (Model->GetBoneIndex(RH) == INDEX_NONE || Model->GetBoneIndex(LH) == INDEX_NONE || Model->GetBoneIndex(RE) == INDEX_NONE) return false;
+	const FVector Wr = Model->GetBoneLocation(RH, EBoneSpaces::WorldSpace);
+	const FVector Wl = Model->GetBoneLocation(LH, EBoneSpaces::WorldSpace);
+	const FVector We = Model->GetBoneLocation(RE, EBoneSpaces::WorldSpace);
+	FVector X = LobbyGrips.bPistol ? (Wr - We) : (Wl - Wr);
+	if (X.Size() < 3.f) X = Wr - We;
+	X = X.GetSafeNormal();
+	if (X.IsNearlyZero()) return false;
+	const FQuat Q = FRotationMatrix::MakeFromXZ(X, FVector::UpVector).ToQuat();
 	const FVector Off = LobbyGrips.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f);
-	Out = FTransform(Q, Wh - Q.RotateVector(LobbyGrips.Grip + Off));
+	Out = FTransform(Q, Wr - Q.RotateVector(LobbyGrips.Grip + Off * 0.6f));
 	return true;
 }

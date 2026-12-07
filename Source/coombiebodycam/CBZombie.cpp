@@ -852,7 +852,41 @@ float ACBZombie::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	}
 	if (Kind == ECBZombieKind::Stalker && bCloaked) CloakUntil = GetWorld()->GetTimeSeconds() + 1.5f;
 	if (Final > 0.f && FMath::FRand() < 0.35f) PlaySfx(TEXT("hurt"), 0.7f);
+	// headshots: anything that isn't a boss / tank drops instantly; heavies lose a third of their
+	// health per head hit (three clean headshots), rate-limited so one shotgun blast is one chunk
+	const bool bHeadHit = bPendingHead;
+	const int32 Limb = PendingLimb;
+	const bool bPower = bPendingPower;
+	bPendingHead = false;
+	PendingLimb = -1;
+	bPendingPower = false;
+	if (bHeadHit)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (!IsHeavy()) Final = FMath::Max(Final, Health + 1.f);
+		else if (Now >= NextHeadChunk)
+		{
+			Final = FMath::Max(Final, Stats.Health / 3.f + 1.f);
+			NextHeadChunk = Now + 0.15f;
+		}
+	}
 	Health -= Final;
+	if (Limb >= 1 && Limb <= 4 && !bSevered[Limb] && HasRealMesh())
+	{
+		LimbDamage[Limb] += Final;
+		// arms come off on a heavy round or after soaking a chunk of damage; legs only on the killing blow
+		const bool bArm = Limb <= 2;
+		const bool bKillShot = Health <= 0.f;
+		if (!IsHeavy() && ((bArm && (LimbDamage[Limb] > Stats.Health * 0.35f || (bPower && FMath::FRand() < 0.5f)))
+			|| (bKillShot && (bPower || FMath::FRand() < 0.35f))))
+		{
+			Sever(Limb, PendingDir);
+		}
+	}
+	if (bHeadHit && Health <= 0.f && HasRealMesh() && !bSevered[0] && (bPower || FMath::FRand() < 0.55f))
+	{
+		Sever(0, PendingDir);
+	}
 
 	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
 	{
@@ -933,5 +967,109 @@ void ACBZombie::Die(const FVector& ImpulseDir)
 	if (ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>())
 	{
 		GM->NotifyZombieKilled(this);
+	}
+}
+
+// ------------------------------------------------------------------ headshots & dismemberment
+
+bool ACBZombie::IsHeavy() const
+{
+	return IsBoss() || Kind == ECBZombieKind::Tank;
+}
+
+FName ACBZombie::LimbBone(int32 Limb) const
+{
+	USkeletalMesh* M = GetMesh() ? GetMesh()->GetSkeletalMeshAsset() : nullptr;
+	if (!M) return NAME_None;
+	// Mixamo (LeftForeArm / LeftLeg) and humanoid (leftLowerArm / leftLowerLeg) names
+	static const TCHAR* Keys[5][2] = {
+		{ TEXT("head"), TEXT("head") },
+		{ TEXT("leftforearm"), TEXT("leftlowerarm") },
+		{ TEXT("rightforearm"), TEXT("rightlowerarm") },
+		{ TEXT("leftleg"), TEXT("leftlowerleg") },
+		{ TEXT("rightleg"), TEXT("rightlowerleg") } };
+	const FReferenceSkeleton& Ref = M->GetRefSkeleton();
+	FName Best = NAME_None;
+	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	{
+		const FString N = Ref.GetBoneName(i).ToString().ToLower().Replace(TEXT("mixamorig:"), TEXT("")).Replace(TEXT("mixamorig_"), TEXT(""));
+		if (N.Contains(TEXT("end")) || N.Contains(TEXT("top")) || N.Contains(TEXT("twist"))) continue;
+		if (N == Keys[Limb][0] || N == Keys[Limb][1] || N.EndsWith(Keys[Limb][0]) || N.EndsWith(Keys[Limb][1]))
+		{
+			if (Limb >= 3 && N.Contains(TEXT("up"))) continue; // LeftUpLeg is the thigh
+			Best = Ref.GetBoneName(i);
+			break;
+		}
+	}
+	return Best;
+}
+
+void ACBZombie::NoteHit(const FHitResult& Hit, bool bHead, const FVector& Dir, bool bPowerful)
+{
+	bPendingHead = bHead;
+	bPendingPower = bPowerful;
+	PendingDir = Dir.GetSafeNormal();
+	PendingLimb = bHead ? 0 : -1;
+	if (bHead || !HasRealMesh()) return;
+	// which limb took it: the bone the trace named, else the nearest forearm / shin to the impact
+	float BestD = 30.f * Stats.Scale;
+	for (int32 L = 1; L <= 4; ++L)
+	{
+		const FName B = LimbBone(L);
+		if (B == NAME_None) continue;
+		if (Hit.BoneName == B) { PendingLimb = L; return; }
+		// the limb segment: from this bone to its child (hand / foot) roughly 25 cm further
+		const FVector A = GetMesh()->GetBoneLocation(B);
+		const FName Child = GetMesh()->GetBoneName(GetMesh()->GetBoneIndex(B) + 1);
+		const FVector C = Child != NAME_None ? GetMesh()->GetBoneLocation(Child) : A;
+		const float D = FMath::PointDistToSegment(Hit.ImpactPoint, A, C);
+		if (D < BestD) { BestD = D; PendingLimb = L; }
+	}
+}
+
+void ACBZombie::Sever(int32 Limb, const FVector& Dir)
+{
+	const FName B = LimbBone(Limb);
+	if (B == NAME_None || bSevered[Limb]) return;
+	bSevered[Limb] = true;
+	const FVector At = GetMesh()->GetBoneLocation(B);
+	GetMesh()->HideBoneByName(B, EPhysBodyOp::PBO_None);
+	ACBVfx::Burst(this, At, ECBVfxKind::Blood, (Limb == 0 ? 55.f : 35.f) * Stats.Scale, Limb == 0 ? 26 : 16);
+	UCBAudio::Play(this, TEXT("combat/hit_crit"), At, 0.9f, 0.7f);
+	UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), At, 1.f, 0.6f);
+
+	// the piece itself: a dark, bloody chunk that tumbles away
+	UWorld* W = GetWorld();
+	static UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (W && Shape && Cyl)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* Gib = W->SpawnActor<AActor>(AActor::StaticClass(), FTransform(At), P);
+		if (Gib)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Gib);
+			Gib->SetRootComponent(C);
+			C->SetStaticMesh(Limb == 0 ? Shape : Cyl);
+			const float S = Stats.Scale;
+			C->SetWorldScale3D(Limb == 0 ? FVector(0.22f, 0.2f, 0.26f) * S : FVector(0.09f, 0.09f, 0.3f) * S);
+			C->SetWorldLocation(At);
+			C->SetCollisionProfileName(TEXT("PhysicsActor"));
+			C->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+			C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/CB/Materials/M_CB_Color.M_CB_Color"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Base, C);
+				MID->SetVectorParameterValue(TEXT("Color"), Limb == 0 ? FLinearColor(0.16f, 0.03f, 0.025f) : FLinearColor(0.2f, 0.12f, 0.09f));
+				MID->SetScalarParameterValue(TEXT("Roughness"), 0.35f);
+				C->SetMaterial(0, MID);
+			}
+			C->RegisterComponent();
+			C->SetSimulatePhysics(true);
+			C->AddImpulse((Dir * 420.f + FVector(FMath::FRandRange(-80.f, 80.f), FMath::FRandRange(-80.f, 80.f), 260.f)), NAME_None, true);
+			C->AddAngularImpulseInDegrees(FVector(FMath::FRandRange(-720.f, 720.f), FMath::FRandRange(-720.f, 720.f), 0.f), NAME_None, true);
+			Gib->SetLifeSpan(15.f);
+		}
 	}
 }

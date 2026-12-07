@@ -47,6 +47,9 @@ public:
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	bool IsHeadshot(const FHitResult& Hit) const;
+	/** Called by the shooter right before the point damage: headshot rules + which limb took the round. */
+	void NoteHit(const FHitResult& Hit, bool bHead, const FVector& Dir, bool bPowerful);
+	bool IsHeavy() const;
 
 	/** Burn / toxin damage over time, chill slows. Power ~1..3.5 like the web game. */
 	void ApplyStatus(ECBStatus Status, float Power, float Duration);
@@ -108,6 +111,16 @@ public:
 	FCBZombieStats Stats;
 	float Health = 100.f;
 private:
+	// dismemberment: 0 head, 1 left forearm, 2 right forearm, 3 left shin, 4 right shin
+	bool bPendingHead = false;
+	bool bPendingPower = false;
+	int32 PendingLimb = -1;
+	FVector PendingDir = FVector::ForwardVector;
+	float NextHeadChunk = 0.f;
+	float LimbDamage[5] = { 0.f, 0.f, 0.f, 0.f, 0.f };
+	bool bSevered[5] = { false, false, false, false, false };
+	FName LimbBone(int32 Limb) const;
+	void Sever(int32 Limb, const FVector& Dir);
 	ECBZombieState State = ECBZombieState::Chase;
 
 	UPROPERTY() TObjectPtr<ACBCharacter> Target;

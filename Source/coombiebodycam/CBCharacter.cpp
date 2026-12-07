@@ -425,6 +425,9 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 		const bool bLong = !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee || Weapon.Archetype == ECBWeaponArchetype::Pistol);
 		// pulled back / right / down so the stock runs off the bottom-right edge instead of ending mid-frame
 		if (bLong) OutHipLoc += FVector(-7.f, 3.f, -3.f);
+		// pistol / blade were held so low the hands sat under the frame edge
+		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol && !Weapon.bMelee) OutHipLoc += FVector(-3.f, -1.f, 3.5f);
+		else OutHipLoc += FVector(-4.f, -3.f, 8.f);
 		OutHipLoc += FHoldTweak::Parse(CVarFPHold.GetValueOnGameThread(), FVector::ZeroVector);
 		// ADS: sight top sits a hair under the eye line, gun centred, so the sights / optic are actually usable
 		if (AdsSightHeight > 1.f && !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee))
@@ -1180,6 +1183,12 @@ void ACBCharacter::HitScan(const FVector& Start, const FVector& Dir, float Range
 	ACBZombie* Zombie = Cast<ACBZombie>(Hit.GetActor());
 	const bool bHead = Zombie && Zombie->IsHeadshot(Hit);
 	const float Falloff = (float)FMath::GetMappedRangeValueClamped(FVector2D(Weapon.FalloffStart, Range), FVector2D(1.0, 0.55), (double)Hit.Distance);
+	if (Zombie)
+	{
+		const bool bPowerful = Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::Sniper
+			|| Weapon.Archetype == ECBWeaponArchetype::LMG || Weapon.Damage >= 45.f;
+		Zombie->NoteHit(Hit, bHead, Dir, bPowerful && Hit.Distance < 2500.f);
+	}
 	ApplyImpact(Hit, Dir, Damage * Falloff * (bHead ? Weapon.HeadshotMultiplier : 1.f), bHead);
 
 	if (Zombie && PierceLeft > 0)
@@ -1399,6 +1408,14 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	UpdateFootsteps(DeltaSeconds);
 	UpdateBodyAnimation(DeltaSeconds);
 	UpdateBodycam(DeltaSeconds);
+	// hand actions must finish even when the procedural arms are hidden (authored rifle kit, weapon swap):
+	// a jam used to stay forever because only UpdateFPArms cleared it
+	if (HandAct != ECBHandAct::None && GetWorld() && GetWorld()->GetTimeSeconds() - HandActStart >= HandActDur
+		&& (bKitActive || !FPArms || !FPArms->IsVisible()))
+	{
+		if (HandAct == ECBHandAct::Jam) bJammed = false;
+		HandAct = ECBHandAct::None;
+	}
 	UpdateFPArms(DeltaSeconds);
 	UpdateInteract(DeltaSeconds);
 	UpdateKit(DeltaSeconds);
@@ -1701,6 +1718,8 @@ void ACBCharacter::SetupFPArms(USkeletalMesh* Asset)
 void ACBCharacter::StartHandAction(ECBHandAct Act, float Duration)
 {
 	if (!GetWorld()) return;
+	// authored kit: tap-rack reads as a quick draw cycle
+	if (bKitActive && Act == ECBHandAct::Jam) KitPlay(TEXT("M4Draw"), -Duration, false);
 	HandAct = Act;
 	HandActStart = GetWorld()->GetTimeSeconds();
 	HandActDur = FMath::Max(0.1f, Duration);

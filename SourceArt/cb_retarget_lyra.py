@@ -42,6 +42,8 @@ for op in ops:
             if isinstance(o, unreal.SkeletalMesh) and o.get_name().lower() == op.lower(): mesh = o
         if not mesh: log('%s: no mesh' % op); continue
         out = '/Game/CB/Operators/%s/Lyra' % op
+        for old in ('RTG_' + op, 'IK_' + op):
+            if eal.does_asset_exist(out + '/' + old): eal.delete_asset(out + '/' + old)
         rig = get_or_create('IK_' + op, out, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory())
         rc = unreal.IKRigController.get_controller(rig)
         rc.set_skeletal_mesh(mesh)
@@ -57,11 +59,28 @@ for op in ops:
         except Exception as e: log('preview src: %s' % e)
         try: c.set_preview_mesh(unreal.RetargetSourceOrTarget.TARGET, mesh)
         except Exception as e: log('preview tgt: %s' % e)
+        # UE 5.6+ retargeters are an op stack: without ops nothing but the root is copied
+        if c.get_num_retarget_ops() == 0: c.add_default_ops()
+        c.assign_ik_rig_to_all_ops(unreal.RetargetSourceOrTarget.SOURCE, SRC_RIG)
+        c.assign_ik_rig_to_all_ops(unreal.RetargetSourceOrTarget.TARGET, rig)
+        for i in range(c.get_num_retarget_ops()):
+            try: c.run_op_initial_setup(i)
+            except Exception as e: log('setup %d: %s' % (i, e))
         try: c.auto_map_chains(unreal.AutoMapChainType.FUZZY, True)
         except Exception as e: log('automap: %s' % e)
-        for side in (unreal.RetargetSourceOrTarget.SOURCE, unreal.RetargetSourceOrTarget.TARGET):
-            try: c.auto_align_all_bones(side)
-            except Exception as e: log('autoalign: %s' % e)
+        # the Rocketbox glTF hips carry a 0.01 scale: IK goals and root/pelvis translation come out 100x off,
+        # so copy rotations only (FK chains + pelvis rotation)
+        for i in range(c.get_num_retarget_ops()):
+            n = str(c.get_op_name(i))
+            if n in ('Run IK Rig', 'Root Motion', 'IK Chains', 'Run IK Rig Op'):
+                c.set_retarget_op_enabled(i, False)
+        maps = []
+        for ch in unreal.IKRigController.get_controller(rig).get_retarget_chains():
+            maps.append('%s<-%s' % (ch.chain_name, c.get_source_chain(ch.chain_name)))
+        log('%s ops=%s maps=%s' % (op, [str(c.get_op_name(i)) for i in range(c.get_num_retarget_ops())], maps))
+        # bend the target's (T-pose) retarget pose onto the source's A-pose, chain by chain
+        try: c.auto_align_all_bones(unreal.RetargetSourceOrTarget.TARGET)
+        except Exception as e: log('autoalign: %s' % e)
         eal.save_loaded_asset(rtg)
         srcs = [eal.find_asset_data(p) for p in CLIPS.values()]
         srcs = [d for d in srcs if d.is_valid()]
