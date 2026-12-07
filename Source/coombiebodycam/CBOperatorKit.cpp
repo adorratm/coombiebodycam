@@ -23,7 +23,10 @@ namespace CBOperatorKit
 		TEXT("runStrafeLeft"), TEXT("runStrafeRight"), TEXT("fire"), TEXT("reload"), TEXT("castThrow"), TEXT("castShout"),
 		TEXT("castRoll"), TEXT("castMelee"), TEXT("castKick"), TEXT("castShove"), TEXT("ability"), TEXT("jump"), TEXT("deathA"),
 		TEXT("deathC"), TEXT("hit"), TEXT("kneelDown"), TEXT("kneelUp"), TEXT("radioCall"), TEXT("pointFwd"), TEXT("pocket"),
-		TEXT("turnLeft"), TEXT("turnRight"), TEXT("knockdown"), TEXT("impactBig"), TEXT("electrocuted"), TEXT("deathD"), TEXT("deathE") };
+		TEXT("turnLeft"), TEXT("turnRight"), TEXT("knockdown"), TEXT("impactBig"), TEXT("electrocuted"), TEXT("deathD"), TEXT("deathE"),
+		// Lyra (Epic) weapon clips retargeted onto every operator by SourceArt/cb_retarget_lyra.py
+		TEXT("lyra_rifle_idle"), TEXT("lyra_rifle_scan"), TEXT("lyra_rifle_fidget"), TEXT("lyra_rifle_ads"), TEXT("lyra_rifle_reload"),
+		TEXT("lyra_rifle_equip"), TEXT("lyra_pistol_idle"), TEXT("lyra_pistol_scan"), TEXT("lyra_pistol_reload"), TEXT("lyra_pistol_equip") };
 
 	const FCBOperatorKit& Get(const FString& OperatorId)
 	{

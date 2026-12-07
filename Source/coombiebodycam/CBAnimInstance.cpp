@@ -192,6 +192,19 @@ bool FCBAnimProxy::Sample(const FCBAnimLayer& L, FPoseContext& Out)
 	if (!L.Seq) return false;
 	FAnimationPoseData Data(Out);
 	L.Seq->GetAnimationPose(Data, FAnimExtractContext(static_cast<double>(L.Time), false));
+	// Retargeted Lyra clips carry translations in the source's cm space while the Rocketbox rig is scaled
+	// (glTF root): keep the target's own bone lengths / pelvis height and take rotations only.
+	if (L.Seq->GetName().Contains(TEXT("lyra_")))
+	{
+		const FBoneContainer& Bones = Out.Pose.GetBoneContainer();
+		for (FCompactPoseBoneIndex I : Out.Pose.ForEachBoneIndex())
+		{
+			const FTransform& R = Bones.GetRefPoseTransform(I);
+			// (the glTF hips carry a 0.01 scale: keep it, or the whole body is drawn 100x away)
+			Out.Pose[I].SetTranslation(R.GetTranslation());
+			Out.Pose[I].SetScale3D(R.GetScale3D());
+		}
+	}
 	return true;
 }
 

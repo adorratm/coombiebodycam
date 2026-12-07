@@ -46,7 +46,7 @@ namespace
 {
 	FCBUiPool* GP = nullptr;
 
-	FLinearColor Hex(uint32 C, float A = 1.f)
+	FLinearColor PCHex(uint32 C, float A = 1.f)
 	{
 		FLinearColor L(FColor((C >> 16) & 255, (C >> 8) & 255, C & 255));
 		L.A = A;
@@ -54,17 +54,17 @@ namespace
 	}
 
 	// --text, --dim, --gold, #00ff87, --line, --line-strong, panels
-	const FLinearColor CText = Hex(0xf3f5f7);
-	const FLinearColor CDim = Hex(0x9aa3ad);
-	const FLinearColor CGold = Hex(0xe8b84a);
-	const FLinearColor CGreen = Hex(0x00ff87);
-	const FLinearColor CDanger = Hex(0xff5a5a);
-	const FLinearColor CLine = Hex(0xdce6f0, 0.16f);
-	const FLinearColor CLineStrong = Hex(0xdce6f0, 0.32f);
-	const FLinearColor CItem = Hex(0x0e1216, 0.82f);
-	const FLinearColor CBar = Hex(0x06080a, 0.78f);
-	const FLinearColor CSide = Hex(0x06080a, 0.72f);
-	const FLinearColor TierCol[] = { Hex(0x8a948c), Hex(0x8a948c), Hex(0x3b82f6), Hex(0xa855f7), Hex(0xe0b040), Hex(0xe0b040) };
+	const FLinearColor CText = PCHex(0xf3f5f7);
+	const FLinearColor CDim = PCHex(0x9aa3ad);
+	const FLinearColor CGold = PCHex(0xe8b84a);
+	const FLinearColor CGreen = PCHex(0x00ff87);
+	const FLinearColor CDanger = PCHex(0xff5a5a);
+	const FLinearColor CLine = PCHex(0xdce6f0, 0.16f);
+	const FLinearColor CLineStrong = PCHex(0xdce6f0, 0.32f);
+	const FLinearColor CItem = PCHex(0x0e1216, 0.82f);
+	const FLinearColor CBar = PCHex(0x06080a, 0.78f);
+	const FLinearColor CSide = PCHex(0x06080a, 0.72f);
+	const FLinearColor TierCol[] = { PCHex(0x8a948c), PCHex(0x8a948c), PCHex(0x3b82f6), PCHex(0xa855f7), PCHex(0xe0b040), PCHex(0xe0b040) };
 
 	FSlateFontInfo FontFile(const TCHAR* File, float Px, const TCHAR* Fallback)
 	{
@@ -120,7 +120,7 @@ namespace
 	/** .item / .hero / .mapc card: dark fill, 1px line, green when selected */
 	TSharedRef<SWidget> Card(const TSharedRef<SWidget>& Content, bool bOn, TFunction<void()> OnClick, const FLinearColor& Accent = FLinearColor::Transparent, const FMargin& Pad = FMargin(10.f, 9.f), bool bAccentTop = false)
 	{
-		const FLinearColor Fill = bOn && Accent.A > 0.f ? FLinearColor::LerpUsingHSV(CItem, Accent, 0.14f).CopyWithNewOpacity(0.9f) : (bOn ? Hex(0x0e1a14, 0.9f) : CItem);
+		const FLinearColor Fill = bOn && Accent.A > 0.f ? FLinearColor::LerpUsingHSV(CItem, Accent, 0.14f).CopyWithNewOpacity(0.9f) : (bOn ? PCHex(0x0e1a14, 0.9f) : CItem);
 		const FLinearColor Line = bOn ? (Accent.A > 0.f ? Accent : CGreen) : CLine;
 		TSharedRef<SWidget> Inner = SNew(SBox).Padding(Pad)[Content];
 		if (Accent.A > 0.f)
@@ -145,11 +145,11 @@ namespace
 	/** .btn / .btn.go */
 	TSharedRef<SWidget> Button(const FString& Label, TFunction<void()> OnClick, bool bGo = false, bool bEnabled = true, float Px = 13.f, const FMargin& Pad = FMargin(12.f, 7.f))
 	{
-		const FLinearColor Fill = bGo ? CGreen : Hex(0x141b22);
+		const FLinearColor Fill = bGo ? CGreen : PCHex(0x141b22);
 		const FLinearColor Line = bGo ? CGreen : CLineStrong;
 		return SNew(SButton).ButtonStyle(Style(Fill, Line, bGo ? FLinearColor::White : CText)).IsEnabled(bEnabled).ContentPadding(Pad).HAlign(HAlign_Center).VAlign(VAlign_Center)
 			.OnClicked_Lambda([OnClick]() { Click(); if (OnClick) OnClick(); return FReply::Handled(); })
-			[T(Label, Disp(Px), bGo ? Hex(0x04110a) : (bEnabled ? CText : CDim))];
+			[T(Label, Disp(Px), bGo ? PCHex(0x04110a) : (bEnabled ? CText : CDim))];
 	}
 
 	TSharedRef<SWidget> H3(const FString& S)
@@ -171,7 +171,7 @@ namespace
 				SNew(SBox).HeightOverride(4.f)
 				[
 					SNew(SOverlay)
-					+ SOverlay::Slot()[SNew(SImage).Image(Solid(Hex(0xffffff, 0.08f)))]
+					+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0xffffff, 0.08f)))]
 					+ SOverlay::Slot()
 					[
 						SNew(SHorizontalBox)
@@ -187,7 +187,7 @@ namespace
 		TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox);
 		for (int32 i = 0; i < Max; ++i)
 		{
-			H->AddSlot().AutoWidth().Padding(0.f, 0.f, 3.f, 0.f)[SNew(SBox).WidthOverride(22.f).HeightOverride(5.f)[SNew(SImage).Image(Solid(i < Level ? CGreen : Hex(0x222a31)))]];
+			H->AddSlot().AutoWidth().Padding(0.f, 0.f, 3.f, 0.f)[SNew(SBox).WidthOverride(22.f).HeightOverride(5.f)[SNew(SImage).Image(Solid(i < Level ? CGreen : PCHex(0x222a31)))]];
 		}
 		return H;
 	}
@@ -208,8 +208,8 @@ namespace
 	}
 	const TCHAR* TierName(int32 T) { static const TCHAR* N[] = { TEXT(""), TEXT("Standart"), TEXT("Geli\u015Fmi\u015F"), TEXT("Elit"), TEXT("Efsanevi"), TEXT("Efsanevi") }; return N[FMath::Clamp(T, 0, 5)]; }
 
-	const FLinearColor MapAccent[] = { Hex(0x60a5fa), Hex(0x34d399), Hex(0xf59e0b), Hex(0x38bdf8), Hex(0x84cc16), Hex(0xfbbf24), Hex(0xf97316), Hex(0xe2e8f0),
-		Hex(0xfacc15), Hex(0xa78bfa), Hex(0xa3e635), Hex(0xf472b6), Hex(0x93c5fd), Hex(0x2dd4bf), Hex(0x22d3ee), Hex(0xfb923c), Hex(0xf87171), Hex(0xef4444), Hex(0xc084fc), Hex(0xff6ad5) };
+	const FLinearColor MapAccent[] = { PCHex(0x60a5fa), PCHex(0x34d399), PCHex(0xf59e0b), PCHex(0x38bdf8), PCHex(0x84cc16), PCHex(0xfbbf24), PCHex(0xf97316), PCHex(0xe2e8f0),
+		PCHex(0xfacc15), PCHex(0xa78bfa), PCHex(0xa3e635), PCHex(0xf472b6), PCHex(0x93c5fd), PCHex(0x2dd4bf), PCHex(0x22d3ee), PCHex(0xfb923c), PCHex(0xf87171), PCHex(0xef4444), PCHex(0xc084fc), PCHex(0xff6ad5) };
 }
 
 const TArray<ACBPlayerController::FCostume>& ACBPlayerController::Costumes()
@@ -244,7 +244,7 @@ void ACBPlayerController::ApplyCostume(ACBCharacter* C, const UCBProfile* P)
 	{
 		if (Id ? *Id == K.Id : K.Cost == 0)
 		{
-			C->SetCostume(Hex(K.Primary), Hex(K.Secondary));
+			C->SetCostume(PCHex(K.Primary), PCHex(K.Secondary));
 			return;
 		}
 	}
@@ -422,10 +422,10 @@ void ACBPlayerController::RefreshStage()
 	if (!Stage || !Profile) return;
 	const FCBOperatorDef OD = CBData::GetOperator(CBData::OperatorFromId(Profile->OperatorId));
 	const FString* Cid = Profile->Costume.Find(OD.Id);
-	FLinearColor A = Hex(0x3a4032), B = Hex(0x23271f);
+	FLinearColor A = PCHex(0x3a4032), B = PCHex(0x23271f);
 	for (const FCostume& K : Costumes())
 	{
-		if (Cid && *Cid == K.Id) { A = Hex(K.Primary); B = Hex(K.Secondary); }
+		if (Cid && *Cid == K.Id) { A = PCHex(K.Primary); B = PCHex(K.Secondary); }
 	}
 	Stage->SetOperator(OD.Id, OD.Accent, A, B);
 	Stage->SetPreviewWeapon(Profile->GetPrimary(OD.Id));
@@ -603,7 +603,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildStageInfo()
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[StatBar(TEXT("CAN"), FString::FromInt(FMath::RoundToInt(OD.Health)), OD.Health / 160.f)]
-				+ SVerticalBox::Slot().AutoHeight()[StatBar(TEXT("ZIRH"), FString::FromInt(FMath::RoundToInt(OD.Armor)), OD.Armor / 100.f, Hex(0x60a5fa))]
+				+ SVerticalBox::Slot().AutoHeight()[StatBar(TEXT("ZIRH"), FString::FromInt(FMath::RoundToInt(OD.Armor)), OD.Armor / 100.f, PCHex(0x60a5fa))]
 				+ SVerticalBox::Slot().AutoHeight()[StatBar(TEXT("HIZ"), FString::Printf(TEXT("%.1f m/sn"), OD.WalkSpeed / 100.f), OD.WalkSpeed / 450.f, CGold)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[Abil]
 			]
@@ -632,7 +632,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildStep()
 			.OnClicked_Lambda([Self, i]() { Click(); if (Self.IsValid()) { Self->Step = i; Self->Rebuild(); } return FReply::Handled(); })
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 8.f, 0.f, 0.f)[T(Steps[i].Group, Disp(9.f), bOn ? CGreen : Hex(0x6b737c))]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 8.f, 0.f, 0.f)[T(Steps[i].Group, Disp(9.f), bOn ? CGreen : PCHex(0x6b737c))]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 8.f)[T(Steps[i].Title, Disp(15.f), bOn ? CText : CDim)]
 				+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(2.f)[SNew(SImage).Image(Solid(bOn ? CGreen : FLinearColor::Transparent))]]
 			]
@@ -740,7 +740,7 @@ TSharedRef<SWidget> ACBPlayerController::StepCamo()
 			[
 				SNew(SBox).WidthOverride(22.f).HeightOverride(22.f)
 				[
-					SNew(SBorder).BorderImage(Box(Hex(K.Primary), Hex(0xffffff, 0.25f))).Padding(FMargin(11.f, 11.f, 0.f, 0.f))[SNew(SImage).Image(Solid(Hex(K.Secondary)))]
+					SNew(SBorder).BorderImage(Box(PCHex(K.Primary), PCHex(0xffffff, 0.25f))).Padding(FMargin(11.f, 11.f, 0.f, 0.f))[SNew(SImage).Image(Solid(PCHex(K.Secondary)))]
 				]
 			]
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6.f, 0.f, 0.f, 0.f)
@@ -920,7 +920,7 @@ TSharedRef<SWidget> ACBPlayerController::StepSkills()
 		Info->AddSlot().AutoHeight()[T(A.Name, Disp(16.f), CText)];
 		Info->AddSlot().AutoHeight().Padding(0.f, 2.f)[T(A.Desc, Body(12.f), CDim, true)];
 		Info->AddSlot().AutoHeight()[T(FString::Printf(TEXT("bekleme %.0f sn%s"), A.Cooldown,
-			A.AimRange > 0.f ? *FString::Printf(TEXT("  \u00B7  ni\u015Fanl\u0131, menzil %.0f m \u2014 tu\u015Fu bas\u0131l\u0131 tut, hedefi se\u00E7, b\u0131rak"), A.AimRange / 100.f) : TEXT("")), Body(11.f), Hex(0x6b737c), true)];
+			A.AimRange > 0.f ? *FString::Printf(TEXT("  \u00B7  ni\u015Fanl\u0131, menzil %.0f m \u2014 tu\u015Fu bas\u0131l\u0131 tut, hedefi se\u00E7, b\u0131rak"), A.AimRange / 100.f) : TEXT("")), Body(11.f), PCHex(0x6b737c), true)];
 		if (s < 3)
 		{
 			Info->AddSlot().AutoHeight()[Pips(L)];
@@ -1030,10 +1030,10 @@ TSharedRef<SWidget> ACBPlayerController::BuildPause()
 		];
 	}
 	return SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SImage).Image(Solid(Hex(0x000000, 0.55f)))]
+		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.55f)))]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(560.f)[SNew(SBorder).BorderImage(Box(Hex(0x07090c, 0.94f), CLineStrong)).Padding(28.f)[V]]
+			SNew(SBox).WidthOverride(560.f)[SNew(SBorder).BorderImage(Box(PCHex(0x07090c, 0.94f), CLineStrong)).Padding(28.f)[V]]
 		];
 }
 
@@ -1073,7 +1073,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildLevelUp()
 	}
 	V->AddSlot().AutoHeight().HAlign(HAlign_Center)[Row];
 	return SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SImage).Image(Solid(Hex(0x000000, 0.5f)))]
+		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.5f)))]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[V];
 }
 
@@ -1112,9 +1112,9 @@ TSharedRef<SWidget> ACBPlayerController::BuildEnd()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(4.f, 0.f)[Button(TEXT("LOB\u0130YE D\u00D6N"), [Self]() { if (Self.IsValid() && Self->GM()) Self->GM()->BackToMenu(); }, false, true, 18.f, FMargin(34.f, 12.f))]
 	];
 	return SNew(SOverlay)
-		+ SOverlay::Slot()[SNew(SImage).Image(Solid(Hex(0x000000, 0.6f)))]
+		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.6f)))]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(820.f)[SNew(SBorder).BorderImage(Box(Hex(0x07090c, 0.94f), CLineStrong)).Padding(30.f)[V]]
+			SNew(SBox).WidthOverride(820.f)[SNew(SBorder).BorderImage(Box(PCHex(0x07090c, 0.94f), CLineStrong)).Padding(30.f)[V]]
 		];
 }

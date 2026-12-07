@@ -15,3 +15,10 @@ Content/
 # Large third-party art not redistributed here (see README)
 SourceArt/PolyHaven/
 SourceArt/Mixamo/
+
+# Claude Code studio skills (installed locally)
+.claude/
+
+# third-party source packs (CC0 originals are large; Fab content may not be redistributed)
+SourceArt/Audio/FreeFirearm/
+SourceArt/FPKits/M4/

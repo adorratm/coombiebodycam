@@ -23,6 +23,9 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
+#include "HAL/IConsoleManager.h"
+static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 0, TEXT("lobby: use the retargeted Lyra weapon idles (retarget pose still needs alignment)"));
+
 namespace
 {
 	/** Live-Coding-safe face-cull latch (no ACBLobbyStage layout change). */
@@ -781,6 +784,18 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	const FVector Breath = Up * FMath::Sin(T * 1.6f) * 0.6f;
 
 	// low-ready: grip below the firing shoulder, muzzle down and across the body
+	FTransform LyraRoot;
+	if (bLyraHold && !bLobbyGunMelee && LobbyLyraGunRoot(LyraRoot))
+	{
+		const FTransform LocalL(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
+		PreviewGun->SetWorldTransform(LocalL * LyraRoot);
+		FCBHandPose LL = CBGunHold::LeftOnGun(LyraRoot, LobbyGrips);
+		FCBHandPose RR = CBGunHold::RightOnGun(LyraRoot, LobbyGrips);
+		if (!LobbyGrips.bPistol) LL.Wrist += LyraRoot.TransformVectorNoScale(FVector(3.f, 0.f, 12.f));
+		// right arm keeps the authored pose (weight 0); only the support hand is pulled onto the gun
+		CBGunHold::Apply(Model, Anim, RR, LL, 0.f, LobbyLeftW, -Up, Right);
+		return;
+	}
 	FVector GripW;
 	FVector Barrel;
 	if (bLobbyGunMelee)
@@ -862,6 +877,20 @@ void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
 	FString Id = FString(ClipId).ToLower();
 	GestureStart = GetWorld()->GetRealTimeSeconds();
 	// never "fire" in the lobby; reload = procedural mag check on the IK'd gun
+	if (bLyraHold)
+	{
+		const FCBOperatorKit& LK = CBOperatorKit::Get(Current);
+		const TCHAR* Pick = Id.Contains(TEXT("reload")) ? (LobbyGrips.bPistol ? TEXT("lyra_pistol_reload") : TEXT("lyra_rifle_reload"))
+			: (LobbyGrips.bPistol ? TEXT("lyra_pistol_scan") : (FMath::RandBool() ? TEXT("lyra_rifle_scan") : TEXT("lyra_rifle_fidget")));
+		if (UAnimSequence* G = LK.Find(Pick))
+		{
+			bLobbyReloadGesture = false;
+			PlayLobbyAction(Model, G);
+			SanitizeLobbyFace(Model);
+			GestureEnd = GetWorld()->GetRealTimeSeconds() + G->GetPlayLength() * 0.95f;
+			return;
+		}
+	}
 	if (Id.Contains(TEXT("fire"))) Id = TEXT("pointfwd");
 	if (Id.Contains(TEXT("reload")))
 	{
@@ -899,6 +928,7 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 		Model->TickAnimation(FMath::Max(0.001f, Dt), false);
 		Model->RefreshBoneTransforms();
 		SnapLobbyGunToHand();
+		if (bLyraHold) ApplyLobbyRifleHold(); // gun follows this frame's authored hand
 		SanitizeLobbyFace(Model);
 		if (!GFaceCulledIds.Contains(GetUniqueID())
 			&& Model->GetNumBones() > 0
@@ -908,6 +938,15 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 			GFaceCulledIds.Add(GetUniqueID());
 		}
 
+		{
+			// prefer the authored Lyra weapon idle for the gun in hand
+			const FCBOperatorKit& LK = CBOperatorKit::Get(Current);
+			UAnimSequence* Want = nullptr;
+			if (!bLobbyGunMelee && PreviewGun && !PreviewGun->bHiddenInGame && CVarLobbyLyra.GetValueOnGameThread() != 0)
+				Want = LK.Find(LobbyGrips.bPistol ? TEXT("lyra_pistol_idle") : TEXT("lyra_rifle_idle"));
+			if (Want && Idle.Get() != Want) { Idle = Want; if (GestureEnd <= 0.f) PlayLobbyLoop(Model, Want); }
+			bLyraHold = Want != nullptr;
+		}
 		if (Idle.IsValid() && GestureEnd <= 0.f)
 		{
 			if (UCBAnimInstance* Anim = Cast<UCBAnimInstance>(Model->GetAnimInstance()))
@@ -976,4 +1015,25 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
 	Yaw += SpinVel * Dt;
 	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+}
+
+bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
+{
+	// Fit the gun into the palm the animation authored: the hand's finger / thumb directions fix the gun's
+	// orientation (inverse of CBGunHold::RightOnGun), the wrist fixes its position.
+	if (!Model || !Model->GetSkeletalMeshAsset()) return false;
+	const FName H(TEXT("rightHand")), M(TEXT("rightMiddleProximal")), T(TEXT("rightThumbProximal"));
+	if (Model->GetBoneIndex(H) == INDEX_NONE || Model->GetBoneIndex(M) == INDEX_NONE || Model->GetBoneIndex(T) == INDEX_NONE) return false;
+	const FVector Wh = Model->GetBoneLocation(H, EBoneSpaces::WorldSpace);
+	const FVector Fw = (Model->GetBoneLocation(M, EBoneSpaces::WorldSpace) - Wh).GetSafeNormal();
+	FVector Tw = (Model->GetBoneLocation(T, EBoneSpaces::WorldSpace) - Wh).GetSafeNormal();
+	if (Fw.IsNearlyZero() || Tw.IsNearlyZero()) return false;
+	const FVector Fg = FVector(0.9f, -0.2f, 0.35f).GetSafeNormal();
+	const FVector Tg = FVector(0.35f, -0.3f, 0.9f).GetSafeNormal();
+	const FQuat Qw = FRotationMatrix::MakeFromXY(Fw, Tw).ToQuat();
+	const FQuat Qg = FRotationMatrix::MakeFromXY(Fg, Tg).ToQuat();
+	const FQuat Q = Qw * Qg.Inverse();
+	const FVector Off = LobbyGrips.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f);
+	Out = FTransform(Q, Wh - Q.RotateVector(LobbyGrips.Grip + Off));
+	return true;
 }

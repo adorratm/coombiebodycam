@@ -112,6 +112,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> WeaponMesh;
 	/** first-person arms: the operator mesh again, collapsed to shoulders/arms/hands and IK'd onto the gun */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USkeletalMeshComponent> FPArms;
+	/** authored first-person arms+gun rig (Fab "M4 FPS Weapon Animations"), used for rifles when present */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USkeletalMeshComponent> FPKit;
+	/** soft fill that only lights the viewmodel (lighting channel 1) so the gun reads at night */
+	UPROPERTY() TObjectPtr<class UPointLightComponent> ViewLight;
 	/** mag / radio / grenade held in the left hand during hand actions */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> FPProp;
 	/** camera-space point the shoulder line sits at (cm) */
@@ -373,6 +377,22 @@ private:
 	float SprintAlpha = 0.f;
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;
+	bool bKitActive = false;
+	float KitAnimUntil = 0.f;
+	bool bKitIdle = false;
+	FVector ViewDeltaLoc = FVector::ZeroVector;
+	FRotator ViewDeltaRot = FRotator::ZeroRotator;
+	void RefreshKit();
+	void UpdateKit(float Dt);
+	void KitPlay(const TCHAR* Anim, float Rate, bool bLoop);
+	/** per-shot muzzle flip (pistol slide snap / long-gun buck), fast decay; camera-space degrees */
+	float ShotFlip = 0.f;
+	float ShotPunch = 0.f;
+	int32 ShotCount = 0;
+	/** melee viewmodel swing */
+	float MeleeSwingStart = -10.f;
+	float MeleeSwingDur = 0.45f;
+	int32 MeleeSwingKind = 0;
 	/** top of the sights above the weapon root (cm), from the mesh bounds */
 	float AdsSightHeight = 0.f;
 	float SwitchAlpha = 0.f;
