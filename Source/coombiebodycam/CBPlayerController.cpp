@@ -993,7 +993,7 @@ TSharedRef<SWidget> ACBPlayerController::StepReady()
 	V->AddSlot().AutoHeight()[T(TEXT(
 		"WASD hareket \u00B7 Shift ko\u015F \u00B7 C \u00E7\u00F6mel \u00B7 Space z\u0131pla\n"
 		"Sol t\u0131k ate\u015F \u00B7 Sa\u011F t\u0131k ni\u015Fan \u00B7 R \u015Farj\u00F6r \u00B7 Tekerlek silah \u00B7 V b\u0131\u00E7ak\n"
-		"Q / E e\u011Fil \u00B7 F fener \u00B7 H nara \u00B7 P duraklat (edit\u00F6rde Esc oyunu kapat\u0131r)\n"
+		"Q / E e\u011Fil \u00B7 L fener \u00B7 F etkile\u015Fim (bas\u0131l\u0131 tut) \u00B7 H nara \u00B7 P duraklat (edit\u00F6rde Esc oyunu kapat\u0131r)\n"
 		"1 / 2 / 3: bas\u0131l\u0131 tut = hedef halkas\u0131, fareyle uzakl\u0131k se\u00E7, b\u0131rak = at. Sa\u011F t\u0131k iptal."), Body(12.f), CDim, true)];
 	return V;
 }

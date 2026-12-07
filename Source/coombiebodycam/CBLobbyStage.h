@@ -62,6 +62,9 @@ private:
 	// hands on the preview gun via IK (same solver as the first-person arms)
 	FCBGunGrips LobbyGrips;
 	float LobbyLeftW = 1.f;
+	FVector LobbyRWristTarget = FVector::ZeroVector;
+	bool bLobbyRWristValid = false;
+	void SnapLobbyGunToHand();
 	float GestureStart = 0.f;
 	bool bLobbyReloadGesture = false;
 

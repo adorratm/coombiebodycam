@@ -144,6 +144,7 @@ private:
 	ACBCharacter* GetAnyLivingPlayer() const;
 	ACBCharacter* GetPlayer() const;
 	void Announce(const FString& Text, float Duration = 4.f);
+	void SpawnInteractables();
 	void BuildTestArena();
 	float HpMul() const;
 	float DmgMul() const;

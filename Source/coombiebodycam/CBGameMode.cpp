@@ -1,4 +1,5 @@
 #include "CBGameMode.h"
+#include "CBInteractable.h"
 
 #include "CBAtmosphere.h"
 #include "CBAudio.h"
@@ -138,6 +139,7 @@ void ACBGameMode::StartPlay()
 	}
 	EnsureAtmosphere();
 	SetupMode();
+	SpawnInteractables();
 	Announce(FString::Printf(TEXT("BODYCAM AKT\u0130F  //  %s  //  %s"), *ModeDef.Name.ToUpper(), *Diff.Name.ToUpper()), 4.5f);
 }
 
@@ -1070,4 +1072,38 @@ void ACBGameMode::BuildTestArena()
 
 	bArenaBuilt = true;
 	UE_LOG(LogTemp, Log, TEXT("COOMBIE: test arena built (no PlayerStart found in level)."));
+}
+
+void ACBGameMode::SpawnInteractables()
+{
+	// Map content you can use: loot crates, ammo, med, a weapon crate, one generator, one radio mast.
+	struct FSpec { ECBInteractKind Kind; int32 Count; float MinD; float MaxD; };
+	const FSpec Specs[] = {
+		{ ECBInteractKind::Crate, 7, 500.f, 4800.f },
+		{ ECBInteractKind::Ammo, 3, 400.f, 3500.f },
+		{ ECBInteractKind::Medic, 2, 600.f, 3500.f },
+		{ ECBInteractKind::Weapon, 2, 1500.f, 5000.f },
+		{ ECBInteractKind::Generator, 1, 1800.f, 4500.f },
+		{ ECBInteractKind::Radio, 1, 1200.f, 4000.f } };
+	TArray<FVector> Used;
+	int32 N = 0;
+	for (const FSpec& S : Specs)
+	{
+		for (int32 i = 0; i < S.Count; ++i)
+		{
+			FVector P;
+			bool bOk = false;
+			for (int32 Try = 0; Try < 8 && !bOk; ++Try)
+			{
+				if (!FindObjectivePoint(P, S.MinD, S.MaxD)) continue;
+				bOk = true;
+				for (const FVector& U : Used) if (FVector::Dist2D(U, P) < 700.f) { bOk = false; break; }
+			}
+			if (!bOk) continue;
+			Used.Add(P);
+			ACBInteractable::SpawnAt(GetWorld(), S.Kind, P, FMath::FRandRange(0.f, 360.f));
+			++N;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("COOMBIE: %d interactables placed"), N);
 }

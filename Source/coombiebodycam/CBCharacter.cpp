@@ -9,6 +9,7 @@
 #include "CBVfx.h"
 #include "CBWeaponModels.h"
 #include "CBSupport.h"
+#include "CBInteractable.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
@@ -662,6 +663,7 @@ void ACBCharacter::EnsureInputAssets()
 	IA_Switch      = MakeAction(TEXT("IA_Switch"), EInputActionValueType::Axis1D);
 	IA_Melee       = MakeAction(TEXT("IA_Melee"), EInputActionValueType::Boolean);
 	IA_Support     = MakeAction(TEXT("IA_Support"), EInputActionValueType::Boolean);
+	IA_Interact    = MakeAction(TEXT("IA_Interact"), EInputActionValueType::Boolean);
 	IA_Pause       = MakeAction(TEXT("IA_Pause"), EInputActionValueType::Boolean);
 	IA_Pause->bTriggerWhenPaused = true;
 
@@ -687,7 +689,10 @@ void ACBCharacter::EnsureInputAssets()
 	C->MapKey(IA_Reload, EKeys::R);
 	C->MapKey(IA_LeanLeft, EKeys::Q);
 	C->MapKey(IA_LeanRight, EKeys::E);
-	C->MapKey(IA_Flashlight, EKeys::F);
+	// F = interact (hold), flashlight moved to L
+	C->MapKey(IA_Flashlight, EKeys::L);
+	C->MapKey(IA_Interact, EKeys::F);
+	C->MapKey(IA_Interact, EKeys::Gamepad_FaceButton_Top);
 	C->MapKey(IA_Restart, EKeys::Enter);
 	C->MapKey(IA_Ability1, EKeys::One);
 	C->MapKey(IA_Ability2, EKeys::Two);
@@ -774,6 +779,8 @@ void ACBCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	EIC->BindAction(IA_Switch, ETriggerEvent::Triggered, this, &ACBCharacter::OnSwitchWeapon);
 	EIC->BindAction(IA_Melee, ETriggerEvent::Started, this, &ACBCharacter::OnMelee);
 	EIC->BindAction(IA_Support, ETriggerEvent::Started, this, &ACBCharacter::OnSupport);
+	EIC->BindAction(IA_Interact, ETriggerEvent::Started, this, &ACBCharacter::OnInteractPressed);
+	EIC->BindAction(IA_Interact, ETriggerEvent::Completed, this, &ACBCharacter::OnInteractReleased);
 	EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &ACBCharacter::OnPause);
 }
 
@@ -1339,6 +1346,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	UpdateBodyAnimation(DeltaSeconds);
 	UpdateBodycam(DeltaSeconds);
 	UpdateFPArms(DeltaSeconds);
+	UpdateInteract(DeltaSeconds);
 }
 
 void ACBCharacter::UpdateTrail()
@@ -1928,4 +1936,55 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		FPProp->SetWorldScale3D(PropScale);
 	}
 	if (FPProp->IsVisible() != bProp) FPProp->SetVisibility(bProp);
+}
+
+// ------------------------------------------------------------------ map interactables (hold F)
+
+void ACBCharacter::GiveWeapon(int32 SlotIdx, const FCBWeaponStats& W)
+{
+	if (!Weapons.IsValidIndex(SlotIdx)) return;
+	Weapons[SlotIdx] = W;
+	if (Ammo.IsValidIndex(SlotIdx)) Ammo[SlotIdx] = W.MagSize;
+	if (Reserve.IsValidIndex(SlotIdx)) Reserve[SlotIdx] = W.ReserveAmmo;
+	bReloading = false;
+	EquipSlot(SlotIdx);
+}
+
+FString ACBCharacter::GetInteractPrompt() const
+{
+	return FocusInteract.IsValid() ? FocusInteract->GetPrompt() : FString();
+}
+
+void ACBCharacter::UpdateInteract(float Dt)
+{
+	ACBInteractable* Best = nullptr;
+	if (!bDead && !bLobbyDormant && GetWorld())
+	{
+		const FVector Eye = Camera->GetComponentLocation();
+		const FVector Fwd = Camera->GetForwardVector();
+		float BestScore = 0.f;
+		for (TActorIterator<ACBInteractable> It(GetWorld()); It; ++It)
+		{
+			const FVector To = It->GetActorLocation() + FVector(0.f, 0.f, 50.f) - Eye;
+			const float D = To.Size();
+			if (D > 260.f) continue;
+			const float Facing = FVector::DotProduct(To.GetSafeNormal(), Fwd);
+			if (Facing < 0.35f) continue;
+			const float Score = Facing * 2.f - D / 260.f;
+			if (!Best || Score > BestScore) { Best = *It; BestScore = Score; }
+		}
+	}
+	if (Best != FocusInteract.Get()) InteractHold = 0.f;
+	FocusInteract = Best;
+	if (Best && bInteractHeld && Best->CanUse(this) && !bReloading)
+	{
+		InteractHold += Dt / FMath::Max(0.2f, Best->GetHoldTime());
+		if (InteractHold >= 1.f)
+		{
+			Best->Use(this);
+			InteractHold = 0.f;
+			bInteractHeld = false;
+		}
+	}
+	else if (!bInteractHeld) InteractHold = 0.f;
 }

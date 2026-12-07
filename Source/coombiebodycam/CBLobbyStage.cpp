@@ -758,6 +758,7 @@ void ACBLobbyStage::SetPreviewWeapon(const FString& Variant)
 
 void ACBLobbyStage::ApplyLobbyRifleHold()
 {
+	bLobbyRWristValid = false;
 	if (!bLobbyGunFollowHand || !PreviewGun || !Model || !Model->GetSkeletalMeshAsset()) return;
 	(void)&FindLeftHandBone; // legacy helper kept for the gesture code paths
 	UCBAnimInstance* Anim = Cast<UCBAnimInstance>(Model->GetAnimInstance());
@@ -807,6 +808,8 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 
 	FCBHandPose R = CBGunHold::RightOnGun(GunRoot, LobbyGrips);
 	FCBHandPose L = CBGunHold::LeftOnGun(GunRoot, LobbyGrips);
+	// third-person low ready: the support hand rides on top of the handguard rail line (tuned live in PIE)
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(FVector(3.f, 0.f, 12.f));
 	if (bLobbyReloadGesture)
 	{
 		// mag check: strip to the magwell, tilt, seat it again
@@ -821,6 +824,20 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 		else L = CBGunHold::Lerp(Mag, L, (P - 0.7f) / 0.3f);
 	}
 	CBGunHold::Apply(Model, Anim, R, L, 1.f, bLobbyGunMelee ? 0.f : LobbyLeftW, -Up, Right);
+	LobbyRWristTarget = R.Wrist;
+	bLobbyRWristValid = true;
+}
+
+void ACBLobbyStage::SnapLobbyGunToHand()
+{
+	// The IK can fall a few cm short (arm length, joint limits). Whatever pose the right arm actually
+	// reached, carry the gun with it so the grip is always in the palm and never floats.
+	if (!bLobbyRWristValid || !PreviewGun || PreviewGun->bHiddenInGame || !Model) return;
+	if (Model->GetBoneIndex(TEXT("rightHand")) == INDEX_NONE) return;
+	const FVector Actual = Model->GetBoneLocation(TEXT("rightHand"), EBoneSpaces::WorldSpace);
+	FVector Delta = Actual - LobbyRWristTarget;
+	if (Delta.Size() > 25.f) Delta = Delta.GetSafeNormal() * 25.f;
+	PreviewGun->SetWorldLocation(PreviewGun->GetComponentLocation() + Delta);
 }
 
 void ACBLobbyStage::FrameCamera()
@@ -876,8 +893,12 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 		// Menu/UIOnly can starve skeletal mesh anim ticks \u2014 drive pose every frame.
 		Model->bPauseAnims = false;
 		Model->bNoSkeletonUpdate = false;
+		// both hands stay on the gun the whole time (gestures no longer let go of the handguard)
+		LobbyLeftW = FMath::FInterpTo(LobbyLeftW, 1.f, Dt, 7.f);
+		ApplyLobbyRifleHold();
 		Model->TickAnimation(FMath::Max(0.001f, Dt), false);
 		Model->RefreshBoneTransforms();
+		SnapLobbyGunToHand();
 		SanitizeLobbyFace(Model);
 		if (!GFaceCulledIds.Contains(GetUniqueID())
 			&& Model->GetNumBones() > 0
@@ -903,9 +924,6 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 			}
 		}
 
-		// gestures borrow the left arm; the right hand never lets go of the gun
-		LobbyLeftW = FMath::FInterpTo(LobbyLeftW, (GestureEnd > 0.f && !bLobbyReloadGesture) ? 0.f : 1.f, Dt, 7.f);
-		ApplyLobbyRifleHold();
 
 		static int32 PosePulse = 0;
 		if ((++PosePulse % 60) == 0)

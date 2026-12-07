@@ -182,6 +182,12 @@ public:
 	float GetSupportCooldownLeft() const;
 	float GetSupportCooldownTotal() const { return SupportCooldownTotal; }
 	FString GetSupportName() const;
+	/** swap a weapon slot (weapon crates); refills it */
+	void GiveWeapon(int32 SlotIdx, const FCBWeaponStats& W);
+	void ResetSupportCooldown() { NextSupportTime = 0.f; }
+	/** F-hold interaction state for the HUD */
+	FString GetInteractPrompt() const;
+	float GetInteractProgress() const { return InteractHold; }
 	/** B: call this hero's fire support (web support.ts) */
 	void CallSupport();
 	void ApplySlow(float Multiplier, float Duration);
@@ -289,6 +295,13 @@ private:
 	UPROPERTY() TObjectPtr<UAnimSequence> ShoveAnim;
 	UPROPERTY() TObjectPtr<UCBAnimInstance> FPAnim;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Support;
+	UPROPERTY() TObjectPtr<UInputAction> IA_Interact;
+	TWeakObjectPtr<class ACBInteractable> FocusInteract;
+	bool bInteractHeld = false;
+	float InteractHold = 0.f;
+	void OnInteractPressed(const FInputActionValue& Value) { bInteractHeld = true; }
+	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; }
+	void UpdateInteract(float Dt);
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
 	void OnSupport(const FInputActionValue& Value);
 	void SetupFPArms(USkeletalMesh* Asset);

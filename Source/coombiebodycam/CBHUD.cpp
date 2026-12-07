@@ -216,6 +216,24 @@ void ACBHUD::DrawHUD()
 		}
 	}
 
+	// ---- interaction prompt (hold F) ----
+	{
+		const FString Prompt = Player->GetInteractPrompt();
+		if (!Prompt.IsEmpty() && !Player->IsDead())
+		{
+			const float PY = SY * 0.62f;
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), SX * 0.5f - 210.f * UI, PY - 6.f * UI, 420.f * UI, 28.f * UI);
+			DrawCentered(Prompt, SX * 0.5f, PY, FLinearColor(1.f, 0.95f, 0.8f, 1.f), Medium, 1.2f * UI);
+			const float IPr = Player->GetInteractProgress();
+			if (IPr > 0.f)
+			{
+				const float IBW = 220.f * UI;
+				DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), SX * 0.5f - IBW * 0.5f, PY + 26.f * UI, IBW, 5.f * UI);
+				DrawRect(FLinearColor(1.f, 0.8f, 0.3f, 0.95f), SX * 0.5f - IBW * 0.5f, PY + 26.f * UI, IBW * FMath::Clamp(IPr, 0.f, 1.f), 5.f * UI);
+			}
+		}
+	}
+
 	// ---- hit marker ----
 	{
 		float Age = 99.f;
