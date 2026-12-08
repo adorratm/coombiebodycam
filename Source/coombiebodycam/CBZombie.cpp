@@ -11,12 +11,15 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -1033,6 +1036,55 @@ void ACBZombie::Sever(int32 Limb, const FVector& Dir)
 	if (B == NAME_None || bSevered[Limb]) return;
 	bSevered[Limb] = true;
 	const FVector At = GetMesh()->GetBoneLocation(B);
+	// the real limb flies off: a copy of the zombie mesh posed like the body this frame, with everything
+	// but the severed bone's subtree collapsed to a point (root scaled to 0.001, limb root scaled back up)
+	AActor* LimbGib = nullptr;
+	if (UWorld* LW = GetWorld())
+	{
+		FActorSpawnParameters LP;
+		LP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		LimbGib = LW->SpawnActor<AActor>(AActor::StaticClass(), FTransform(At), LP);
+		if (LimbGib)
+		{
+			const float S = Stats.Scale;
+			USphereComponent* Body = NewObject<USphereComponent>(LimbGib);
+			LimbGib->SetRootComponent(Body);
+			Body->InitSphereRadius((Limb == 0 ? 10.f : 6.f) * S);
+			Body->SetWorldLocation(At);
+			Body->SetCollisionProfileName(TEXT("PhysicsActor"));
+			Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+			Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+			Body->SetHiddenInGame(true);
+			Body->RegisterComponent();
+
+			UPoseableMeshComponent* P = NewObject<UPoseableMeshComponent>(LimbGib);
+			P->SetSkinnedAssetAndUpdate(GetMesh()->GetSkeletalMeshAsset());
+			for (int32 m = 0; m < GetMesh()->GetNumMaterials(); ++m) P->SetMaterial(m, GetMesh()->GetMaterial(m));
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			P->SetBoundsScale(4.f);
+			P->SetupAttachment(Body);
+			P->RegisterComponent();
+			P->SetWorldTransform(GetMesh()->GetComponentTransform());
+			P->CopyPoseFromSkeletalComponent(GetMesh());
+			const int32 BI = P->GetBoneIndex(B);
+			if (BI != INDEX_NONE && P->BoneSpaceTransforms.IsValidIndex(BI) && P->BoneSpaceTransforms.Num() > 0)
+			{
+				P->BoneSpaceTransforms[0].SetScale3D(P->BoneSpaceTransforms[0].GetScale3D() * 0.001f);
+				P->BoneSpaceTransforms[BI].SetScale3D(P->BoneSpaceTransforms[BI].GetScale3D() * 1000.f);
+				P->MarkRefreshTransformDirty();
+				P->RefreshBoneTransforms();
+				const FVector Now = P->GetBoneLocation(B);
+				P->SetWorldLocation(P->GetComponentLocation() + (At - Now));
+			}
+			Body->SetSimulatePhysics(true);
+			Body->SetMassOverrideInKg(NAME_None, Limb == 0 ? 5.f : 3.f, true);
+			Body->AddImpulse(Dir * 380.f + FVector(FMath::FRandRange(-80.f, 80.f), FMath::FRandRange(-80.f, 80.f), 240.f), NAME_None, true);
+			Body->AddAngularImpulseInDegrees(FVector(FMath::FRandRange(-600.f, 600.f), FMath::FRandRange(-600.f, 600.f), FMath::FRandRange(-300.f, 300.f)), NAME_None, true);
+			LimbGib->SetLifeSpan(20.f);
+			// blood trailing from the torn end for a moment
+			ACBVfx::Emitter(this, At, ECBVfxKind::Blood, 18.f * S, 1.2f, LimbGib);
+		}
+	}
 	GetMesh()->HideBoneByName(B, EPhysBodyOp::PBO_None);
 	ACBVfx::Burst(this, At, ECBVfxKind::Blood, (Limb == 0 ? 55.f : 35.f) * Stats.Scale, Limb == 0 ? 26 : 16);
 	UCBAudio::Play(this, TEXT("combat/hit_crit"), At, 0.9f, 0.7f);
@@ -1042,7 +1094,7 @@ void ACBZombie::Sever(int32 Limb, const FVector& Dir)
 	UWorld* W = GetWorld();
 	static UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (W && Shape && Cyl)
+	if (W && Shape && Cyl && !LimbGib)
 	{
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1073,3 +1125,19 @@ void ACBZombie::Sever(int32 Limb, const FVector& Dir)
 		}
 	}
 }
+
+// Test helper: "cb.gore.Test" tears a limb (or the head) off every zombie near the player.
+static FAutoConsoleCommandWithWorldAndArgs GCBGoreTest(
+	TEXT("cb.gore.Test"),
+	TEXT("Dismember zombies near the player (arg: 0 head, 1-4 limbs, none = random)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		APawn* P = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+		if (!P) return;
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (FVector::Dist(It->GetActorLocation(), P->GetActorLocation()) > 2500.f) continue;
+			const int32 L = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : FMath::RandRange(0, 4);
+			It->DebugSever(L);
+		}
+	}));

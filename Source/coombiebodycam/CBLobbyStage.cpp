@@ -882,7 +882,7 @@ void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
 	FString Id = FString(ClipId).ToLower();
 	GestureStart = GetWorld()->GetRealTimeSeconds();
 	// never "fire" in the lobby; reload = procedural mag check on the IK'd gun
-	if (bLyraHold)
+	if (bLyraHold && !Id.Contains(TEXT("reload")))
 	{
 		const FCBOperatorKit& LK = CBOperatorKit::Get(Current);
 		const TCHAR* Pick = Id.Contains(TEXT("reload")) ? (LobbyGrips.bPistol ? TEXT("lyra_pistol_reload") : TEXT("lyra_rifle_reload"))

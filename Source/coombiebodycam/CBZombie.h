@@ -50,6 +50,7 @@ public:
 	/** Called by the shooter right before the point damage: headshot rules + which limb took the round. */
 	void NoteHit(const FHitResult& Hit, bool bHead, const FVector& Dir, bool bPowerful);
 	bool IsHeavy() const;
+	void DebugSever(int32 Limb) { Sever(Limb, GetActorForwardVector() * -1.f); }
 
 	/** Burn / toxin damage over time, chill slows. Power ~1..3.5 like the web game. */
 	void ApplyStatus(ECBStatus Status, float Power, float Duration);
