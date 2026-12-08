@@ -34,6 +34,9 @@ class COOMBIEBODYCAM_API ACBCharacter : public ACharacter
 	GENERATED_BODY()
 
 public:
+	/** last bullet impacts (cb.debug.Shots), drawn by the HUD on top of the view */
+	TArray<FVector> DebugImpacts;
+
 	ACBCharacter();
 
 	virtual void Tick(float DeltaSeconds) override;

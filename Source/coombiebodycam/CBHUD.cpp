@@ -11,6 +11,7 @@
 #include "CBZombie.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "HAL/IConsoleManager.h"
 
 void ACBHUD::DrawShadowed(const FString& Text, float X, float Y, const FLinearColor& Color, UFont* Font, float Scale)
 {
@@ -129,6 +130,16 @@ void ACBHUD::DrawHUD()
 	}
 
 	if (!Player) return;
+	if (const IConsoleVariable* DS = IConsoleManager::Get().FindConsoleVariable(TEXT("cb.debug.Shots")); DS && DS->GetInt() != 0)
+	{
+		// screen centre = where the trace goes; red = projected impacts. Lets the sights be checked against real hits.
+		DrawRect(FLinearColor(0.f, 1.f, 0.2f, 1.f), SX * 0.5f - 1.f, SY * 0.5f - 1.f, 2.f, 2.f);
+		for (const FVector& P : Player->DebugImpacts)
+		{
+			const FVector S = Project(P, false);
+			if (S.Z > 0.f) DrawRect(FLinearColor(1.f, 0.f, 0.f, 0.9f), S.X - 2.f, S.Y - 2.f, 4.f, 4.f);
+		}
+	}
 
 	// ---- ammo (bottom right, minimal) ----
 	if (bShowAmmo && !Player->IsDead())

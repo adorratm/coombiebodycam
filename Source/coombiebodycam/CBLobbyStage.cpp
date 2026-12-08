@@ -25,7 +25,7 @@
 
 #include "HAL/IConsoleManager.h"
 static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT("lobby: three-quarter turn for the armed stance"));
-static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 1, TEXT("lobby: Lyra body stance + IK hands on the gun"));
+static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 0, TEXT("lobby: Lyra body stance + IK hands on the gun"));
 
 namespace
 {
@@ -815,9 +815,10 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	}
 	else
 	{
-		GripW = SR + Fwd * (Span * 0.75f) - Up * 30.f - Right * (Span * 0.05f);
+		// grip in front of the firing side of the chest, stock tucked toward the shoulder pocket
+		GripW = SR + Fwd * (Span * 0.6f) - Up * 33.f - Right * (Span * 0.12f);
 		// low ready, muzzle down and across the body; a touch more across in the bladed Lyra stance so the rifle reads in profile
-		Barrel = bLyraHold ? (Fwd * 0.7f - Up * 0.5f - Right * 0.65f).GetSafeNormal() : (Fwd * 0.82f - Up * 0.42f - Right * 0.4f).GetSafeNormal();
+		Barrel = bLyraHold ? (Fwd * 0.7f - Up * 0.5f - Right * 0.65f).GetSafeNormal() : (Fwd * 0.84f - Up * 0.5f - Right * 0.24f).GetSafeNormal();
 	}
 	GripW += Breath;
 	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
@@ -830,7 +831,7 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	FCBHandPose R = CBGunHold::RightOnGun(GunRoot, LobbyGrips);
 	FCBHandPose L = CBGunHold::LeftOnGun(GunRoot, LobbyGrips);
 	// third-person low ready: the support hand rides on top of the handguard rail line (tuned live in PIE)
-	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(FVector(3.f, 0.f, 12.f));
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(FVector(-5.f, 0.f, 9.f));
 	if (bLobbyReloadGesture)
 	{
 		// mag check: strip to the magwell, tilt, seat it again

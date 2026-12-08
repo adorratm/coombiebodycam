@@ -1185,7 +1185,12 @@ void ACBCharacter::HitScan(const FVector& Start, const FVector& Dir, float Range
 	const FVector End = Start + Dir * Range;
 	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 	const FVector TracerEnd = bHit ? Hit.ImpactPoint : End;
-	if (CVarDebugShots.GetValueOnGameThread() != 0) DrawDebugPoint(World, TracerEnd, 14.f, FColor::Red, false, 4.f);
+	if (CVarDebugShots.GetValueOnGameThread() != 0)
+	{
+		DrawDebugPoint(World, TracerEnd, 14.f, FColor::Red, false, 4.f);
+		DebugImpacts.Add(TracerEnd);
+		if (DebugImpacts.Num() > 12) DebugImpacts.RemoveAt(0);
+	}
 	if (FMath::FRand() < 0.45f)
 	{
 		ACBFx::SpawnBeam(World, Muzzle->GetComponentLocation(), TracerEnd, 0.6f, Weapon.TracerColor, 0.035f);
@@ -2121,7 +2126,7 @@ static TAutoConsoleVariable<FString> CVarKitLoc(TEXT("cb.kit.Loc"), TEXT(""), TE
 static TAutoConsoleVariable<FString> CVarKitRot(TEXT("cb.kit.Rot"), TEXT(""), TEXT("kit rotation pitch,yaw,roll"));
 static TAutoConsoleVariable<FString> CVarKitAds(TEXT("cb.kit.Ads"), TEXT(""), TEXT("kit ADS offset (added at full aim)"));
 static TAutoConsoleVariable<float> CVarViewLight(TEXT("cb.view.Light"), 0.35f, TEXT("viewmodel fill light, candelas"));
-static TAutoConsoleVariable<float> CVarKitM4Sight(TEXT("cb.kit.M4Sight"), 12.4f, TEXT("M4 sight height over the grip-top"));
+static TAutoConsoleVariable<float> CVarKitM4Sight(TEXT("cb.kit.M4Sight"), 13.0f, TEXT("M4 sight height over the grip-top"));
 static TAutoConsoleVariable<float> CVarKitBorePitch(TEXT("cb.kit.BorePitch"), 5.f, TEXT("kit gun bore pitch vs the M4 bone frame"));
 static TAutoConsoleVariable<float> CVarKitBoreYaw(TEXT("cb.kit.BoreYaw"), 0.f, TEXT("kit gun bore yaw vs the M4 bone frame"));
 static TAutoConsoleVariable<float> CVarKitScale(TEXT("cb.kit.Scale"), 0.f, TEXT("kit scale (0 = default)"));
