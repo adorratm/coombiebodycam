@@ -41,7 +41,7 @@ namespace CBGunHold
 	COOMBIEBODYCAM_API FCBHandPose RightOnGun(const FTransform& GunWorld, const FCBGunGrips& G);
 	/** Push both hand targets into the anim instance (component space). Down/Side orient the elbows. */
 	COOMBIEBODYCAM_API void Apply(USkeletalMeshComponent* Mesh, UCBAnimInstance* Anim, const FCBHandPose& Right, const FCBHandPose& Left,
-		float RightWeight, float LeftWeight, const FVector& DownWorld, const FVector& RightWorld);
+		float RightWeight, float LeftWeight, const FVector& DownWorld, const FVector& RightWorld, const FVector& LeftPoleBias = FVector::ZeroVector, const FVector& RightPoleBias = FVector::ZeroVector);
 	/** smooth blend between two hand poses */
 	COOMBIEBODYCAM_API FCBHandPose Lerp(const FCBHandPose& A, const FCBHandPose& B, float T);
 }

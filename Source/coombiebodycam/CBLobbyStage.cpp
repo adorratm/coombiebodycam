@@ -25,6 +25,9 @@
 
 #include "HAL/IConsoleManager.h"
 static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT("lobby: three-quarter turn for the armed stance"));
+static TAutoConsoleVariable<float> CVarLobbyElbowDown(TEXT("cb.lobby.ElbowDown"), 55.f, TEXT("lobby: how far the support elbow pole drops"));
+static TAutoConsoleVariable<float> CVarLobbyRElbowDown(TEXT("cb.lobby.RElbowDown"), 55.f, TEXT("lobby: firing elbow pole drop"));
+static TAutoConsoleVariable<float> CVarLobbyRElbowIn(TEXT("cb.lobby.RElbowIn"), 22.f, TEXT("lobby: pull the firing elbow pole in toward the body"));
 static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 0, TEXT("lobby: Lyra body stance + IK hands on the gun"));
 
 namespace
@@ -845,7 +848,11 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 		else if (P < 0.7f) L = CBGunHold::Lerp(Low, Mag, (P - 0.45f) / 0.25f);
 		else L = CBGunHold::Lerp(Mag, L, (P - 0.7f) / 0.3f);
 	}
-	CBGunHold::Apply(Model, Anim, R, L, 1.f, bLobbyGunMelee ? 0.f : LobbyLeftW, -Up, Right);
+	// support elbow hangs down and stays out by the ribs instead of winging up and in across the chest
+	const FVector LeftElbowBias = -Up * CVarLobbyElbowDown.GetValueOnGameThread() - Right * 12.f - Fwd * 8.f;
+	// firing elbow tucked down by the ribs (it used to wing out sideways and up)
+	const FVector RightElbowBias = -Up * CVarLobbyRElbowDown.GetValueOnGameThread() - Right * CVarLobbyRElbowIn.GetValueOnGameThread() - Fwd * 6.f;
+	CBGunHold::Apply(Model, Anim, R, L, 1.f, bLobbyGunMelee ? 0.f : LobbyLeftW, -Up, Right, LeftElbowBias, RightElbowBias);
 	LobbyRWristTarget = R.Wrist;
 	bLobbyRWristValid = true;
 }

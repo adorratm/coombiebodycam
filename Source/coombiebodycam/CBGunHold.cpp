@@ -121,14 +121,14 @@ namespace CBGunHold
 	}
 
 	void Apply(USkeletalMeshComponent* Mesh, UCBAnimInstance* Anim, const FCBHandPose& R, const FCBHandPose& L,
-		float RW, float LW, const FVector& Down, const FVector& Side)
+		float RW, float LW, const FVector& Down, const FVector& Side, const FVector& LeftPoleBias, const FVector& RightPoleBias)
 	{
 		if (!Mesh || !Anim) return;
 		const FTransform C = Mesh->GetComponentTransform();
 		auto Push = [&](int32 SideIdx, const FCBHandPose& P, float W, float Out)
 		{
 			// elbows hang down and out to their own side
-			const FVector Pole = P.Wrist + Down * 35.f + Side * (Out * 30.f) - P.Finger * 5.f;
+			const FVector Pole = P.Wrist + Down * 35.f + Side * (Out * 30.f) - P.Finger * 5.f + (SideIdx == 1 ? LeftPoleBias : RightPoleBias);
 			Anim->SetHandIK(SideIdx,
 				C.InverseTransformPosition(P.Wrist),
 				C.InverseTransformVectorNoScale(P.Finger),
