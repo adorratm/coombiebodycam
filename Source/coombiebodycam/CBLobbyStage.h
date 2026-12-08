@@ -65,6 +65,7 @@ private:
 	FVector LobbyRWristTarget = FVector::ZeroVector;
 	/** authored (Lyra) weapon idle drives both arms; the gun is fitted into the right palm */
 	bool bLyraHold = false;
+	float LobbyStanceYaw = 0.f;
 	bool LobbyLyraGunRoot(FTransform& OutGunRoot) const;
 	bool bLobbyRWristValid = false;
 	void SnapLobbyGunToHand();

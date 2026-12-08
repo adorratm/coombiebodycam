@@ -24,6 +24,7 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "HAL/IConsoleManager.h"
+static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT("lobby: three-quarter turn for the armed stance"));
 static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 1, TEXT("lobby: Lyra body stance + IK hands on the gun"));
 
 namespace
@@ -794,10 +795,10 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 		PreviewGun->SetWorldTransform(LocalL * LyraRoot);
 		FCBHandPose LL = CBGunHold::LeftOnGun(LyraRoot, LobbyGrips);
 		FCBHandPose RR = CBGunHold::RightOnGun(LyraRoot, LobbyGrips);
-		if (!LobbyGrips.bPistol) LL.Wrist += LyraRoot.TransformVectorNoScale(FVector(3.f, 0.f, 12.f));
+		if (!LobbyGrips.bPistol) LL.Wrist += LyraRoot.TransformVectorNoScale(FVector(-7.f, 0.f, 10.f));
 		// right arm keeps the authored pose (weight 0); only the support hand is pulled onto the gun
 		// both arms are authored by the clip; IK only nudges the support hand onto the rail
-		CBGunHold::Apply(Model, Anim, RR, LL, 0.f, LobbyGrips.bPistol ? 0.f : LobbyLeftW * 0.35f, -Up, Right);
+		CBGunHold::Apply(Model, Anim, RR, LL, 0.f, LobbyGrips.bPistol ? LobbyLeftW * 0.6f : LobbyLeftW, -Up, Right);
 		return;
 	}
 	FVector GripW;
@@ -1019,7 +1020,9 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 	// No auto-spin until facing/face/gun read correctly \u2014 drag-spin still works via AddSpin.
 	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
 	Yaw += SpinVel * Dt;
-	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+	// armed stance: turn the operator three-quarters so the rifle reads in profile instead of pointing into the lens
+	LobbyStanceYaw = FMath::FInterpTo(LobbyStanceYaw, bLyraHold ? CVarLobbyYaw.GetValueOnGameThread() : 0.f, Dt, 4.f);
+	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw + LobbyStanceYaw, 0.f));
 }
 
 bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
@@ -1032,8 +1035,16 @@ bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 	const FVector Wr = Model->GetBoneLocation(RH, EBoneSpaces::WorldSpace);
 	const FVector Wl = Model->GetBoneLocation(LH, EBoneSpaces::WorldSpace);
 	const FVector We = Model->GetBoneLocation(RE, EBoneSpaces::WorldSpace);
-	FVector X = LobbyGrips.bPistol ? (Wr - We) : (Wl - Wr);
-	if (X.Size() < 3.f) X = Wr - We;
+	// body forward from the live shoulders (same convention as the procedural hold)
+	const FVector SL = Model->GetBoneLocation(TEXT("leftUpperArm"), EBoneSpaces::WorldSpace);
+	const FVector SR = Model->GetBoneLocation(TEXT("rightUpperArm"), EBoneSpaces::WorldSpace);
+	const FVector BodyRight = (SR - SL).GetSafeNormal2D();
+	const FVector BodyFwd = FVector::CrossProduct(BodyRight, FVector::UpVector).GetSafeNormal();
+	const FVector HandLine = (Wl - Wr).GetSafeNormal();
+	const FVector Forearm = (Wr - We).GetSafeNormal();
+	// mostly where the chest points, steered by the authored hands, muzzle a little low (ready carry)
+	FVector X = LobbyGrips.bPistol ? (BodyFwd * 0.7f + Forearm * 0.6f - FVector::UpVector * 0.1f)
+		: (BodyFwd * 0.85f + HandLine * 0.35f - FVector::UpVector * 0.25f);
 	X = X.GetSafeNormal();
 	if (X.IsNearlyZero()) return false;
 	const FQuat Q = FRotationMatrix::MakeFromXZ(X, FVector::UpVector).ToQuat();
