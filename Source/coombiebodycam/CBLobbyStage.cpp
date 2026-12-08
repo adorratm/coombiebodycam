@@ -1043,7 +1043,7 @@ bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 	const FVector HandLine = (Wl - Wr).GetSafeNormal();
 	const FVector Forearm = (Wr - We).GetSafeNormal();
 	// mostly where the chest points, steered by the authored hands, muzzle a little low (ready carry)
-	FVector X = LobbyGrips.bPistol ? (BodyFwd * 0.7f + Forearm * 0.6f - FVector::UpVector * 0.1f)
+	FVector X = LobbyGrips.bPistol ? (BodyFwd * 1.f + Forearm * 0.25f - FVector::UpVector * 0.15f)
 		: (BodyFwd * 0.85f + HandLine * 0.35f - FVector::UpVector * 0.25f);
 	X = X.GetSafeNormal();
 	if (X.IsNearlyZero()) return false;

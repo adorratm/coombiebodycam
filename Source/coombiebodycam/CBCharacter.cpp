@@ -27,6 +27,7 @@ static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("dra
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "TimerManager.h"
+#include "DrawDebugHelpers.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -56,6 +57,9 @@ static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("dra
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+
+static TAutoConsoleVariable<float> CVarDebugLean(TEXT("cb.debug.Lean"), 0.f, TEXT("force lean (-1..1) for testing"));
+static TAutoConsoleVariable<int32> CVarDebugShots(TEXT("cb.debug.Shots"), 0, TEXT("draw bullet impacts"));
 
 ACBCharacter::ACBCharacter()
 {
@@ -1112,7 +1116,14 @@ void ACBCharacter::FireOnce()
 	const float RecoilMul = (bAiming ? 0.65f : 1.f) * (bIsCrouched ? 0.8f : 1.f);
 	const float P = Weapon.RecoilPitch * RecoilMul * FMath::FRandRange(0.8f, 1.2f);
 	const float Y = Weapon.RecoilYaw * RecoilMul * FMath::FRandRange(-1.f, 1.f);
-	if (Controller) Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(P, Y, 0.f));
+	// recoil climbs toward the top of the screen even when the camera is canted (leaning): rotate the kick by the roll
+	if (Controller)
+	{
+		const float Roll = FMath::DegreesToRadians(LeanAlpha * LeanRoll);
+		const float CP = P * FMath::Cos(Roll) + Y * FMath::Sin(Roll);
+		const float CY = Y * FMath::Cos(Roll) - P * FMath::Sin(Roll);
+		Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(CP, CY, 0.f));
+	}
 	// Pistols: snappy torque. Long guns: heavier muzzle climb + roll.
 	const float Mass = (Weapon.Archetype == ECBWeaponArchetype::Pistol) ? 0.7f
 		: ((Weapon.Archetype == ECBWeaponArchetype::LMG || Weapon.Archetype == ECBWeaponArchetype::Shotgun) ? 1.25f : 1.f);
@@ -1174,6 +1185,7 @@ void ACBCharacter::HitScan(const FVector& Start, const FVector& Dir, float Range
 	const FVector End = Start + Dir * Range;
 	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 	const FVector TracerEnd = bHit ? Hit.ImpactPoint : End;
+	if (CVarDebugShots.GetValueOnGameThread() != 0) DrawDebugPoint(World, TracerEnd, 14.f, FColor::Red, false, 4.f);
 	if (FMath::FRand() < 0.45f)
 	{
 		ACBFx::SpawnBeam(World, Muzzle->GetComponentLocation(), TracerEnd, 0.6f, Weapon.TracerColor, 0.035f);
@@ -1521,7 +1533,8 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	const float BobRoll = FMath::Sin(BobPhase) * 1.3f * BobAmount;
 	const float Breath = FMath::Sin(Now * 1.6f) * (bAiming ? 0.12f : 0.3f);
 
-	LeanAlpha = FMath::FInterpTo(LeanAlpha, bDead ? 0.f : LeanTarget, Dt, 8.f);
+	const float DebugLean = CVarDebugLean.GetValueOnGameThread();
+	LeanAlpha = FMath::FInterpTo(LeanAlpha, bDead ? 0.f : (DebugLean != 0.f ? DebugLean : LeanTarget), Dt, 8.f);
 	RecoilKick = FMath::RInterpTo(RecoilKick, FRotator::ZeroRotator, Dt, 9.f);
 	LandDip = FMath::FInterpTo(LandDip, 0.f, Dt, 7.f);
 	HitShake = FMath::FInterpTo(HitShake, 0.f, Dt, 4.f);
@@ -2108,6 +2121,9 @@ static TAutoConsoleVariable<FString> CVarKitLoc(TEXT("cb.kit.Loc"), TEXT(""), TE
 static TAutoConsoleVariable<FString> CVarKitRot(TEXT("cb.kit.Rot"), TEXT(""), TEXT("kit rotation pitch,yaw,roll"));
 static TAutoConsoleVariable<FString> CVarKitAds(TEXT("cb.kit.Ads"), TEXT(""), TEXT("kit ADS offset (added at full aim)"));
 static TAutoConsoleVariable<float> CVarViewLight(TEXT("cb.view.Light"), 0.35f, TEXT("viewmodel fill light, candelas"));
+static TAutoConsoleVariable<float> CVarKitM4Sight(TEXT("cb.kit.M4Sight"), 12.4f, TEXT("M4 sight height over the grip-top"));
+static TAutoConsoleVariable<float> CVarKitBorePitch(TEXT("cb.kit.BorePitch"), 5.f, TEXT("kit gun bore pitch vs the M4 bone frame"));
+static TAutoConsoleVariable<float> CVarKitBoreYaw(TEXT("cb.kit.BoreYaw"), 0.f, TEXT("kit gun bore yaw vs the M4 bone frame"));
 static TAutoConsoleVariable<float> CVarKitScale(TEXT("cb.kit.Scale"), 0.f, TEXT("kit scale (0 = default)"));
 
 static FVector KitVec(const TAutoConsoleVariable<FString>& V, const FVector& D)
@@ -2121,7 +2137,8 @@ void ACBCharacter::RefreshKit()
 {
 	bKitActive = false;
 	if (!FPKit) return;
-	const bool bRifle = !Weapon.bMelee && (Weapon.Archetype == ECBWeaponArchetype::Rifle || Weapon.Archetype == ECBWeaponArchetype::Carbine);
+	const bool bRifle = !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Pistol && Weapon.Archetype != ECBWeaponArchetype::Melee;
+	bKitOwnGun = bRifle && Weapon.Archetype != ECBWeaponArchetype::Rifle && Weapon.Archetype != ECBWeaponArchetype::Carbine;
 	static TWeakObjectPtr<USkeletalMesh> KitMesh;
 	if (!KitMesh.IsValid()) KitMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/CB/FPKit/M4/M4.M4"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!bRifle || !KitMesh.IsValid() || CVarKitOn.GetValueOnGameThread() == 0 || !bKitBody)
@@ -2144,6 +2161,26 @@ void ACBCharacter::RefreshKit()
 	}
 	FPKit->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	FPKit->SetVisibility(!bLobbyDormant);
+	// show / hide the kit's own M4 (and its rounds) by material slot
+	{
+		const TArray<FName> Slots = FPKit->GetMaterialSlotNames();
+		for (int32 i = 0; i < Slots.Num(); ++i)
+		{
+			const FString N = Slots[i].ToString();
+			if (N.Contains(TEXT("M4")) || N.Contains(TEXT("Bullet"))) FPKit->ShowMaterialSection(i, 0, !bKitOwnGun, 0);
+		}
+	}
+	// our gun's grip-top (WeaponRoot origin) placed where the M4's grip is, barrel along the kit's forward (+Y)
+	{
+		const FReferenceSkeleton& KRef = KitMesh->GetRefSkeleton();
+		const int32 MainJ = KRef.FindBoneIndex(TEXT("Main_j"));
+		if (MainJ != INDEX_NONE)
+		{
+			const FTransform MainCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(KRef, MainJ);
+			const FTransform GripCS(FRotationMatrix::MakeFromXZ(FVector(0.f, 1.f, 0.f), FVector::UpVector).ToQuat(), FVector(-5.7f, 9.5f, 140.5f));
+			KitGunOffset = GripCS.GetRelativeTransform(MainCS);
+		}
+	}
 	bKitActive = true;
 	bKitIdle = false;
 	KitPlay(TEXT("M4Draw"), 1.3f, false);
@@ -2169,7 +2206,7 @@ void ACBCharacter::UpdateKit(float Dt)
 	if (!bKitActive) { if (ViewLight) ViewLight->SetIntensity(CVarViewLight.GetValueOnGameThread()); if (FPKit->IsVisible()) FPKit->SetVisibility(false); return; }
 	const bool bShow = !bDead && !bLobbyDormant && SwitchAlpha < 0.6f;
 	if (FPKit->IsVisible() != bShow) FPKit->SetVisibility(bShow);
-	if (WeaponMesh && WeaponMesh->IsVisible()) WeaponMesh->SetVisibility(false);
+	if (WeaponMesh && WeaponMesh->IsVisible() != (bKitOwnGun && bShow)) WeaponMesh->SetVisibility(bKitOwnGun && bShow);
 	if (FPArms && FPArms->IsVisible()) FPArms->SetVisibility(false);
 	if (FPProp && FPProp->IsVisible()) FPProp->SetVisibility(false);
 
@@ -2180,11 +2217,44 @@ void ACBCharacter::UpdateKit(float Dt)
 	const float S = CVarKitScale.GetValueOnGameThread() > 0.f ? CVarKitScale.GetValueOnGameThread() : 1.f;
 	const FVector Base = KitVec(CVarKitLoc, FVector(2.f, 7.f, -161.f));
 	const FVector Rv = KitVec(CVarKitRot, FVector(0.f, -90.f, 0.f));
-	const FVector Ads = KitVec(CVarKitAds, FVector(0.f, -10.6f, 5.6f));
 	FRotator R(Rv.X, Rv.Y, Rv.Z);
 	const float Proc = 0.8f * (1.f - ReloadAlpha);
-	FVector L = Base + Ads * AimAlpha + ViewDeltaLoc * Proc;
-	R += ViewDeltaRot * Proc;
+	// ADS sway is kept small; the sight line itself is solved below
+	FVector L = Base + KitVec(CVarKitAds, FVector(0.f, -10.6f, 5.6f)) * AimAlpha + ViewDeltaLoc * Proc * (1.f - AimAlpha * 0.6f);
+	R += ViewDeltaRot * Proc * (1.f - AimAlpha * 0.6f);
 	FPKit->SetRelativeLocationAndRotation(L, R);
 	FPKit->SetRelativeScale3D(FVector(S));
+
+	auto GunFrame = [this]() -> FTransform
+	{
+		FPKit->RefreshBoneTransforms();
+		const FTransform Bore(FRotator(CVarKitBorePitch.GetValueOnGameThread(), CVarKitBoreYaw.GetValueOnGameThread(), 0.f));
+		FTransform G = Bore * KitGunOffset * FPKit->GetSocketTransform(TEXT("Main_j"), RTS_World);
+		G.SetScale3D(FVector::OneVector);
+		return G;
+	};
+	if (FPKit->GetBoneIndex(TEXT("Main_j")) == INDEX_NONE) return;
+	// Sight line: put the gun's sight point exactly on the camera axis while aiming, whatever the gun
+	// (M4 or our own model on the kit) and whatever the camera roll (leaning). Bullets leave along that axis.
+	if (AimAlpha > 0.01f && Camera)
+	{
+		const float H = bKitOwnGun && AdsSightHeight > 1.f ? AdsSightHeight : CVarKitM4Sight.GetValueOnGameThread();
+		const FTransform CamT = Camera->GetComponentTransform();
+		// 1) bore parallel to the camera axis (the clip's idle tilts the rifle a few degrees)
+		const FVector F = CamT.InverseTransformVectorNoScale(GunFrame().GetUnitAxis(EAxis::X));
+		if (F.X > 0.5f)
+		{
+			const FQuat Fix = FQuat::FindBetweenNormals(F.GetSafeNormal(), FVector::ForwardVector);
+			const FQuat Part = FQuat::Slerp(FQuat::Identity, Fix, AimAlpha);
+			FPKit->SetRelativeRotation(Part * FPKit->GetRelativeRotation().Quaternion());
+		}
+		// 2) sight point onto the axis
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			const FVector CS = CamT.InverseTransformPosition(GunFrame().TransformPosition(FVector(8.f, 0.f, H)));
+			L += FVector(0.f, -CS.Y, -CS.Z) * AimAlpha;
+			FPKit->SetRelativeLocation(L);
+		}
+	}
+	if (bKitOwnGun && WeaponRoot) WeaponRoot->SetWorldTransform(GunFrame());
 }

@@ -378,6 +378,9 @@ private:
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;
 	bool bKitActive = false;
+	/** kit arms carry our own gun model (SMG / shotgun / LMG / sniper): the M4 is hidden, the gun rides the kit weapon bone */
+	bool bKitOwnGun = false;
+	FTransform KitGunOffset = FTransform::Identity;
 	float KitAnimUntil = 0.f;
 	bool bKitIdle = false;
 	FVector ViewDeltaLoc = FVector::ZeroVector;
