@@ -28,6 +28,16 @@ static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT
 static TAutoConsoleVariable<float> CVarLobbyElbowDown(TEXT("cb.lobby.ElbowDown"), 55.f, TEXT("lobby: how far the support elbow pole drops"));
 static TAutoConsoleVariable<float> CVarLobbyRElbowDown(TEXT("cb.lobby.RElbowDown"), 55.f, TEXT("lobby: firing elbow pole drop"));
 static TAutoConsoleVariable<float> CVarLobbyRElbowIn(TEXT("cb.lobby.RElbowIn"), 22.f, TEXT("lobby: pull the firing elbow pole in toward the body"));
+static TAutoConsoleVariable<FString> CVarLobbyGrip(TEXT("cb.lobby.Grip"), TEXT(""), TEXT("lobby long-gun grip: fwd(spans),up(cm),right(spans)"));
+static TAutoConsoleVariable<FString> CVarLobbyBarrel(TEXT("cb.lobby.Barrel"), TEXT(""), TEXT("lobby long-gun barrel dir: fwd,up,right"));
+static TAutoConsoleVariable<FString> CVarLobbySupport(TEXT("cb.lobby.Support"), TEXT(""), TEXT("lobby support wrist offset in gun space"));
+static TAutoConsoleVariable<float> CVarLobbyViewYaw(TEXT("cb.lobby.ViewYaw"), -35.f, TEXT("lobby: three-quarter turn of the stand (gun side towards the camera)"));
+static TAutoConsoleVariable<FString> CVarLobbyRWrist(TEXT("cb.lobby.RWrist"), TEXT(""), TEXT("lobby firing wrist extra offset in gun space"));
+static FVector LobbyVec(const TAutoConsoleVariable<FString>& V, const FVector& D)
+{
+	TArray<FString> P; V.GetValueOnGameThread().ParseIntoArray(P, TEXT(","), true);
+	return P.Num() == 3 ? FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2])) : D;
+}
 static TAutoConsoleVariable<int32> CVarLobbyLyra(TEXT("cb.lobby.Lyra"), 0, TEXT("lobby: Lyra body stance + IK hands on the gun"));
 
 namespace
@@ -818,10 +828,13 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	}
 	else
 	{
-		// grip in front of the firing side of the chest, stock tucked toward the shoulder pocket
-		GripW = SR + Fwd * (Span * 0.6f) - Up * 33.f - Right * (Span * 0.12f);
+		// grip in front of the firing side of the chest, stock tucked toward the shoulder pocket.
+		// cb.lobby.Grip = "fwd,up,right" (fwd/right in shoulder spans, up in cm); cb.lobby.Barrel = "fwd,up,right"
+		const FVector GP = LobbyVec(CVarLobbyGrip, FVector(0.55f, -26.f, -0.1f));
+		GripW = SR + Fwd * (Span * GP.X) + Up * GP.Y + Right * (Span * GP.Z);
 		// low ready, muzzle down and across the body; a touch more across in the bladed Lyra stance so the rifle reads in profile
-		Barrel = bLyraHold ? (Fwd * 0.7f - Up * 0.5f - Right * 0.65f).GetSafeNormal() : (Fwd * 0.84f - Up * 0.5f - Right * 0.24f).GetSafeNormal();
+		const FVector BV = LobbyVec(CVarLobbyBarrel, FVector(0.9f, -0.38f, -0.22f));
+		Barrel = bLyraHold ? (Fwd * 0.7f - Up * 0.5f - Right * 0.65f).GetSafeNormal() : (Fwd * BV.X + Up * BV.Y + Right * BV.Z).GetSafeNormal();
 	}
 	GripW += Breath;
 	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
@@ -833,8 +846,24 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 
 	FCBHandPose R = CBGunHold::RightOnGun(GunRoot, LobbyGrips);
 	FCBHandPose L = CBGunHold::LeftOnGun(GunRoot, LobbyGrips);
+	// third person: the firing hand sits back and high on the pistol grip (web of the hand under the
+	// tang, index finger at the trigger guard) instead of forward on the magazine (tuned live in PIE)
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) R.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbyRWrist, FVector(-6.f, 0.f, 3.5f)));
 	// third-person low ready: the support hand rides on top of the handguard rail line (tuned live in PIE)
-	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(FVector(-5.f, 0.f, 9.f));
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbySupport, FVector(-8.f, 0.f, 8.f)));
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee)
+	{
+		// long barrels (double barrel, LMG) put the support point out of reach: the arm locked straight and
+		// the hand floated under the gun. Slide the hand back along the handguard until the elbow can bend.
+		const FVector LS = Model->GetBoneLocation(TEXT("leftUpperArm"), EBoneSpaces::WorldSpace);
+		const FVector LE = Model->GetBoneLocation(TEXT("leftLowerArm"), EBoneSpaces::WorldSpace);
+		const FVector LH = Model->GetBoneLocation(TEXT("leftHand"), EBoneSpaces::WorldSpace);
+		// live lengths (IK may stretch them up to 15% when out of reach; the margin converges either way)
+		const float Arm = FVector::Dist(LS, LE) + FVector::Dist(LE, LH);
+		const float MaxReach = Arm * 0.85f;
+		const FVector Back = -GunRoot.GetUnitAxis(EAxis::X);
+		for (int32 i = 0; i < 40 && FVector::Dist(LS, L.Wrist) > MaxReach; ++i) L.Wrist += Back * 1.f;
+	}
 	if (bLobbyReloadGesture)
 	{
 		// mag check: strip to the magwell, tilt, seat it again
@@ -1029,7 +1058,7 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
 	Yaw += SpinVel * Dt;
 	// armed stance: turn the operator three-quarters so the rifle reads in profile instead of pointing into the lens
-	LobbyStanceYaw = FMath::FInterpTo(LobbyStanceYaw, bLyraHold ? CVarLobbyYaw.GetValueOnGameThread() : 0.f, Dt, 4.f);
+	LobbyStanceYaw = FMath::FInterpTo(LobbyStanceYaw, bLyraHold ? CVarLobbyYaw.GetValueOnGameThread() : CVarLobbyViewYaw.GetValueOnGameThread(), Dt, 4.f);
 	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw + LobbyStanceYaw, 0.f));
 }
 
