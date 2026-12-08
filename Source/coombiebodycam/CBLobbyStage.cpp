@@ -788,7 +788,7 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 
 	// low-ready: grip below the firing shoulder, muzzle down and across the body
 	FTransform LyraRoot;
-	if (false && bLyraHold && !bLobbyGunMelee && LobbyLyraGunRoot(LyraRoot))
+	if (bLyraHold && !bLobbyGunMelee && !bLobbyReloadGesture && LobbyLyraGunRoot(LyraRoot))
 	{
 		const FTransform LocalL(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
 		PreviewGun->SetWorldTransform(LocalL * LyraRoot);
