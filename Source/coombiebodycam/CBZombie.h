@@ -89,6 +89,10 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	/** mesh Z after the height fit; foot grounding works relative to it */
+	float MeshBaseZ = -88.f;
+	float MeshGroundOffset = 0.f;
+	void GroundFeet(float Dt);
 private:
 	bool HasRealMesh() const;
 	void ApplyConfiguredMesh();

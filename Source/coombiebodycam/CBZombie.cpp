@@ -138,7 +138,8 @@ void ACBZombie::ApplyConfiguredMesh()
 			const float K = FMath::Clamp(FitHeight / H, 0.4f, 2.5f);
 			GetMesh()->SetRelativeScale3D(FVector(K));
 			const float MinZ = B.Origin.Z - B.BoxExtent.Z;
-			GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - MinZ * K));
+			MeshBaseZ = -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - MinZ * K;
+			GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshBaseZ));
 		}
 	}
 
@@ -464,6 +465,28 @@ void ACBZombie::RefreshTarget()
 	Target = Best;
 }
 
+void ACBZombie::GroundFeet(float Dt)
+{
+	// Mixamo clips were authored on a different body: their hip height does not match every zombie mesh,
+	// so the run/walk cycles sank the legs into the street. Keep the lowest foot on the capsule floor.
+	if (!HasRealMesh() || GetMesh()->IsSimulatingPhysics()) return;
+	static const FName Feet[] = { TEXT("LeftToeBase"), TEXT("RightToeBase"), TEXT("LeftFoot"), TEXT("RightFoot") };
+	float Low = TNumericLimits<float>::Max();
+	for (const FName& B : Feet)
+	{
+		if (GetMesh()->GetBoneIndex(B) != INDEX_NONE) Low = FMath::Min(Low, GetMesh()->GetBoneLocation(B, EBoneSpaces::WorldSpace).Z);
+	}
+	if (Low == TNumericLimits<float>::Max()) return;
+	const float Floor = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Scale = GetActorScale3D().Z;
+	// toe / ankle joints sit a few cm above the sole
+	const float Err = (Floor + 4.f * Scale) - Low;
+	// only lift (never push a stride's airborne foot down), relax slowly back to the fitted pose
+	const float Want = FMath::Clamp(MeshGroundOffset + Err / FMath::Max(0.01f, Scale), 0.f, 60.f);
+	MeshGroundOffset = Want > MeshGroundOffset ? FMath::FInterpTo(MeshGroundOffset, Want, Dt, 25.f) : FMath::FInterpTo(MeshGroundOffset, Want, Dt, 3.f);
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshBaseZ + MeshGroundOffset));
+}
+
 void ACBZombie::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -482,6 +505,8 @@ void ACBZombie::Tick(float DeltaSeconds)
 			PrimaryActorTick.TickInterval = Want;
 		}
 	}
+
+	GroundFeet(DeltaSeconds);
 
 	const float Now = GetWorld()->GetTimeSeconds();
 

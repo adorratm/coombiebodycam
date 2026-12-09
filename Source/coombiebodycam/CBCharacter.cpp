@@ -1081,6 +1081,16 @@ bool ACBCharacter::CanFire() const
 	return GetWorld()->GetTimeSeconds() - LastFireTime >= 60.f / FMath::Max(1.f, Weapon.RPM * RateMult);
 }
 
+FVector ACBCharacter::BurstMuzzleLocation() const
+{
+	// the kit rifle's muzzle scene component can sit on the lens (it follows the hidden own-gun mesh);
+	// flash sprites placed there have no facing and blow up the renderer, so fall back to a point down the bore
+	const FVector M = Muzzle->GetComponentLocation();
+	const FVector C = Camera->GetComponentLocation();
+	if (FVector::DistSquared(M, C) > 30.f * 30.f) return M;
+	return C + Camera->GetForwardVector() * 75.f - Camera->GetUpVector() * 6.f + Camera->GetRightVector() * 4.f;
+}
+
 void ACBCharacter::FireOnce()
 {
 	if (Weapon.bMelee)
@@ -1142,7 +1152,7 @@ void ACBCharacter::FireOnce()
 	MuzzleFlash->SetVisibility(true);
 	MuzzleFlashEndTime = Now + 0.045f;
 	if (CVarMuzzleFx.GetValueOnGameThread() != 0)
-		ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), Weapon.FlashColor,
+		ACBVfx::MuzzleBurst(this, BurstMuzzleLocation(), Camera->GetForwardVector(), Weapon.FlashColor,
 			Weapon.Archetype == ECBWeaponArchetype::Pistol ? 0.7f : (Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::LMG ? 1.35f : 1.f));
 	if (FMath::FRand() < 0.6f) ACBVfx::MuzzleSmoke(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector());
 	{

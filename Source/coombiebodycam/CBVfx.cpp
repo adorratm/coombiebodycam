@@ -623,15 +623,26 @@ void ACBVfx::SyncLayer(ELayer L, UInstancedStaticMeshComponent* ISM, const FVect
 		{
 			const FDraw& D = F[i];
 			FQuat Q = D.Rot;
-			if (D.bFace)
+			const FVector ToCamRaw = Cam - D.Pos;
+			const bool bBad = D.Pos.ContainsNaN() || D.Scale.ContainsNaN() || D.Pos.GetAbsMax() > 1.e7
+				|| (D.bFace && ToCamRaw.SizeSquared() < 1.f);
+			if (!bBad && D.bFace)
 			{
 				// plane normal (+Z) towards the camera, then the sprite's own roll
-				const FVector ToCam = (Cam - D.Pos).GetSafeNormal();
-				Q = FRotationMatrix::MakeFromZ(ToCam).ToQuat() * D.Rot;
-				Q.Normalize();
+				Q = FRotationMatrix::MakeFromZ(ToCamRaw.GetSafeNormal()).ToQuat() * D.Rot;
 			}
-			Xf[i] = FTransform(Q, D.Pos, D.Scale);
-			Custom[0] = D.Color.R; Custom[1] = D.Color.G; Custom[2] = D.Color.B; Custom[3] = D.Color.A;
+			if (!bBad && !Q.ContainsNaN() && Q.SizeSquared() > 1.e-6f)
+			{
+				Q.Normalize();
+				Xf[i] = FTransform(Q, D.Pos, D.Scale);
+				Custom[0] = D.Color.R; Custom[1] = D.Color.G; Custom[2] = D.Color.B; Custom[3] = D.Color.A;
+			}
+			else
+			{
+				// a particle sitting on the lens or with a broken frame: hide it instead of feeding NaNs to the renderer
+				Xf[i] = FTransform(FQuat::Identity, FVector(0.f, 0.f, -100000.f), FVector::ZeroVector);
+				Custom[0] = Custom[1] = Custom[2] = Custom[3] = 0.f;
+			}
 		}
 		else
 		{
@@ -724,7 +735,7 @@ void ACBVfx::Tick(float Dt)
 			FPart& P = A[i];
 			P.Age += Dt;
 			if (P.Age >= P.Life) { A.RemoveAtSwap(i); continue; }
-			P.Vel *= FMath::Max(0.f, 1.f - P.Drag * Dt);
+			P.Vel *= FMath::Exp(-P.Drag * Dt);
 			P.Vel.Z -= P.Gravity * Dt;
 			P.Pos += P.Vel * Dt;
 			if (P.Pos.Z < P.GroundZ)
@@ -746,7 +757,7 @@ void ACBVfx::Tick(float Dt)
 				P.Spin = P.Spin * FQuat(FVector(0.3f, 1.f, 0.2f).GetSafeNormal(), Dt * 8.f * (P.Vel.Size() > 30.f ? 1.f : 0.f));
 				Draw(LDebris, P.Pos, P.Size, C, P.Stretch, Rot, false);
 			}
-			else if (P.Stretch.X < 0.99f && !P.Vel.IsNearlyZero(1.f)
+			else if (P.Stretch.X < 0.99f && !P.Vel.IsNearlyZero(1.f) && (Cam - P.Pos).SizeSquared() > 1.f
 				&& FMath::Abs(FVector::DotProduct(P.Vel.GetSafeNormal(), (Cam - P.Pos).GetSafeNormal())) < 0.97f)
 			{
 				// (a streak flying straight at / away from the camera has no stable frame: drawn as a sprite below)

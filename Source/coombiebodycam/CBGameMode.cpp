@@ -767,7 +767,7 @@ void ACBGameMode::ApplyRenderBudget()
 	SetCVar(TEXT("r.Shadow.Virtual.MarkCoarsePagesLocal"), 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), 8192.f);
 	SetCVar(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"), 0.f);
-	SetCVar(TEXT("r.Shadow.Virtual.ShowStats"), 0.f);
+	SetCVar(TEXT("r.Shadow.Virtual.Stats.Visible"), 0.f);
 	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), 0.f);
 	SetCVar(TEXT("r.RayTracing.ForceAllRayTracingEffects"), 0.f);
 	SetCVar(TEXT("r.DefaultFeature.MotionBlur"), 0.f);

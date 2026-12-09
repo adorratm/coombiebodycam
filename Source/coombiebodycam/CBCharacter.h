@@ -36,6 +36,7 @@ class COOMBIEBODYCAM_API ACBCharacter : public ACharacter
 public:
 	/** last bullet impacts (cb.debug.Shots), drawn by the HUD on top of the view */
 	TArray<FVector> DebugImpacts;
+	FVector BurstMuzzleLocation() const;
 
 	ACBCharacter();
 
