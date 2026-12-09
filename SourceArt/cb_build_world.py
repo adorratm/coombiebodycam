@@ -1378,12 +1378,14 @@ class Level(object):
     def op_patch(self, o):
         self.patch_n += 1
         # Keep patches clearly above ground (Z=0) — old 0.6cm offsets caused heavy Z-fighting.
-        y = 0.06 + self.patch_n * 0.008
+        # small cycling stagger only: the old ever-growing offset lifted late patches 40-50 cm off the
+        # walkable ground (characters looked knee-deep in the street)
+        y = 0.012 + (self.patch_n % 12) * 0.002
         self.track("patches", self.box(o["x"], y, o["z"], sc(o["w"]), 0.04, sc(o["d"]), o["rot"],
                                        self.mats.surf(o["tex"], o["tile"], o.get("tint", 0xffffff)), False, "Ground"))
 
     def op_dash(self, o):
-        self.track("dashes", self.box(o["x"], 0.09 + self.patch_n * 0.006, o["z"], 0.22, 0.02, 2.8, o["rot"],
+        self.track("dashes", self.box(o["x"], 0.04, o["z"], 0.22, 0.02, 2.8, o["rot"],
                                       self.mats.color(0xd8d2b8, rough=0.9), False, "Ground"))
 
     def op_box(self, o):

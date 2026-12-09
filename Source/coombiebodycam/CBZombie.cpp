@@ -25,6 +25,42 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Animation/Skeleton.h"
+#include "DrawDebugHelpers.h"
+
+static TAutoConsoleVariable<int32> CVarZombieFeetDebug(TEXT("cb.zombie.FeetDebug"), 0, TEXT("draw zombie feet / floor and log the grounding offset"));
+
+#if WITH_EDITOR
+// The Mixamo clips are authored on one body and played on four zombie meshes (compatible skeletons).
+// With the default "Animation" translation mode every bone takes the clip's absolute offsets, so meshes
+// with shorter legs than the clip's body walk knee-deep in the ground. Standard fix: hips scaled by the
+// ref-pose ratio, every other bone keeps its own skeleton length.
+static FAutoConsoleCommand GZombieFixRetarget(TEXT("cb.zombie.FixRetarget"),
+	TEXT("Set bone translation retargeting on every zombie skeleton (Hips = AnimationScaled, rest = Skeleton); save afterwards."),
+	FConsoleCommandDelegate::CreateLambda([]()
+	{
+		const ACBZombie* Def = GetDefault<ACBZombie>();
+		TArray<TSoftObjectPtr<USkeletalMesh>> All = Def->ZombieMeshes;
+		All.Add(Def->BossMesh);
+		TSet<USkeleton*> Done;
+		for (const TSoftObjectPtr<USkeletalMesh>& P : All)
+		{
+			USkeletalMesh* M = P.LoadSynchronous();
+			USkeleton* Sk = M ? M->GetSkeleton() : nullptr;
+			if (!Sk || Done.Contains(Sk)) continue;
+			Done.Add(Sk);
+			Sk->Modify();
+			const FReferenceSkeleton& Ref = Sk->GetReferenceSkeleton();
+			for (int32 i = 0; i < Ref.GetNum(); ++i)
+			{
+				const bool bHips = Ref.GetBoneName(i) == FName(TEXT("Hips")) || i == 0;
+				Sk->SetBoneTranslationRetargetingMode(i, bHips ? EBoneTranslationRetargetingMode::AnimationScaled : EBoneTranslationRetargetingMode::Skeleton, false);
+			}
+			Sk->MarkPackageDirty();
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE: retarget modes set on %s (%d bones)"), *Sk->GetPathName(), Ref.GetNum());
+		}
+	}));
+#endif
 
 static TAutoConsoleVariable<float> CVarZombieHeight(TEXT("cb.zombie.Height"), 170.f, TEXT("standing height every zombie mesh is fitted to (before the kind scale)"));
 
@@ -485,6 +521,15 @@ void ACBZombie::GroundFeet(float Dt)
 	const float Want = FMath::Clamp(MeshGroundOffset + Err / FMath::Max(0.01f, Scale), 0.f, 60.f);
 	MeshGroundOffset = Want > MeshGroundOffset ? FMath::FInterpTo(MeshGroundOffset, Want, Dt, 25.f) : FMath::FInterpTo(MeshGroundOffset, Want, Dt, 3.f);
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshBaseZ + MeshGroundOffset));
+	if (CVarZombieFeetDebug.GetValueOnGameThread() != 0)
+	{
+		const FVector A = GetActorLocation();
+		DrawDebugLine(GetWorld(), FVector(A.X - 40.f, A.Y, Floor), FVector(A.X + 40.f, A.Y, Floor), FColor::Green, false, 0.f, 0, 2.f);
+		DrawDebugSphere(GetWorld(), FVector(A.X, A.Y, Low), 6.f, 8, FColor::Red, false, 0.f);
+		if (GFrameCounter % 60 == 0)
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE feet %s: floor=%.1f low=%.1f err=%.1f offset=%.1f base=%.1f scale=%.2f meshScale=%.2f"),
+				*GetName(), Floor, Low, Err, MeshGroundOffset, MeshBaseZ, Scale, GetMesh()->GetRelativeScale3D().Z);
+	}
 }
 
 void ACBZombie::Tick(float DeltaSeconds)

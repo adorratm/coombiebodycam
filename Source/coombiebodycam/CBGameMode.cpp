@@ -785,6 +785,31 @@ void ACBGameMode::ApplyRenderBudget()
 		SetCVar(TEXT("r.EyeAdaptationQuality"), 0.f);
 	}
 
+	// Generated maps stacked each road patch a little higher than the last; on big maps the asphalt ended up
+	// 20-50 cm above the walkable ground and everybody waded through it. Flatten the decorative road layers
+	// towards Z=0 (keeps their stacking order, so no z-fighting). The generator is fixed for future builds.
+	if (UWorld* W = GetWorld())
+	{
+		for (TActorIterator<AStaticMeshActor> It(W); It; ++It)
+		{
+			UStaticMeshComponent* C = It->GetStaticMeshComponent();
+			const UStaticMesh* M = C ? C->GetStaticMesh() : nullptr;
+			if (!M) continue;
+			const FString N = M->GetName();
+			if (!N.Contains(TEXT("_patches")) && !N.Contains(TEXT("_dashes"))) continue;
+			FBox B = C->Bounds.GetBox();
+			if (B.Max.Z < 8.f) continue; // already flat
+			C->SetMobility(EComponentMobility::Movable);
+			const float K = FMath::Clamp(6.f / FMath::Max(1.f, B.Max.Z), 0.02f, 1.f);
+			FTransform T = It->GetActorTransform();
+			FVector L = T.GetLocation(); L.Z *= K;
+			FVector Sc = T.GetScale3D(); Sc.Z *= K;
+			It->SetActorLocation(L);
+			It->SetActorScale3D(Sc);
+			UE_LOG(LogTemp, Log, TEXT("COOMBIE: flattened %s (top %.1f cm -> %.1f)"), *N, B.Max.Z, B.Max.Z * K);
+		}
+	}
+
 	// graphics preset on top of the budget (TSR, Lumen in runs, volumetric fog, shadow resolution)
 	CBGraphics::SetInMenu(bMenu);
 	CBGraphics::Apply(CBGraphics::Current());
