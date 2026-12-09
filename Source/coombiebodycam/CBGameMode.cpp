@@ -1,4 +1,5 @@
 #include "CBGameMode.h"
+#include "CBGraphics.h"
 #include "CBInteractable.h"
 
 #include "CBAtmosphere.h"
@@ -769,7 +770,6 @@ void ACBGameMode::ApplyRenderBudget()
 	SetCVar(TEXT("r.Shadow.Virtual.ShowStats"), 0.f);
 	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), 0.f);
 	SetCVar(TEXT("r.RayTracing.ForceAllRayTracingEffects"), 0.f);
-	SetCVar(TEXT("r.VolumetricFog"), 0.f);
 	SetCVar(TEXT("r.DefaultFeature.MotionBlur"), 0.f);
 	if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;
 	if (bMenu)
@@ -785,6 +785,10 @@ void ACBGameMode::ApplyRenderBudget()
 		SetCVar(TEXT("r.EyeAdaptationQuality"), 0.f);
 	}
 
+	// graphics preset on top of the budget (TSR, Lumen in runs, volumetric fog, shadow resolution)
+	CBGraphics::SetInMenu(bMenu);
+	CBGraphics::Apply(CBGraphics::Current());
+
 	UWorld* World = GetWorld();
 	if (!World) return;
 	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
@@ -792,7 +796,6 @@ void ACBGameMode::ApplyRenderBudget()
 		if (UExponentialHeightFogComponent* FC = It->GetComponent())
 		{
 			FC->SetFogDensity(FMath::Min(FC->FogDensity, bMenu ? 0.008f : 0.022f));
-			FC->SetVolumetricFog(false);
 			FC->SetFogMaxOpacity(FMath::Min(FC->FogMaxOpacity, 0.85f));
 			if (bMenu) It->SetActorHiddenInGame(true);
 		}

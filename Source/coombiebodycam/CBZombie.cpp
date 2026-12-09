@@ -932,6 +932,23 @@ void ACBZombie::Die(const FVector& ImpulseDir)
 	if (AAIController* AI = Cast<AAIController>(GetController())) AI->StopMovement();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	{
+		// pool of blood where the body drops (spread a little after the fall)
+		const FVector At = GetActorLocation() + ImpulseDir.GetSafeNormal2D() * 40.f;
+		FHitResult G;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBPool), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(G, At + FVector(0.f, 0.f, 40.f), At - FVector(0.f, 0.f, 300.f), ECC_Visibility, Q))
+		{
+			TWeakObjectPtr<ACBZombie> Me(this);
+			const FVector P = G.ImpactPoint, N = G.ImpactNormal;
+			const float Sz = 55.f * FMath::Max(0.8f, Stats.Scale);
+			FTimerHandle H;
+			GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([Me, P, N, Sz]()
+			{
+				if (Me.IsValid()) ACBVfx::BloodSplat(Me.Get(), P, N, Sz, 70.f);
+			}), 0.6f, false);
+		}
+	}
 
 	if (HasRealMesh() && !GetMesh()->GetPhysicsAsset() && LoadedDeath)
 	{

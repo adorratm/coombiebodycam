@@ -49,6 +49,12 @@ public:
 	static void Scorch(const UObject* Ctx, const FVector& Loc, float Radius, float Life = 25.f);
 	static void MuzzleSmoke(const UObject* Ctx, const FVector& Loc, const FVector& Dir);
 	static void Impact(const UObject* Ctx, const FVector& Loc, const FVector& Normal, bool bFlesh);
+	/** muzzle bloom: hot core + petals + sparks along the bore, one or two frames */
+	static void MuzzleBurst(const UObject* Ctx, const FVector& Loc, const FVector& Dir, const FLinearColor& Color, float Scale = 1.f);
+	/** wet blood decal projected onto the surface (Normal points out of it); oldest ones recycle */
+	static void BloodSplat(const UObject* Ctx, const FVector& Loc, const FVector& Normal, float Size, float Life = 45.f);
+	/** spatter behind a flesh hit (wall / floor along the shot) plus drips under the wound */
+	static void BloodFromHit(const UObject* Ctx, const FVector& Loc, const FVector& ShotDir, const AActor* Victim, float Power = 1.f);
 
 	// ---- continuous ----
 	/** returns an id for StopEmitter; Follow keeps it on an actor */
@@ -110,4 +116,6 @@ private:
 	int32 NextEmitterId = 1;
 	int32 NextLight = 0;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ScorchMat;
+	UPROPERTY() TObjectPtr<UMaterialInterface> BloodMat;
+	UPROPERTY() TArray<TWeakObjectPtr<class UDecalComponent>> BloodDecals;
 };

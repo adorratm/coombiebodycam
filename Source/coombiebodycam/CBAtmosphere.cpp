@@ -5,6 +5,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "CBGraphics.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -278,7 +279,16 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 		if (WeatherTo == ECBWeatherState::Snow || WeatherFrom == ECBWeatherState::Snow)
 			FogCol = LerpColor(FogCol, FLinearColor(0.35f, 0.38f, 0.42f), 0.4f);
 		Fog->SetFogInscatteringColor(FogCol);
-		Fog->SetVolumetricFog(false);
+		// volumetric fog follows the graphics preset: it is what makes the flashlight / muzzle light read as beams in the air
+		const bool bVol = CBGraphics::VolumetricFog();
+		if (Fog->bEnableVolumetricFog != bVol) Fog->SetVolumetricFog(bVol);
+		if (bVol)
+		{
+			Fog->SetVolumetricFogScatteringDistribution(0.72f);
+			Fog->SetVolumetricFogAlbedo(FColor(200, 205, 215));
+			Fog->SetVolumetricFogExtinctionScale(FMath::Clamp(1.2f + FogW * 1.5f + RainW * 0.8f, 1.f, 4.f));
+			Fog->SetVolumetricFogDistance(5000.f);
+		}
 	}
 
 	// Street / local lights wake up as the sun dies.

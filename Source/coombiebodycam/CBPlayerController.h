@@ -49,6 +49,8 @@ private:
 	TSharedRef<SWidget> BuildHeroList();
 	TSharedRef<SWidget> BuildStageInfo();
 	TSharedRef<SWidget> BuildStep();
+	/** graphics preset buttons (Performans .. Sinematik) + hint line */
+	TSharedRef<SWidget> BuildGraphics();
 	TSharedRef<SWidget> StepMap();
 	TSharedRef<SWidget> StepMode();
 	TSharedRef<SWidget> StepCamo();

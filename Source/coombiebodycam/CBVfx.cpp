@@ -96,6 +96,7 @@ ACBVfx* ACBVfx::Get(const UObject* Ctx)
 		V->GlowISM->SetMaterial(0, Mat(TEXT("M_CB_PGlow")));
 		V->DebrisISM->SetMaterial(0, Mat(TEXT("M_CB_PDebris")));
 		V->ScorchMat = Mat(TEXT("M_CB_Scorch"));
+		V->BloodMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/CB/Materials/M_CB_BloodDecal.M_CB_BloodDecal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		GVfx.Add(W, V);
 	}
 	return V;
@@ -465,6 +466,91 @@ void ACBVfx::Impact(const UObject* Ctx, const FVector& Loc, const FVector& Norma
 		G.C1 = FLinearColor(1.f, 0.4f, 0.1f);
 		G.Stretch = FVector(0.3f, 1.f, 1.f);
 	}
+}
+
+void ACBVfx::MuzzleBurst(const UObject* Ctx, const FVector& Loc, const FVector& Dir, const FLinearColor& Color, float Scale)
+{
+	ACBVfx* V = Get(Ctx);
+	if (!V) return;
+	const FVector D = Dir.GetSafeNormal();
+	const FLinearColor Hot = FLinearColor(1.f, 0.85f, 0.6f) * 14.f;
+	// core: a short hot blob just past the muzzle
+	{
+		FPart& C = V->Add(LGlow);
+		C.Pos = Loc + D * 4.f * Scale;
+		C.Vel = D * 60.f;
+		C.Size = Rand(6.f, 9.f) * Scale;
+		C.Life = 0.035f;
+		C.C0 = Hot; C.C1 = Color * 4.f;
+	}
+	// forward tongue + side petals (velocity-stretched streaks)
+	for (int32 i = 0; i < 5; ++i)
+	{
+		FPart& P = V->Add(LGlow);
+		const FVector Side = (i == 0) ? D : (D * 0.35f + FMath::VRand().GetSafeNormal() * 0.9f).GetSafeNormal();
+		P.Pos = Loc + D * 2.f * Scale;
+		P.Vel = Side * Rand(500.f, 900.f) * Scale * (i == 0 ? 1.6f : 1.f);
+		P.Drag = 18.f;
+		P.Size = Rand(2.5f, 4.5f) * Scale;
+		P.Life = Rand(0.03f, 0.05f);
+		P.C0 = Hot * 0.8f; P.C1 = Color * 2.f;
+		P.Stretch = FVector(0.35f, 1.f, 1.f);
+	}
+	// a few sparks that outlive the flash
+	for (int32 i = 0; i < 3; ++i)
+	{
+		FPart& S = V->Add(LGlow);
+		S.Pos = Loc;
+		S.Vel = (D + FMath::VRand() * 0.35f).GetSafeNormal() * Rand(900.f, 1600.f);
+		S.Gravity = 600.f;
+		S.Size = Rand(0.8f, 1.4f);
+		S.Life = Rand(0.08f, 0.16f);
+		S.C0 = Hot; S.C1 = FLinearColor(1.f, 0.35f, 0.08f);
+		S.Stretch = FVector(0.2f, 1.f, 1.f);
+	}
+}
+
+void ACBVfx::BloodSplat(const UObject* Ctx, const FVector& Loc, const FVector& Normal, float Size, float Life)
+{
+	ACBVfx* V = Get(Ctx);
+	if (!V || !V->BloodMat) return;
+	// recycle: keep the scene to a bounded number of projected decals
+	V->BloodDecals.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& D) { return !D.IsValid(); });
+	while (V->BloodDecals.Num() >= 96)
+	{
+		if (UDecalComponent* Old = V->BloodDecals[0].Get()) Old->DestroyComponent();
+		V->BloodDecals.RemoveAt(0);
+	}
+	UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(V->BloodMat, V);
+	MID->SetScalarParameterValue(TEXT("Seed"), Rand(0.f, 100.f));
+	MID->SetScalarParameterValue(TEXT("Darkness"), Rand(0.6f, 1.f));
+	FRotator R = (-Normal).Rotation();
+	R.Roll = Rand(0.f, 360.f);
+	if (UDecalComponent* D = UGameplayStatics::SpawnDecalAtLocation(V, MID, FVector(12.f, Size, Size), Loc, R, Life))
+	{
+		D->SetFadeOut(Life - 6.f, 6.f, false);
+		D->SetFadeScreenSize(0.002f);
+		V->BloodDecals.Add(D);
+	}
+}
+
+void ACBVfx::BloodFromHit(const UObject* Ctx, const FVector& Loc, const FVector& ShotDir, const AActor* Victim, float Power)
+{
+	ACBVfx* V = Get(Ctx);
+	if (!V || !V->BloodMat) return;
+	UWorld* W = V->GetWorld();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBBlood), false);
+	if (Victim) Q.AddIgnoredActor(Victim);
+	FCollisionObjectQueryParams Static(ECC_WorldStatic);
+	Static.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FHitResult H;
+	// exit spatter: travels with the round, lands on the wall / floor behind
+	const FVector Dir = (ShotDir + FMath::VRand() * 0.15f).GetSafeNormal();
+	if (W->LineTraceSingleByObjectType(H, Loc, Loc + Dir * (220.f + 120.f * Power), Static, Q) && !Cast<APawn>(H.GetActor()))
+		BloodSplat(Ctx, H.ImpactPoint, H.ImpactNormal, Rand(22.f, 40.f) * FMath::Sqrt(Power));
+	// drips under the wound
+	if (FMath::FRand() < 0.6f && W->LineTraceSingleByObjectType(H, Loc, Loc - FVector(0.f, 0.f, 260.f), Static, Q))
+		BloodSplat(Ctx, H.ImpactPoint + FMath::VRand() * FVector(18.f, 18.f, 0.f), H.ImpactNormal, Rand(10.f, 20.f));
 }
 
 // ------------------------------------------------------------------ continuous

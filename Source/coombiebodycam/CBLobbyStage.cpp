@@ -551,6 +551,7 @@ void ACBLobbyStage::EnsureStudioBooth()
 void ACBLobbyStage::BeginPlay()
 {
 	Super::BeginPlay();
+	if (IConsoleVariable* D = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Upscale.Panini.D"))) D->Set(0.f, ECVF_SetByConsole); // flat studio lens (the run sets the bodycam Panini via console)
 	EnsureStudioBooth();
 	HardenLobbyMesh(Model);
 	GFaceCulledIds.Remove(GetUniqueID());

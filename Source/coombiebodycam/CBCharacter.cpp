@@ -59,6 +59,7 @@ static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("dra
 #include "InputModifiers.h"
 
 static TAutoConsoleVariable<float> CVarDebugLean(TEXT("cb.debug.Lean"), 0.f, TEXT("force lean (-1..1) for testing"));
+static TAutoConsoleVariable<int32> CVarMuzzleFx(TEXT("cb.fx.Muzzle"), 1, TEXT("muzzle bloom sprites"));
 static TAutoConsoleVariable<int32> CVarDebugShots(TEXT("cb.debug.Shots"), 0, TEXT("draw bullet impacts"));
 
 ACBCharacter::ACBCharacter()
@@ -179,6 +180,7 @@ ACBCharacter::ACBCharacter()
 	MuzzleFlash->SetAttenuationRadius(900.f);
 	MuzzleFlash->SetLightColor(FLinearColor(1.f, 0.62f, 0.3f));
 	MuzzleFlash->SetCastShadows(false);
+	MuzzleFlash->SetVolumetricScatteringIntensity(2.f);
 	MuzzleFlash->SetVisibility(false);
 
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
@@ -190,6 +192,8 @@ ACBCharacter::ACBCharacter()
 	Flashlight->SetInnerConeAngle(10.f);
 	Flashlight->SetOuterConeAngle(26.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
+	// visible beam when volumetric fog is on (graphics preset Dengeli and up)
+	Flashlight->SetVolumetricScatteringIntensity(4.f);
 
 	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));
 	NavInvoker->SetGenerationRadii(6000.f, 7500.f);
@@ -1137,7 +1141,10 @@ void ACBCharacter::FireOnce()
 
 	MuzzleFlash->SetVisibility(true);
 	MuzzleFlashEndTime = Now + 0.045f;
-	if (FMath::FRand() < 0.35f) ACBVfx::MuzzleSmoke(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector());
+	if (CVarMuzzleFx.GetValueOnGameThread() != 0)
+		ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), Weapon.FlashColor,
+			Weapon.Archetype == ECBWeaponArchetype::Pistol ? 0.7f : (Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::LMG ? 1.35f : 1.f));
+	if (FMath::FRand() < 0.6f) ACBVfx::MuzzleSmoke(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector());
 	{
 		// recorded shot (8 takes per class) + mid-distance take for slapback/tail + brass hitting the ground
 		const FString Cls = FString(TEXT("weapons/")) + (Weapon.Sfx.IsEmpty() ? FString(TEXT("rifle")) : Weapon.Sfx);
@@ -1207,6 +1214,7 @@ void ACBCharacter::HitScan(const FVector& Start, const FVector& Dir, float Range
 		Zombie->NoteHit(Hit, bHead, Dir, bPowerful && Hit.Distance < 2500.f);
 	}
 	ApplyImpact(Hit, Dir, Damage * Falloff * (bHead ? Weapon.HeadshotMultiplier : 1.f), bHead);
+	if (Zombie) ACBVfx::BloodFromHit(this, Hit.ImpactPoint, Dir, Zombie, bHead ? 1.6f : (Weapon.Archetype == ECBWeaponArchetype::Shotgun ? 1.3f : 1.f));
 
 	if (Zombie && PierceLeft > 0)
 	{

@@ -1,4 +1,5 @@
 #include "CBPlayerController.h"
+#include "CBGraphics.h"
 
 #include "CBAbilityComponent.h"
 #include "CBAbilityData.h"
@@ -263,6 +264,7 @@ void ACBPlayerController::BeginPlay()
 	PrimaryActorTick.bTickEvenWhenPaused = true;
 	SetTickableWhenPaused(true);
 	if (!IsLocalController()) return;
+	CBGraphics::Apply(CBGraphics::Current());
 	// Share one profile with GameMode \u2014 separate Load() copies made lobby MapId/ModeId edits invisible to StartFromMenu.
 	if (ACBGameMode* G = GM())
 	{
@@ -989,6 +991,8 @@ TSharedRef<SWidget> ACBPlayerController::StepReady()
 		.OnValueChanged_Lambda([Self](float Val) { if (Self.IsValid()) Self->Profile->MouseSensitivity = 0.05f + Val * 1.45f; })
 		.OnMouseCaptureEnd_Lambda([Self]() { if (Self.IsValid()) Self->Changed(); })
 	];
+	V->AddSlot().AutoHeight()[H3(TEXT("Grafik"))];
+	V->AddSlot().AutoHeight().Padding(0.f, 2.f, 0.f, 10.f)[BuildGraphics()];
 	V->AddSlot().AutoHeight()[H3(TEXT("Tu\u015Flar"))];
 	V->AddSlot().AutoHeight()[T(TEXT(
 		"WASD hareket \u00B7 Shift ko\u015F \u00B7 C \u00E7\u00F6mel \u00B7 Space z\u0131pla\n"
@@ -999,6 +1003,23 @@ TSharedRef<SWidget> ACBPlayerController::StepReady()
 }
 
 // ============================================================================ in-run screens
+
+TSharedRef<SWidget> ACBPlayerController::BuildGraphics()
+{
+	TWeakObjectPtr<ACBPlayerController> Self(this);
+	const int32 Cur = CBGraphics::Current();
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	for (int32 i = 0; i < CBGraphics::Count; ++i)
+	{
+		Row->AddSlot().FillWidth(1.f).Padding(2.f, 0.f)
+		[
+			Button(CBGraphics::Name(i), [Self, i]() { CBGraphics::Apply(i); if (Self.IsValid()) Self->Rebuild(); }, i == Cur, true, 11.f, FMargin(6.f, 7.f))
+		];
+	}
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Row]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 5.f, 0.f, 0.f)[T(CBGraphics::Hint(Cur), Body(11.5f), CDim, true)];
+}
 
 TSharedRef<SWidget> ACBPlayerController::BuildPause()
 {
@@ -1029,6 +1050,8 @@ TSharedRef<SWidget> ACBPlayerController::BuildPause()
 			.OnMouseCaptureEnd_Lambda([Self]() { if (Self.IsValid()) { Self->Profile->Save(); if (ACBCharacter* C = Cast<ACBCharacter>(Self->GetPawn())) C->MouseSensitivity = Self->Profile->MouseSensitivity; } })
 		];
 	}
+	V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)[T(TEXT("GRAF\u0130K"), Disp(12.f), CDim)];
+	V->AddSlot().AutoHeight()[BuildGraphics()];
 	return SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.55f)))]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
