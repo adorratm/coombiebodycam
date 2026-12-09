@@ -354,9 +354,10 @@ void UCBAbilityComponent::AddZone(const FVector& Loc, ECBZoneKind Kind, float Ra
 	Z.bHeal = Kind == ECBZoneKind::Heal;
 	Z.NextTick = 0.f;
 	const FLinearColor C = Kind == ECBZoneKind::Fire ? FLinearColor(1.f, 0.35f, 0.08f) : Kind == ECBZoneKind::Toxin ? FLinearColor(0.45f, 1.f, 0.15f)
-		: Kind == ECBZoneKind::Cryo ? FLinearColor(0.5f, 0.8f, 1.f) : Color;
+		: Kind == ECBZoneKind::Cryo ? FLinearColor(0.5f, 0.8f, 1.f) : Kind == ECBZoneKind::Smoke ? FLinearColor(0.55f, 0.56f, 0.58f) : Color;
 	Z.Fx = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, Loc + FVector(0.f, 0.f, 5.f), Radius, Radius, 2.f, C * 0.18f, Dur, Kind == ECBZoneKind::Fire ? 160.f : 40.f, bFollow ? GetOwner() : nullptr);
-	const ECBVfxKind VK = Kind == ECBZoneKind::Fire ? ECBVfxKind::Fire : Kind == ECBZoneKind::Toxin ? ECBVfxKind::Toxic : Kind == ECBZoneKind::Cryo ? ECBVfxKind::Cryo : ECBVfxKind::Heal;
+	const ECBVfxKind VK = Kind == ECBZoneKind::Fire ? ECBVfxKind::Fire : Kind == ECBZoneKind::Toxin ? ECBVfxKind::Toxic : Kind == ECBZoneKind::Cryo ? ECBVfxKind::Cryo
+		: Kind == ECBZoneKind::Smoke ? ECBVfxKind::Smoke : ECBVfxKind::Heal;
 	ACBVfx::Emitter(this, Loc, VK, Radius * 0.9f, Dur, bFollow ? GetOwner() : nullptr);
 	Zones.Add(Z);
 }
@@ -850,7 +851,7 @@ void UCBAbilityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const ECBStatus St = Z.Kind == ECBZoneKind::Fire ? ECBStatus::Burn : Z.Kind == ECBZoneKind::Toxin ? ECBStatus::Toxin : ECBStatus::Chill;
 		TArray<ACBZombie*> Hit;
 		GetZombiesInRadius(Z.Loc, Z.Radius, Hit);
-		for (ACBZombie* Zm : Hit) DamageZombie(Zm, Z.Dps * 0.25f, St, Z.Kind == ECBZoneKind::Cryo ? 3.f : 1.5f);
+		for (ACBZombie* Zm : Hit) DamageZombie(Zm, Z.Dps * 0.25f, St, (Z.Kind == ECBZoneKind::Cryo || Z.Kind == ECBZoneKind::Smoke) ? 3.f : 1.5f);
 	}
 
 	for (int32 i = Channels.Num() - 1; i >= 0; --i)

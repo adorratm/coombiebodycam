@@ -628,6 +628,7 @@ void ACBVfx::SyncLayer(ELayer L, UInstancedStaticMeshComponent* ISM, const FVect
 				// plane normal (+Z) towards the camera, then the sprite's own roll
 				const FVector ToCam = (Cam - D.Pos).GetSafeNormal();
 				Q = FRotationMatrix::MakeFromZ(ToCam).ToQuat() * D.Rot;
+				Q.Normalize();
 			}
 			Xf[i] = FTransform(Q, D.Pos, D.Scale);
 			Custom[0] = D.Color.R; Custom[1] = D.Color.G; Custom[2] = D.Color.B; Custom[3] = D.Color.A;
@@ -745,12 +746,15 @@ void ACBVfx::Tick(float Dt)
 				P.Spin = P.Spin * FQuat(FVector(0.3f, 1.f, 0.2f).GetSafeNormal(), Dt * 8.f * (P.Vel.Size() > 30.f ? 1.f : 0.f));
 				Draw(LDebris, P.Pos, P.Size, C, P.Stretch, Rot, false);
 			}
-			else if (P.Stretch.X < 0.99f)
+			else if (P.Stretch.X < 0.99f && !P.Vel.IsNearlyZero(1.f)
+				&& FMath::Abs(FVector::DotProduct(P.Vel.GetSafeNormal(), (Cam - P.Pos).GetSafeNormal())) < 0.97f)
 			{
+				// (a streak flying straight at / away from the camera has no stable frame: drawn as a sprite below)
 				// streak: long axis along velocity, facing the camera
 				const FVector Dir = P.Vel.GetSafeNormal();
 				const FVector ToCam = (Cam - P.Pos).GetSafeNormal();
-				const FQuat Q = FRotationMatrix::MakeFromZY(ToCam, Dir).ToQuat();
+				FQuat Q = FRotationMatrix::MakeFromZY(ToCam, Dir).ToQuat();
+				Q.Normalize();
 				Draw((ELayer)L, P.Pos, P.Size, C, FVector(P.Stretch.X, 1.f + P.Vel.Size() * 0.004f, 1.f), Q, false);
 			}
 			else

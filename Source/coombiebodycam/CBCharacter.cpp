@@ -1427,6 +1427,15 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	if (bTriggerHeld && Weapon.bAutomatic && CanFire()) FireOnce();
 	if (MuzzleFlash->IsVisible() && Now >= MuzzleFlashEndTime) MuzzleFlash->SetVisibility(false);
 	if (SlowMultiplier < 1.f && Now >= SlowEndTime) SlowMultiplier = 1.f;
+	// Sprint follows the real key state. The Started/Completed events could drop (focus change, a
+	// Completed while another chord fired, input mode flips when menus/level-up open in a crowd) and
+	// leave bSprintHeld false while Shift is physically held, so sprint never came back.
+	if (const APlayerController* SPC = Cast<APlayerController>(Controller))
+	{
+		const bool bShift = SPC->IsInputKeyDown(EKeys::LeftShift) || SPC->IsInputKeyDown(EKeys::RightShift);
+		if (bShift) bSprintHeld = true;
+		else if (!SPC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick)) bSprintHeld = false;
+	}
 	UpdateMovementSpeed();
 
 	UpdateTrail();

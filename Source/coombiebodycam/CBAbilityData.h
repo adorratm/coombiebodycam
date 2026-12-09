@@ -10,7 +10,7 @@ enum class ECBAbilityEffect : uint8
 	Beam, Rampage, Bastion, Nuke, Angels, Reaper, Vortex, Storm
 };
 
-enum class ECBZoneKind : uint8 { None, Fire, Toxin, Cryo, Heal };
+enum class ECBZoneKind : uint8 { None, Fire, Toxin, Cryo, Heal, Smoke /* grey screen: slows + blinds, no damage */ };
 
 /** web AbilityAnim: drives the first-person arm animation */
 enum class ECBAbilityAnim : uint8 { Throw, Dash, Cast, Shout };

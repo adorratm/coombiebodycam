@@ -34,14 +34,14 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("orbital_lance"); D.Name = TEXT("Y\u00F6r\u00FCnge Topu"); D.Desc = TEXT("Uydudan dev lazer: 6 sn boyunca ni\u015Fan\u0131 takip edip alt\u0131ndakini eritir."); D.Color = Hex(0xff5040); D.Cooldown = 26.00f;
-				D.Effect = ECBAbilityEffect::Beam; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 1800.0f;
-				D.Duration = 6.00f; D.Radius = 260.0f; D.Damage = 510.0f; D.Speed = 700.0f;
+				D.Id = TEXT("m2_nest"); D.Name = TEXT("M2 A\u011F\u0131r Makineli"); D.Desc = TEXT("Tripodlu .50 makineli mevzi kurar: 10 sn arka arkaya a\u011F\u0131r mermi ya\u011Fd\u0131r\u0131r."); D.Color = Hex(0xffa040); D.Cooldown = 26.00f;
+				D.Effect = ECBAbilityEffect::Turret; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 500.0f;
+				D.Duration = 10.00f; D.Damage = 95.0f; D.Rate = 0.110f; D.Range = 2400.0f; D.Chain = 0;
 				return D;
 			}
 			default:
 			{
-				D.Id = TEXT("h_ironclad"); D.Name = TEXT("Hassiktir Ordan!"); D.Desc = TEXT("\u00D6yle bir ba\u011F\u0131r\u0131r ki etraftaki herkes u\u00E7ar."); D.Color = Hex(0xffd36a); D.Cooldown = 32.00f;
+				D.Id = TEXT("h_ironclad"); D.Name = TEXT("Hassiktir Ordan!"); D.Desc = TEXT("Kalkanla omuz darbesi: etraf\u0131ndakileri yere serer."); D.Color = Hex(0xffd36a); D.Cooldown = 32.00f;
 				D.Effect = ECBAbilityEffect::Nova; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.Radius = 700.0f; D.Damage = 150.0f; D.Knock = 6.00f;
 				for (const TCHAR* L : { TEXT("HASS\u0130KT\u0130R ORDAN!"), TEXT("Defolun lan!"), TEXT("Kim \u00E7a\u011F\u0131rd\u0131 sizi amk?!") }) D.Shouts.Add(L);
@@ -53,9 +53,9 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("med_pulse"); D.Name = TEXT("T\u0131bbi Darbe"); D.Desc = TEXT("Ekibi an\u0131nda %30 iyile\u015Ftir."); D.Color = Hex(0x5ad46a); D.Cooldown = 10.00f;
-				D.Effect = ECBAbilityEffect::Heal; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
-				D.Radius = 1200.0f; D.Amount = 0.30f;
+				D.Id = TEXT("first_aid"); D.Name = TEXT("\u0130lk Yard\u0131m \u00C7antas\u0131"); D.Desc = TEXT("\u00C7antay\u0131 ekibe atar: alandaki herkes 6 sn boyunca iyile\u015Fir."); D.Color = Hex(0x5ad46a); D.Cooldown = 11.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1200.0f;
+				D.ZoneKind = ECBZoneKind::Heal; D.ZoneRadius = 380.0f; D.ZoneDps = 0.06f; D.ZoneDur = 6.00f; D.Amount = 0.30f;
 				return D;
 			}
 			case 1:
@@ -67,9 +67,9 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("guardian_wing"); D.Name = TEXT("Koruyucu Filo"); D.Desc = TEXT("Ekibi %40 iyile\u015Ftirir, d\u00FC\u015Fenleri kald\u0131r\u0131r; 4 sa\u011Fl\u0131k dronu 10 sn etraf\u0131nda ate\u015F eder."); D.Color = Hex(0x7cffb2); D.Cooldown = 30.00f;
-				D.Effect = ECBAbilityEffect::Angels; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
-				D.Amount = 0.40f; D.Count = 4; D.Duration = 10.00f; D.Damage = 33.0f;
+				D.Id = TEXT("field_station"); D.Name = TEXT("Sahra Sa\u011Fl\u0131k \u0130stasyonu"); D.Desc = TEXT("Sedye ve t\u0131bbi malzeme kurar: 12 sn i\u00E7indekiler iyile\u015Fir, d\u00FC\u015Fenler kalkar."); D.Color = Hex(0x5ad46a); D.Cooldown = 30.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
+				D.bZoneAtSelf = true; D.ZoneKind = ECBZoneKind::Heal; D.ZoneRadius = 520.0f; D.ZoneDps = 0.08f; D.ZoneDur = 12.00f; D.Amount = 0.40f;
 				return D;
 			}
 			default:
@@ -100,9 +100,9 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("bulldozer"); D.Name = TEXT("Buldozer"); D.Desc = TEXT("Art arda 4 h\u00FCcum: her biri yoldakileri ezer, sonunda yeri yarar. H\u00FCcum boyunca dokunulmaz."); D.Color = Hex(0xff9f1a); D.Cooldown = 22.00f;
-				D.Effect = ECBAbilityEffect::Rampage; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
-				D.Count = 4; D.Range = 700.0f; D.Damage = 240.0f; D.Delay = 0.32f;
+				D.Id = TEXT("breach_charge"); D.Name = TEXT("Kap\u0131 K\u0131rma Patlay\u0131c\u0131s\u0131"); D.Desc = TEXT("\u015Eekilli patlay\u0131c\u0131: \u00F6n\u00FCndeki koniyi yarar, duvar\u0131n arkas\u0131ndakileri bile savurur."); D.Color = Hex(0xff9f1a); D.Cooldown = 22.00f;
+				D.Effect = ECBAbilityEffect::Grenade; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 700.0f;
+				D.Radius = 520.0f; D.Damage = 420.0f; D.Knock = 3.0f; D.Count = 0;
 				return D;
 			}
 			default:
@@ -126,21 +126,21 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("corrosive_aura"); D.Name = TEXT("A\u015F\u0131nd\u0131r\u0131c\u0131 Aura"); D.Desc = TEXT("Seni takip eden zehir halkas\u0131."); D.Color = Hex(0x84cc16); D.Cooldown = 14.00f;
+				D.Id = TEXT("gas_mask"); D.Name = TEXT("Gaz Maskesi + Duman Perdesi"); D.Desc = TEXT("Maskeyi takar, etraf\u0131na yo\u011Fun CS dumanl\u0131 perde \u00E7eker: i\u00E7indeki zombiler bo\u011Fulur."); D.Color = Hex(0x84cc16); D.Cooldown = 14.00f;
 				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
 				D.bZoneAtSelf = true; D.bZoneFollow = true; D.ZoneKind = ECBZoneKind::Toxin; D.ZoneRadius = 360.0f; D.ZoneDps = 45.0f; D.ZoneDur = 7.00f;
 				return D;
 			}
 			case 2:
 			{
-				D.Id = TEXT("black_plague"); D.Name = TEXT("Kara Veba"); D.Desc = TEXT("Ni\u015Fana zehirli girdap: 7 sn zombileri merkeze \u00E7eker ve \u00E7\u00FCr\u00FCt\u00FCr."); D.Color = Hex(0x9cff2e); D.Cooldown = 26.00f;
-				D.Effect = ECBAbilityEffect::Vortex; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1500.0f;
-				D.Radius = 750.0f; D.Duration = 7.00f; D.Damage = 135.0f; D.Pull = 420.0f;
+				D.Id = TEXT("chem_mines"); D.Name = TEXT("Kimyasal May\u0131n Tarlas\u0131"); D.Desc = TEXT("Ni\u015Fan hatt\u0131na 3 may\u0131n d\u00F6ker: \u00FCst\u00FCne basan zombi zehir bulutunda kal\u0131r."); D.Color = Hex(0x9cff2e); D.Cooldown = 26.00f;
+				D.Effect = ECBAbilityEffect::Strike; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1400.0f;
+				D.Count = 3; D.Radius = 260.0f; D.Damage = 150.0f; D.Delay = 0.60f; D.Spacing = 260.0f; D.Status = ECBStatus::Toxin; D.StatusPower = 2.5f; D.ZoneKind = ECBZoneKind::Toxin; D.ZoneRadius = 280.0f; D.ZoneDps = 55.0f; D.ZoneDur = 6.00f;
 				return D;
 			}
 			default:
 			{
-				D.Id = TEXT("h_tox"); D.Name = TEXT("Kokunu Sevsinler"); D.Desc = TEXT("Etraf\u0131na le\u015F gibi zehir bulutu yayar (seni takip eder)."); D.Color = Hex(0x9cff2e); D.Cooldown = 32.00f;
+				D.Id = TEXT("h_tox"); D.Name = TEXT("Kokunu Sevsinler"); D.Desc = TEXT("Biber gaz\u0131 bidonunu patlat\u0131r: seni takip eden yak\u0131c\u0131 bulut."); D.Color = Hex(0x9cff2e); D.Cooldown = 32.00f;
 				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.bZoneAtSelf = true; D.bZoneFollow = true; D.ZoneKind = ECBZoneKind::Toxin; D.ZoneRadius = 600.0f; D.ZoneDps = 90.0f; D.ZoneDur = 7.00f;
 				for (const TCHAR* L : { TEXT("KOKUNU SEVS\u0130NLER!"), TEXT("Pardon, fasulye yemi\u015Ftim."), TEXT("Burnunuzun dire\u011Fi k\u0131r\u0131ls\u0131n lan!") }) D.Shouts.Add(L);
@@ -152,9 +152,9 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("shadow_blink"); D.Name = TEXT("G\u00F6lge S\u0131\u00E7ray\u0131\u015F\u0131"); D.Desc = TEXT("I\u015F\u0131nlan, k\u0131sa s\u00FCre dokunulmaz ol."); D.Color = Hex(0x88eeff); D.Cooldown = 5.00f;
-				D.Effect = ECBAbilityEffect::Dash; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
-				D.Range = 850.0f; D.Damage = 0.0f; D.Invuln = 0.80f;
+				D.Id = TEXT("smoke_grenade"); D.Name = TEXT("Sis Bombas\u0131"); D.Desc = TEXT("Yo\u011Fun duman: zombiler seni kaybeder, sen de geri \u00E7ekilirsin."); D.Color = Hex(0xcbd5e1); D.Cooldown = 9.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1400.0f;
+				D.ZoneKind = ECBZoneKind::Smoke; D.ZoneRadius = 420.0f; D.ZoneDps = 0.0f; D.ZoneDur = 8.00f; D.Status = ECBStatus::Chill; D.StatusPower = 2.0f;
 				return D;
 			}
 			case 1:
@@ -166,9 +166,9 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("death_dance"); D.Name = TEXT("\u00D6l\u00FCm Dans\u0131"); D.Desc = TEXT("G\u00F6lgeye d\u00F6n\u00FC\u015F: 10 zombi aras\u0131nda \u0131\u015F\u0131nlan\u0131p her birini bi\u00E7er."); D.Color = Hex(0x88eeff); D.Cooldown = 22.00f;
-				D.Effect = ECBAbilityEffect::Reaper; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
-				D.Count = 10; D.Damage = 330.0f; D.Range = 1300.0f; D.Delay = 0.11f;
+				D.Id = TEXT("silent_exec"); D.Name = TEXT("Sessiz \u0130nfaz"); D.Desc = TEXT("Susturuculu seri at\u0131\u015F: zaman yava\u015Flar, en yak\u0131n 8 zombinin kafas\u0131na mermi."); D.Color = Hex(0x88eeff); D.Cooldown = 26.00f;
+				D.Effect = ECBAbilityEffect::Chain; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
+				D.Count = 8; D.Damage = 330.0f; D.Range = 1600.0f;
 				return D;
 			}
 			default:
@@ -185,23 +185,23 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("tesla_coil"); D.Name = TEXT("Tesla Bobini"); D.Desc = TEXT("3 hedefe s\u0131\u00E7rayan elektrik kulesi."); D.Color = Hex(0x7cd4ff); D.Cooldown = 15.00f;
-				D.Effect = ECBAbilityEffect::Turret; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 600.0f;
-				D.Duration = 10.00f; D.Damage = 33.0f; D.Rate = 0.450f; D.Range = 900.0f; D.Chain = 3;
+				D.Id = TEXT("shock_trap"); D.Name = TEXT("\u015Eok Kapan\u0131"); D.Desc = TEXT("Yere taser kapan\u0131 kurar: yak\u0131n\u0131ndaki 3 zombiyi \u015Fokla durdurur."); D.Color = Hex(0x7cd4ff); D.Cooldown = 15.00f;
+				D.Effect = ECBAbilityEffect::Turret; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 700.0f;
+				D.Duration = 10.00f; D.Damage = 33.0f; D.Rate = 0.550f; D.Range = 500.0f; D.Chain = 3;
 				return D;
 			}
 			case 1:
 			{
-				D.Id = TEXT("arc_chain"); D.Name = TEXT("Ark Zinciri"); D.Desc = TEXT("6 zombiye s\u0131\u00E7rayan y\u0131ld\u0131r\u0131m."); D.Color = Hex(0x9be7ff); D.Cooldown = 9.00f;
+				D.Id = TEXT("taser_gun"); D.Name = TEXT("Taser Tabancas\u0131"); D.Desc = TEXT("Elektrotlar 3 zombiye s\u0131\u00E7rar, hepsini k\u0131sa s\u00FCre kilitler."); D.Color = Hex(0x9be7ff); D.Cooldown = 9.00f;
 				D.Effect = ECBAbilityEffect::Chain; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 1100.0f;
-				D.Count = 6; D.Damage = 90.0f; D.Range = 1100.0f;
+				D.Count = 3; D.Damage = 110.0f; D.Range = 900.0f; D.Status = ECBStatus::Chill; D.StatusPower = 3.0f;
 				return D;
 			}
 			case 2:
 			{
-				D.Id = TEXT("thunderstorm"); D.Name = TEXT("Y\u0131ld\u0131r\u0131m F\u0131rt\u0131nas\u0131"); D.Desc = TEXT("8 sn ba\u015F\u0131n\u0131n \u00FCst\u00FCnde f\u0131rt\u0131na: \u00E7evredeki zombilere s\u00FCrekli y\u0131ld\u0131r\u0131m d\u00FC\u015Fer."); D.Color = Hex(0x5cc8ff); D.Cooldown = 27.00f;
-				D.Effect = ECBAbilityEffect::Storm; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
-				D.Duration = 8.00f; D.Radius = 1000.0f; D.Rate = 5.00f; D.Damage = 150.0f;
+				D.Id = TEXT("floodlight"); D.Name = TEXT("Projekt\u00F6r + Jenerat\u00F6r"); D.Desc = TEXT("Jenerat\u00F6rl\u00FC projekt\u00F6r kurar: 8 sn \u0131\u015F\u0131\u011Fa bakan zombiler k\u00F6r olur ve yava\u015Flar."); D.Color = Hex(0xfff6c0); D.Cooldown = 28.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 900.0f;
+				D.ZoneKind = ECBZoneKind::Cryo; D.ZoneRadius = 900.0f; D.ZoneDps = 20.0f; D.ZoneDur = 8.00f; D.Status = ECBStatus::Chill; D.StatusPower = 3.0f;
 				return D;
 			}
 			default:
@@ -232,9 +232,9 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("bastion"); D.Name = TEXT("Kale Kalkan\u0131"); D.Desc = TEXT("9 sn kubbe: i\u00E7erideki ekip %65 az hasar al\u0131r, giren zombi itilir ve yanar."); D.Color = Hex(0x7cc4ff); D.Cooldown = 28.00f;
+				D.Id = TEXT("sandbags"); D.Name = TEXT("Kum Torbas\u0131 Mevzisi"); D.Desc = TEXT("Kum torbas\u0131 halkas\u0131 dizer: 9 sn i\u00E7erideki ekip %65 az hasar al\u0131r, zombiler a\u015Famaz."); D.Color = Hex(0xc2a36b); D.Cooldown = 28.00f;
 				D.Effect = ECBAbilityEffect::Bastion; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
-				D.Duration = 9.00f; D.Radius = 550.0f; D.BuffArmor = 0.65f; D.Damage = 135.0f;
+				D.Duration = 9.00f; D.Radius = 550.0f; D.BuffArmor = 0.65f; D.Damage = 0.0f;
 				return D;
 			}
 			default:
@@ -258,16 +258,16 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("flame_nova"); D.Name = TEXT("Alev Halkas\u0131"); D.Desc = TEXT("Etraf\u0131 tutu\u015Fturan alev patlamas\u0131."); D.Color = Hex(0xff7a2a); D.Cooldown = 11.00f;
-				D.Effect = ECBAbilityEffect::Nova; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
-				D.Radius = 520.0f; D.Damage = 90.0f; D.Knock = 1.40f; D.Status = ECBStatus::Burn; D.StatusPower = 3.00f;
+				D.Id = TEXT("fuel_can"); D.Name = TEXT("Benzin Bidonu"); D.Desc = TEXT("Benzin bidonu f\u0131rlat\u0131r: yere d\u00F6k\u00FCl\u00FCr, tutu\u015Fur ve alan\u0131 yakar."); D.Color = Hex(0xff7a2a); D.Cooldown = 11.00f;
+				D.Effect = ECBAbilityEffect::Grenade; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1300.0f;
+				D.Radius = 360.0f; D.Damage = 90.0f; D.Count = 0; D.Status = ECBStatus::Burn; D.StatusPower = 3.00f; D.ZoneKind = ECBZoneKind::Fire; D.ZoneRadius = 380.0f; D.ZoneDps = 70.0f; D.ZoneDur = 6.00f;
 				return D;
 			}
 			case 2:
 			{
-				D.Id = TEXT("doomsday"); D.Name = TEXT("K\u0131yamet F\u00FCzesi"); D.Desc = TEXT("Ni\u015Fana g\u00F6kten balistik f\u00FCze: dev patlama ve yanan krater."); D.Color = Hex(0xff3d1a); D.Cooldown = 30.00f;
-				D.Effect = ECBAbilityEffect::Nuke; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 1800.0f;
-				D.Radius = 900.0f; D.Damage = 1125.0f; D.Delay = 1.90f;
+				D.Id = TEXT("flamethrower"); D.Name = TEXT("Alev Makinesi"); D.Desc = TEXT("6 sn alev p\u00FCsk\u00FCrt\u00FCr: \u00F6n\u00FCndeki her \u015Feyi tutu\u015Fturur."); D.Color = Hex(0xff3d1a); D.Cooldown = 26.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
+				D.bZoneAtSelf = true; D.bZoneFollow = true; D.ZoneKind = ECBZoneKind::Fire; D.ZoneRadius = 520.0f; D.ZoneDps = 160.0f; D.ZoneDur = 6.00f; D.Status = ECBStatus::Burn; D.StatusPower = 3.5f;
 				return D;
 			}
 			default:
@@ -284,9 +284,9 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("shrapnel_rain"); D.Name = TEXT("\u015Earapnel Ya\u011Fmuru"); D.Desc = TEXT("Ni\u015Fana d\u00F6rde b\u00F6l\u00FCnen misket bombas\u0131."); D.Color = Hex(0xff9a3c); D.Cooldown = 8.00f;
-				D.Effect = ECBAbilityEffect::Grenade; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1600.0f;
-				D.Radius = 240.0f; D.Damage = 90.0f; D.Count = 4;
+				D.Id = TEXT("mortar"); D.Name = TEXT("Havan At\u0131\u015F\u0131"); D.Desc = TEXT("K\u0131rm\u0131z\u0131 duman i\u015Faretine 3 havan mermisi d\u00FC\u015Fer."); D.Color = Hex(0xff9a3c); D.Cooldown = 9.00f;
+				D.Effect = ECBAbilityEffect::Strike; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1800.0f;
+				D.Count = 3; D.Radius = 300.0f; D.Damage = 210.0f; D.Delay = 1.40f; D.Spacing = 220.0f;
 				return D;
 			}
 			case 1:
@@ -298,7 +298,7 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("carpet_bomb"); D.Name = TEXT("Hal\u0131 Bombard\u0131man\u0131"); D.Desc = TEXT("Ni\u015Fan hatt\u0131na 10 bomba: yanan \u015Ferit b\u0131rak\u0131r."); D.Color = Hex(0xff6a2a); D.Cooldown = 27.00f;
+				D.Id = TEXT("air_support"); D.Name = TEXT("Hava Deste\u011Fi"); D.Desc = TEXT("Jet ni\u015Fan hatt\u0131 boyunca top at\u0131\u015F\u0131 yapar: 10 patlama, yanan \u015Ferit."); D.Color = Hex(0xff6a2a); D.Cooldown = 27.00f;
 				D.Effect = ECBAbilityEffect::Strike; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 1800.0f;
 				D.Count = 10; D.Radius = 300.0f; D.Damage = 360.0f; D.Delay = 1.20f; D.Spacing = 210.0f; D.Status = ECBStatus::Burn; D.StatusPower = 2.5f; D.ZoneKind = ECBZoneKind::Fire; D.ZoneRadius = 220.0f; D.ZoneDps = 60.0f; D.ZoneDur = 4.00f;
 				return D;
@@ -324,21 +324,21 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("jet_boots"); D.Name = TEXT("Jet Botlar\u0131"); D.Desc = TEXT("Uzun at\u0131l\u0131\u015F, yoldakileri savurur, k\u0131sa dokunulmazl\u0131k."); D.Color = Hex(0x9be7ff); D.Cooldown = 7.00f;
+				D.Id = TEXT("grapple"); D.Name = TEXT("Kanca Halat"); D.Desc = TEXT("Kancay\u0131 f\u0131rlat\u0131r ve ileri/yukar\u0131 \u00E7ekilir: \u00E7at\u0131lara, duvarlar\u0131n \u00FCst\u00FCne \u00E7\u0131k."); D.Color = Hex(0x9be7ff); D.Cooldown = 7.00f;
 				D.Effect = ECBAbilityEffect::Dash; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
 				D.Range = 1000.0f; D.Damage = 90.0f; D.Invuln = 0.55f;
 				return D;
 			}
 			case 2:
 			{
-				D.Id = TEXT("missile_swarm"); D.Name = TEXT("F\u00FCze S\u00FCr\u00FCs\u00FC"); D.Desc = TEXT("Ni\u015Fana 7 g\u00FCd\u00FCml\u00FC f\u00FCze: tek tek patlar, ard\u0131ndan balistik vuru\u015F."); D.Color = Hex(0x7cd4ff); D.Cooldown = 26.00f;
+				D.Id = TEXT("fpv_drones"); D.Name = TEXT("FPV Kamikaze Dronlar\u0131"); D.Desc = TEXT("5 FPV dronu s\u0131rayla ni\u015Fana dalar ve patlar."); D.Color = Hex(0x7cd4ff); D.Cooldown = 24.00f;
 				D.Effect = ECBAbilityEffect::Strike; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 1800.0f;
-				D.Count = 7; D.Radius = 320.0f; D.Damage = 420.0f; D.Delay = 0.70f; D.Spacing = 160.0f;
+				D.Count = 5; D.Radius = 300.0f; D.Damage = 420.0f; D.Delay = 0.90f; D.Spacing = 160.0f;
 				return D;
 			}
 			default:
 			{
-				D.Id = TEXT("h_sahin"); D.Name = TEXT("Hadi Lan Oradan!"); D.Desc = TEXT("Al\u00E7ak u\u00E7u\u015F: ni\u015Fana k\u0131sa s\u00FCreli f\u00FCze ya\u011Fmuru."); D.Color = Hex(0x5ee0ff); D.Cooldown = 32.00f;
+				D.Id = TEXT("h_sahin"); D.Name = TEXT("Hadi Lan Oradan!"); D.Desc = TEXT("Helikopter al\u00E7aktan ge\u00E7er: kap\u0131 ni\u015Fanc\u0131s\u0131 ni\u015Fan alan\u0131n\u0131 tarar."); D.Color = Hex(0x5ee0ff); D.Cooldown = 32.00f;
 				D.Effect = ECBAbilityEffect::Strike; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 1800.0f;
 				D.Count = 6; D.Radius = 260.0f; D.Damage = 270.0f; D.Delay = 0.40f; D.Spacing = 140.0f;
 				for (const TCHAR* L : { TEXT("HAD\u0130 LAN ORADAN!"), TEXT("Kule, al\u00E7ak ge\u00E7i\u015F istiyorum amk!"), TEXT("Kanatlar\u0131m\u0131n alt\u0131nda \u00F6l\u00FCn!") }) D.Shouts.Add(L);
@@ -364,14 +364,14 @@ namespace CBAbilities
 			}
 			case 2:
 			{
-				D.Id = TEXT("meat_grinder"); D.Name = TEXT("K\u0131yma Makinesi"); D.Desc = TEXT("6 art arda h\u00FCcum: her biri yoldakileri do\u011Frar; h\u00FCcumda dokunulmaz."); D.Color = Hex(0xff3b3b); D.Cooldown = 24.00f;
+				D.Id = TEXT("chainsaw"); D.Name = TEXT("Motorlu Testere"); D.Desc = TEXT("Testereyi \u00E7al\u0131\u015Ft\u0131r\u0131r: 6 sn \u00F6n\u00FCne gelen her \u015Feyi do\u011Frar."); D.Color = Hex(0xff3b3b); D.Cooldown = 24.00f;
 				D.Effect = ECBAbilityEffect::Rampage; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
 				D.Count = 6; D.Range = 550.0f; D.Damage = 225.0f; D.Delay = 0.26f;
 				return D;
 			}
 			default:
 			{
-				D.Id = TEXT("h_kasap"); D.Name = TEXT("Gel Buraya Gel!"); D.Desc = TEXT("Etraftaki zombileri kendine \u00E7eker ve s\u0131k\u0131\u015Ft\u0131r\u0131r."); D.Color = Hex(0xff3b3b); D.Cooldown = 30.00f;
+				D.Id = TEXT("h_kasap"); D.Name = TEXT("Gel Buraya Gel!"); D.Desc = TEXT("Kanl\u0131 et yemi atar: \u00E7evredeki zombiler yeme \u00FC\u015F\u00FC\u015F\u00FCr."); D.Color = Hex(0xff3b3b); D.Cooldown = 30.00f;
 				D.Effect = ECBAbilityEffect::Vortex; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 1500.0f;
 				D.Radius = 700.0f; D.Duration = 2.60f; D.Damage = 120.0f; D.Pull = 700.0f;
 				for (const TCHAR* L : { TEXT("GEL BURAYA GEL!"), TEXT("K\u0131yma olacaks\u0131n\u0131z lan!"), TEXT("Kasaba gelen eli bo\u015F d\u00F6nmez amk!") }) D.Shouts.Add(L);
@@ -383,28 +383,28 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("cursed_brew"); D.Name = TEXT("Lanetli \u0130ksir"); D.Desc = TEXT("Kaynayan zehir: patlar ve 5 sn zehirli g\u00F6let b\u0131rak\u0131r."); D.Color = Hex(0xb26bff); D.Cooldown = 8.00f;
+				D.Id = TEXT("acid_flask"); D.Name = TEXT("Asit \u015Ei\u015Fesi"); D.Desc = TEXT("Laboratuvar asidi: patlar ve 5 sn a\u015F\u0131nd\u0131r\u0131c\u0131 g\u00F6let b\u0131rak\u0131r."); D.Color = Hex(0xb26bff); D.Cooldown = 8.00f;
 				D.Effect = ECBAbilityEffect::Grenade; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1600.0f;
 				D.Radius = 280.0f; D.Damage = 60.0f; D.Count = 0; D.Status = ECBStatus::Toxin; D.StatusPower = 2.20f; D.ZoneKind = ECBZoneKind::Toxin; D.ZoneRadius = 300.0f; D.ZoneDps = 60.0f; D.ZoneDur = 5.00f;
 				return D;
 			}
 			case 1:
 			{
-				D.Id = TEXT("frost_sigil"); D.Name = TEXT("Buz M\u00FChr\u00FC"); D.Desc = TEXT("Seni takip eden buz halkas\u0131: zombileri dondurur."); D.Color = Hex(0xa5b4fc); D.Cooldown = 14.00f;
-				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
-				D.bZoneAtSelf = true; D.bZoneFollow = true; D.ZoneKind = ECBZoneKind::Cryo; D.ZoneRadius = 420.0f; D.ZoneDps = 30.0f; D.ZoneDur = 6.00f;
+				D.Id = TEXT("liquid_nitrogen"); D.Name = TEXT("S\u0131v\u0131 Azot T\u00FCp\u00FC"); D.Desc = TEXT("T\u00FCp\u00FC ni\u015Fana atar: patlay\u0131p alan\u0131 dondurur."); D.Color = Hex(0xa5b4fc); D.Cooldown = 14.00f;
+				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1300.0f;
+				D.ZoneKind = ECBZoneKind::Cryo; D.ZoneRadius = 420.0f; D.ZoneDps = 30.0f; D.ZoneDur = 6.00f;
 				return D;
 			}
 			case 2:
 			{
-				D.Id = TEXT("soul_harvest"); D.Name = TEXT("Ruh Hasad\u0131"); D.Desc = TEXT("Ruhunu salar: 14 zombi aras\u0131nda s\u0131\u00E7ray\u0131p canlar\u0131n\u0131 bi\u00E7er."); D.Color = Hex(0xc084fc); D.Cooldown = 24.00f;
-				D.Effect = ECBAbilityEffect::Reaper; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
-				D.Count = 14; D.Damage = 285.0f; D.Range = 1400.0f; D.Delay = 0.09f;
+				D.Id = TEXT("tranq_darts"); D.Name = TEXT("Sakinle\u015Ftirici Dart Tabancas\u0131"); D.Desc = TEXT("8 zombiye dart s\u0131kar: uyu\u015Fur, yava\u015Flar ve a\u011F\u0131r hasar al\u0131r."); D.Color = Hex(0xc084fc); D.Cooldown = 24.00f;
+				D.Effect = ECBAbilityEffect::Chain; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
+				D.Count = 8; D.Damage = 240.0f; D.Range = 1400.0f; D.Status = ECBStatus::Chill; D.StatusPower = 3.0f;
 				return D;
 			}
 			default:
 			{
-				D.Id = TEXT("h_cadi"); D.Name = TEXT("Nazar De\u011Fmesin!"); D.Desc = TEXT("Lanetli ya\u011Fmur: ekip iyile\u015Fir, zombiler yava\u015Flar."); D.Color = Hex(0xb26bff); D.Cooldown = 36.00f;
+				D.Id = TEXT("h_cadi"); D.Name = TEXT("Saha Ameliyat\u0131"); D.Desc = TEXT("Acil m\u00FCdahale: ekip %30 iyile\u015Fir, yak\u0131ndaki zombiler sakinle\u015Ftirici gazla yava\u015Flar."); D.Color = Hex(0xb26bff); D.Cooldown = 36.00f;
 				D.Effect = ECBAbilityEffect::Heal; D.Anim = ECBAbilityAnim::Cast; D.AimRange = 0.0f;
 				D.Radius = 1000.0f; D.Amount = 0.30f; D.ZoneKind = ECBZoneKind::Cryo; D.ZoneRadius = 600.0f; D.ZoneDps = 37.5f; D.ZoneDur = 6.00f;
 				for (const TCHAR* L : { TEXT("NAZAR DE\u011EMES\u0130N!"), TEXT("Ma\u015Fallah deyin lan!"), TEXT("Kur\u015Fun d\u00F6kerim size!") }) D.Shouts.Add(L);

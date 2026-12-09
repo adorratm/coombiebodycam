@@ -76,7 +76,7 @@ public:
 	/** Chest bone the bodycam is clipped to */
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName CameraBone = TEXT("mixamorig:Spine2");
 	/** body mode: camera = chest bone + this offset in actor space (X forward, Z up) */
-	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector CameraBoneOffset = FVector(30.f, 0.f, 4.f);
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector CameraBoneOffset = FVector(30.f, 0.f, 15.f); // upper chest / collar: eye line closer to a standing adult
 	/** body mode: fine aim-space nudge after seating the grip in the palm (X along barrel) */
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FVector HandGripOffset = FVector(3.f, 0.f, 1.f);
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Body") FName HandBone = TEXT("mixamorig:RightHand");

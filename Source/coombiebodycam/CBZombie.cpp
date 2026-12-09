@@ -26,6 +26,8 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
+static TAutoConsoleVariable<float> CVarZombieHeight(TEXT("cb.zombie.Height"), 170.f, TEXT("standing height every zombie mesh is fitted to (before the kind scale)"));
+
 ACBZombie::ACBZombie()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -122,6 +124,23 @@ void ACBZombie::ApplyConfiguredMesh()
 		}
 	}
 	if (!HasRealMesh()) return;
+
+	// The zombie packs were authored at different sizes / pivots: some stood a head taller than the
+	// operators, some had their feet below the pivot and waded through the ground. Fit every mesh to the
+	// same standing height with its soles on the bottom of the capsule.
+	if (USkeletalMesh* SM = GetMesh()->GetSkeletalMeshAsset())
+	{
+		const FBoxSphereBounds B = SM->GetImportedBounds();
+		const float H = B.BoxExtent.Z * 2.f;
+		if (H > 40.f && H < 600.f)
+		{
+			const float FitHeight = CVarZombieHeight.GetValueOnGameThread();
+			const float K = FMath::Clamp(FitHeight / H, 0.4f, 2.5f);
+			GetMesh()->SetRelativeScale3D(FVector(K));
+			const float MinZ = B.Origin.Z - B.BoxExtent.Z;
+			GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - MinZ * K));
+		}
+	}
 
 	LoadedIdle = AnimIdle.LoadSynchronous();
 	LoadedWalk = AnimWalk.LoadSynchronous();
