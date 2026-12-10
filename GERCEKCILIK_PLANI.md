@@ -287,6 +287,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 15/14 | A15.5 collision audit+merge fix; A14.1 TickDash; 14.2 buff aksiyonları; 14.3/14.4 scale+CD. Derlendi 🧪 | Cursor |
 | 2026-12-11 | 16 | A16: `ACBVehicleAssist` pasif+aktif, jet alçak/görünür. Derlendi 🧪; Sketchfab modeller 16.4 👤 | Cursor |
 | 2026-12-11 | 17 | A17 Tab silah çarkı: radial HUD, slow-mo, scroll gated. Derlendi 🧪 | Cursor |
+| 2026-12-11 | 18 | A18 melee/V: hit-stop, kan, stagger, shove reach+chain. Derlendi 🧪 | Cursor |
 
 
 ---
@@ -438,10 +439,10 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 18 — Melee ve V vuruşu: his ve etki
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 18.1 | Vuruşta **hit-stop** (vuran tarafta 60–90 ms yavaşlama, sadece yerel) + kamera sarsıntısı + silahın zombide "takılması" | ⏳ | |
-| 18.2 | Zombi tepkisi: vuruş yönüne göre sendeleme animasyonu (soldan/sağdan/önden), ağır vuruşta yere düşme, sopa/balyozda geri savrulma | ⏳ | A19 ile ortak |
-| 18.3 | Efekt: kan sıçraması yönlü, kesici silahta yara izi (decal), kafaya ağır vuruşta parçalanma şansı | ⏳ | |
-| 18.4 | V: dirsek/dipçik FP animasyonu yeniden — kol gerçekten ileri çıksın, temas anında ekran darbesi; zombi 1–2 m geri itilsin ve 0,8 sn sersemlesin; arkadakileri de devirsin | ⏳ | Şu an "çok kötü ve işlevsiz" |
+| 18.1 | Vuruşta **hit-stop** (vuran tarafta 60–90 ms yavaşlama, sadece yerel) + kamera sarsıntısı + silahın zombide "takılması" | 🧪 | `BeginHitStop` 65–85ms + WeaponKick |
+| 18.2 | Zombi tepkisi: vuruş yönüne göre sendeleme animasyonu (soldan/sağdan/önden), ağır vuruşta yere düşme, sopa/balyozda geri savrulma | 🧪 | SideBias knock + uzun Stagger; tam anim A19 |
+| 18.3 | Efekt: kan sıçraması yönlü, kesici silahta yara izi (decal), kafaya ağır vuruşta parçalanma şansı | 🧪 | BloodFromHit + BloodSplat; kafa kopma A19 |
+| 18.4 | V: dirsek/dipçik FP animasyonu yeniden — kol gerçekten ileri çıksın, temas anında ekran darbesi; zombi 1–2 m geri itilsin ve 0,8 sn sersemlesin; arkadakileri de devirsin | 🧪 | reach 220, knock 900, arkadakiler; hit-stop |
 | 18.5 | Mixamo tam vücut klipleri FP kollara da uygulansın (sadece üst gövde) | ⏳ | |
 
 ## AŞAMA 19 — Zombiler: çeşitlilik, tutma/ısırma, hasar, parçalanma
