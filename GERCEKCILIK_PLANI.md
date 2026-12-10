@@ -285,6 +285,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 15 | A15.1 probe+snap_props; 15.6 MaxStepHeight/TryVault; 15.7 küçük prop collide. Derlendi 🧪; harita rebuild/probe fix 👤 | Cursor |
 | 2026-12-11 | 15 | A15.2–15.4: `ACBDoor`, bina kapı deliği, F aç/kapa, zombi kırma. Derlendi 🧪; map rebuild 👤 | Cursor |
 | 2026-12-11 | 15/14 | A15.5 collision audit+merge fix; A14.1 TickDash; 14.2 buff aksiyonları; 14.3/14.4 scale+CD. Derlendi 🧪 | Cursor |
+| 2026-12-11 | 16 | A16: `ACBVehicleAssist` pasif+aktif, jet alçak/görünür. Derlendi 🧪; Sketchfab modeller 16.4 👤 | Cursor |
 
 
 ---
@@ -382,7 +383,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 14.2 | Yetenek başına "his" puanı tablosu: hasar, kontrol, görsel şiddet, süre. Pasif kalanları (Avcı İşareti, Siper Al, Kan Hırsı, Adrenalin, Görmedin Beni gibi buff'lar) **görünür bir aksiyonla** güçlendir | 🧪 | Siper=kum torbası; Kan=lifesteal+kan; Avcı=işaret; Adrenalin=iğne VFX |
 | 14.3 | Seviye 1 ve 5 arasındaki farkı görünür yap (yarıçap, süre, ek efekt) | 🧪 | Scaled: power+20%/lvl, size+12%, time+10%, buff scale |
 | 14.4 | Bekleme süreleri yeniden: güçlü ama sık kullanılabilir yetenekler | 🧪 | base×0.68; dash/buff CD kısaltıldı |
-| 14.5 | Her karakterin 3 yeteneğinde en az 1 "ekranı dolduran" an olsun (patlama, araç, büyük alan) | ⏳ | A16 araçlı yardımcılarla |
+| 14.5 | Her karakterin 3 yeteneğinde en az 1 "ekranı dolduran" an olsun (patlama, araç, büyük alan) | 🧪 | B + pasif `ACBVehicleAssist` her operatörde |
 
 ## AŞAMA 15 — Dünya: havada kalan alanlar, kapılar, takılma
 | # | İş | Durum | Not |
