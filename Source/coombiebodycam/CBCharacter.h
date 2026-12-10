@@ -163,6 +163,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") int32 GetReserveAmmo() const { return Reserve.IsValidIndex(Slot) ? Reserve[Slot] : 0; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsReloading() const { return bReloading; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsDead() const { return bDead; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsGrabbed() const { return bGrabbed; }
+	float GetGrabEscape() const { return GrabEscape; }
+	/** A19.4: a zombie latches on; mash Space/F to break free. */
+	bool BeginGrab(class ACBZombie* Z);
+	void TickGrab(float Dt);
+	void MashGrabEscape();
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsAiming() const { return bAiming; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetDamageFlash() const { return DamageFlash; }
 	const FCBOperatorDef& GetOperatorDef() const { return OperatorDef; }
@@ -345,7 +351,7 @@ private:
 	TWeakObjectPtr<class ACBDoor> FocusDoor;
 	bool bInteractHeld = false;
 	float InteractHold = 0.f;
-	void OnInteractPressed(const FInputActionValue& Value) { bInteractHeld = true; }
+	void OnInteractPressed(const FInputActionValue& Value);
 	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; }
 	void UpdateInteract(float Dt);
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
@@ -404,6 +410,10 @@ private:
 	float WalkSpeed = 260.f;
 
 	bool bDead = false;
+	bool bGrabbed = false;
+	TWeakObjectPtr<class ACBZombie> Grabber;
+	float GrabEscape = 0.f;
+	float GrabNextHurt = 0.f;
 	bool bLobbyDormant = false;
 	bool bAiming = false;
 	bool bSprintHeld = false;

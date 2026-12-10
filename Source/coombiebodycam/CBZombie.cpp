@@ -595,6 +595,7 @@ void ACBZombie::Tick(float DeltaSeconds)
 	switch (State)
 	{
 	case ECBZombieState::Chase:
+		if (Target && Target->IsGrabbed()) break; // stand off while someone is biting
 		if (Dist <= Reach)
 		{
 			State = ECBZombieState::Windup;
@@ -923,11 +924,20 @@ void ACBZombie::TryStartSpecial(float Dist)
 void ACBZombie::ResolveAttack()
 {
 	if (!Target || Target->IsDead()) return;
+	if (Target->IsGrabbed()) return; // A19.4: only the grabber may hold; others wait
 	const float Dist = FVector::Dist(Target->GetActorLocation(), GetActorLocation());
 	const float Reach = Stats.AttackRange * FMath::Max(1.f, Stats.Scale * 0.8f) * 1.3f;
 
 	if (Dist <= Reach)
 	{
+		// rare latch: not tanks/bosses; chance scales down if player is healthy
+		const float GrabChance = (Kind == ECBZombieKind::Tank || Kind == ECBZombieKind::Boss || Kind == ECBZombieKind::Crawler) ? 0.f
+			: (0.08f + (Kind == ECBZombieKind::Runner ? 0.04f : 0.f));
+		if (GrabChance > 0.f && FMath::FRand() < GrabChance && Target->BeginGrab(this))
+		{
+			PlaySfx(TEXT("attack"), 1.f);
+			return;
+		}
 		UGameplayStatics::ApplyDamage(Target, Stats.Damage, GetController(), this, UDamageType::StaticClass());
 		if (Kind == ECBZombieKind::Tank || Kind == ECBZombieKind::Boss)
 		{
@@ -1150,6 +1160,18 @@ void ACBZombie::Sever(int32 Limb, const FVector& Dir)
 	const FName B = LimbBone(Limb);
 	if (B == NAME_None || bSevered[Limb]) return;
 	bSevered[Limb] = true;
+	// A19.5: missing leg → limp; missing arm → weaker claw
+	if (Limb >= 3)
+	{
+		Stats.MoveSpeed *= 0.52f;
+		if (UCharacterMovementComponent* Move = GetCharacterMovement())
+			Move->MaxWalkSpeed = Stats.MoveSpeed * ChillMult;
+	}
+	else if (Limb >= 1 && Limb <= 2)
+	{
+		Stats.Damage *= 0.65f;
+		Stats.AttackRange *= 0.85f;
+	}
 	const FVector At = GetMesh()->GetBoneLocation(B);
 	// the real limb flies off: a copy of the zombie mesh posed like the body this frame, with everything
 	// but the severed bone's subtree collapsed to a point (root scaled to 0.001, limb root scaled back up)

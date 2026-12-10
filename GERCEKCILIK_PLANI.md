@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A18.1–18.4 melee/V hissi derlendi; PIE 👤. Sıradaki: A19 (Mixamo 👤).
+> Son güncelleme: 2026-12-11 — A19.4 tutup ısırma + 19.5 topallama derlendi; Mixamo 19.1 👤. Sıradaki: A20.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -288,6 +288,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 16 | A16: `ACBVehicleAssist` pasif+aktif, jet alçak/görünür. Derlendi 🧪; Sketchfab modeller 16.4 👤 | Cursor |
 | 2026-12-11 | 17 | A17 Tab silah çarkı: radial HUD, slow-mo, scroll gated. Derlendi 🧪 | Cursor |
 | 2026-12-11 | 18 | A18 melee/V: hit-stop, kan, stagger, shove reach+chain. Derlendi 🧪 | Cursor |
+| 2026-12-11 | 19 | A19.4 grab/bite QTE; 19.5 limb speed/dmg. Derlendi 🧪; Mixamo 19.1 👤 | Cursor |
 
 
 ---
@@ -309,7 +310,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)** — 16.1–16.3 🧪; modeller/ses 16.4–16.5 ⏳
 8. **A17 Silah seçme çarkı (Tab)** — 17.1–17.4 🧪; 17.5 kısmi
 9. **A18 Melee + V vuruş hissi** — 18.1–18.4 🧪; 18.5 ⏳
-10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma**
+10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma** — 19.4/19.5 🧪; 19.1 Mixamo 👤
 11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri**
 12. **A21 Yeni silah modelleri (M4 kalitesinde)**
 13. **A22 Benim tespitlerim (teknik borç)**
@@ -451,9 +452,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 19.1 | Model çeşitliliği: şu an 3 Mixamo karakteri var → en az 10 farklı görünüm (polis, asker, sivil, işçi, doktor, itfaiyeci, kadın/erkek, şişman/zayıf) + renk/kir/kan varyasyonu | ⏳ | Mixamo karakterleri 👤 (oturum açık) |
 | 19.2 | Tipe özgü hareket: Runner koşar, Crawler sürünür, Tank ağır yürür, Stalker eğilerek gizlenir, Screamer çığlık atar | ⏳ | Mixamo zombi klipleri (Running Crawl, Mutant Run vb. zaten var) |
 | 19.3 | Saldırı çeşitliliği: tırmalama, ısırma, itme, atılma, tekmeleme (en az 4 klip, rastgele) | ⏳ | |
-| 19.4 | **Tutup ısırma:** yakındaki zombilerden yalnızca biri, düşük ve şansa bağlı bir olasılıkla oyuncuyu yakalar. Ekran sarsılır, kamera zombiye döner. Oyuncu tuşa art arda basarak kurtulur (QTE). Bu sırada diğer zombiler saldıramaz. Kurtulamazsa ağır hasar; Kasap/Ironclad gibi güçlü karakterler daha hızlı kurtulur | ⏳ | Mixamo "Zombie Biting", "Zombie Neck Bite" klipleri var |
-| 19.5 | Hasar tepkileri: vurulan bölgeye göre (kafa, gövde, bacak) — bacaktan vurulan topallar/düşer, kol kopunca tek kolla saldırır | ⏳ | |
-| 19.6 | Parçalanma: kol/bacak/kafa kopması + kesik yerde kan/et dokusu, sürünen gövde; ağır silahlarda (pompalı, balyoz) daha sık | ⏳ | Mevcut kopma sistemi var, görsel kalitesi artırılacak |
+| 19.4 | **Tutup ısırma:** yakındaki zombilerden yalnızca biri, düşük ve şansa bağlı bir olasılıkla oyuncuyu yakalar. Ekran sarsılır, kamera zombiye döner. Oyuncu tuşa art arda basarak kurtulur (QTE). Bu sırada diğer zombiler saldıramaz. Kurtulamazsa ağır hasar; Kasap/Ironclad gibi güçlü karakterler daha hızlı kurtulur | 🧪 | `BeginGrab` + Space/F mash; HUD bar; diğer zombiler bekler |
+| 19.5 | Hasar tepkileri: vurulan bölgeye göre (kafa, gövde, bacak) — bacaktan vurulan topallar/düşer, kol kopunca tek kolla saldırır | 🧪 | Sever bacak→%52 hız; kol→hasar×0.65 |
+| 19.6 | Parçalanma: kol/bacak/kafa kopması + kesik yerde kan/et dokusu, sürünen gövde; ağır silahlarda (pompalı, balyoz) daha sık | 🧪 | mevcut Sever/gib; görsel polish ⏳ |
 | 19.7 | Yeni yetenekler: kapı kıran Tank, duvardan tırmanan Runner, ölüleri kaldıran Screamer, oyuncuyu tutup sürükleyen Hooker (web'deki gibi) | ⏳ | |
 | 19.8 | Ses çeşitliliği: tipe göre hırıltı, saldırı çığlığı, ölüm sesi | ⏳ | |
 

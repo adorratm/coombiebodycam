@@ -742,6 +742,79 @@ void ACBCharacter::BeginHitStop(float Milliseconds)
 	CustomTimeDilation = 0.08f;
 }
 
+bool ACBCharacter::BeginGrab(ACBZombie* Z)
+{
+	if (!Z || bDead || bGrabbed || bLobbyDormant) return false;
+	if (Abilities && Abilities->IsInvulnerable()) return false;
+	bGrabbed = true;
+	Grabber = Z;
+	GrabEscape = 0.15f;
+	GrabNextHurt = GetWorld()->GetTimeSeconds() + 0.45f;
+	HitShake = 1.f;
+	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.9f, 0.7f);
+	SetRadioSubtitle(TEXT("SEN"), TEXT("B\u0131rak lan! Space / F!"), 1.8f);
+	return true;
+}
+
+void ACBCharacter::MashGrabEscape()
+{
+	if (!bGrabbed) return;
+	// stronger operators break free faster
+	float Mash = 0.12f;
+	switch (Operator)
+	{
+	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.20f; break;
+	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.16f; break;
+	default: break;
+	}
+	GrabEscape = FMath::Min(1.f, GrabEscape + Mash);
+	HitShake = FMath::Max(HitShake, 0.35f);
+	UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.35f, 1.4f);
+}
+
+void ACBCharacter::TickGrab(float Dt)
+{
+	if (!bGrabbed) return;
+	ACBZombie* Z = Grabber.Get();
+	if (!Z || Z->IsDead() || bDead)
+	{
+		bGrabbed = false;
+		Grabber.Reset();
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	// tug toward the zombie, look at it
+	const FVector ToZ = (Z->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	AddMovementInput(ToZ, 0.35f);
+	if (Controller)
+	{
+		const FRotator Want = ToZ.Rotation();
+		FRotator Cur = Controller->GetControlRotation();
+		const float YawDelta = FMath::FindDeltaAngleDegrees(Cur.Yaw, Want.Yaw);
+		Cur.Yaw += FMath::Clamp(YawDelta, -240.f * Dt, 240.f * Dt);
+		Cur.Pitch = FMath::FInterpTo(Cur.Pitch, -8.f, Dt, 4.f);
+		Controller->SetControlRotation(Cur);
+	}
+	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.045f);
+	if (Now >= GrabNextHurt)
+	{
+		GrabNextHurt = Now + 0.55f;
+		TakeDamage(8.f, FDamageEvent(), Z->GetController(), Z);
+		HitShake = 1.f;
+		ACBVfx::BloodFromHit(this, GetActorLocation() + FVector(0.f, 0.f, 60.f), -ToZ, this, 0.7f);
+	}
+	if (GrabEscape >= 1.f)
+	{
+		bGrabbed = false;
+		Grabber.Reset();
+		Z->Stagger(1.1f);
+		Z->ApplyKnock(-ToZ * 500.f + FVector(0.f, 0.f, 180.f));
+		BeginHitStop(50.f);
+		HitShake = 0.7f;
+		UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.8f, 0.75f);
+	}
+}
+
 void ACBCharacter::ShoveHit()
 {
 	UWorld* World = GetWorld();
@@ -1089,6 +1162,7 @@ void ACBCharacter::OnSprintReleased(const FInputActionValue& Value) { bSprintHel
 void ACBCharacter::OnJumpPressed(const FInputActionValue& Value)
 {
 	if (bDead) return;
+	if (bGrabbed) { MashGrabEscape(); return; }
 	if (TryVault()) return;
 	Jump();
 	if (BodyAnim && AnimJump.Get() && GetCharacterMovement()->IsMovingOnGround()) BodyAnim->PlayAction(AnimJump.Get(), 1.2f, false, 0.08f, 0.25f);
@@ -1100,6 +1174,12 @@ void ACBCharacter::OnCrouchToggle(const FInputActionValue& Value)
 {
 	if (bDead) return;
 	if (bIsCrouched) UnCrouch(); else Crouch();
+}
+
+void ACBCharacter::OnInteractPressed(const FInputActionValue& Value)
+{
+	if (bGrabbed) { MashGrabEscape(); return; }
+	bInteractHeld = true;
 }
 
 void ACBCharacter::OnReload(const FInputActionValue& Value) { StartReload(); }
@@ -1300,7 +1380,7 @@ void ACBCharacter::PlayAbilityAnim(ECBAbilityAnim Anim)
 
 bool ACBCharacter::CanFire() const
 {
-	if (bLobbyDormant || bDead || bReloading || IsSprinting() || Weapon.bMelee) return false;
+	if (bLobbyDormant || bDead || bGrabbed || bReloading || IsSprinting() || Weapon.bMelee) return false;
 	if (GetWorld()->GetTimeSeconds() < SwitchEndTime) return false;
 	if (bJammed || HandAct == ECBHandAct::Jam || HandAct == ECBHandAct::Radio || HandAct == ECBHandAct::Throw
 		|| HandAct == ECBHandAct::Bolt || HandAct == ECBHandAct::Pump || HandAct == ECBHandAct::Shout) return false;
@@ -1879,6 +1959,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		HitStopUntil = -1.f;
 		CustomTimeDilation = 1.f;
 	}
+	TickGrab(DeltaSeconds);
 	// A16.2: passive vehicle flyby / road help on a per-operator interval
 	if (!bDead && !bLobbyDormant && Now >= NextPassiveAssist)
 	{

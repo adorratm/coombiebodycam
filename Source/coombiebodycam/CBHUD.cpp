@@ -257,6 +257,17 @@ void ACBHUD::DrawHUD()
 		}
 	}
 
+	// ---- A19.4 grab / bite QTE ----
+	if (Player->IsGrabbed() && !Player->IsDead())
+	{
+		const float G = Player->GetGrabEscape();
+		DrawRect(FLinearColor(0.25f, 0.02f, 0.02f, 0.45f), 0.f, 0.f, SX, SY);
+		DrawCentered(TEXT("ISIRILIYORSUN — Space / F!"), SX * 0.5f, SY * 0.42f, FLinearColor(1.f, 0.35f, 0.25f, 1.f), Large, 1.15f * UI);
+		const float BW = 320.f * UI;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), SX * 0.5f - BW * 0.5f, SY * 0.5f, BW, 14.f * UI);
+		DrawRect(FLinearColor(1.f, 0.55f, 0.15f, 0.95f), SX * 0.5f - BW * 0.5f, SY * 0.5f, BW * FMath::Clamp(G, 0.f, 1.f), 14.f * UI);
+	}
+
 	// ---- A17 Tab weapon wheel ----
 	if (Player->IsWeaponWheelOpen() || Player->GetWeaponWheelAlpha() > 0.02f)
 	{
