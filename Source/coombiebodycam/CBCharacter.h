@@ -327,6 +327,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> IA_Support;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Interact;
 	TWeakObjectPtr<class ACBInteractable> FocusInteract;
+	TWeakObjectPtr<class ACBDoor> FocusDoor;
 	bool bInteractHeld = false;
 	float InteractHold = 0.f;
 	void OnInteractPressed(const FInputActionValue& Value) { bInteractHeld = true; }

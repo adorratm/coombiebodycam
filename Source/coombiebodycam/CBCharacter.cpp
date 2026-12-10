@@ -9,6 +9,7 @@
 #include "CBVfx.h"
 #include "CBWeaponModels.h"
 #include "CBSupport.h"
+#include "CBDoor.h"
 #include "CBInteractable.h"
 #include "CBDroppedMag.h"
 #include "CBPropActor.h"
@@ -2746,41 +2747,77 @@ void ACBCharacter::GiveWeapon(int32 SlotIdx, const FCBWeaponStats& W)
 
 FString ACBCharacter::GetInteractPrompt() const
 {
+	if (FocusDoor.IsValid()) return FocusDoor->GetPrompt();
 	return FocusInteract.IsValid() ? FocusInteract->GetPrompt() : FString();
 }
 
 void ACBCharacter::UpdateInteract(float Dt)
 {
-	ACBInteractable* Best = nullptr;
+	ACBInteractable* BestPickup = nullptr;
+	ACBDoor* BestDoor = nullptr;
+	float BestPickupScore = -1.f;
+	float BestDoorScore = -1.f;
 	if (!bDead && !bLobbyDormant && GetWorld())
 	{
 		const FVector Eye = Camera->GetComponentLocation();
 		const FVector Fwd = Camera->GetForwardVector();
-		float BestScore = 0.f;
+		auto ScoreActor = [&](const FVector& Loc, float MaxD) -> float
+		{
+			const FVector To = Loc - Eye;
+			const float D = To.Size();
+			if (D > MaxD) return -1.f;
+			const float Facing = FVector::DotProduct(To.GetSafeNormal(), Fwd);
+			if (Facing < 0.35f) return -1.f;
+			return Facing * 2.f - D / MaxD;
+		};
 		for (TActorIterator<ACBInteractable> It(GetWorld()); It; ++It)
 		{
-			const FVector To = It->GetActorLocation() + FVector(0.f, 0.f, 50.f) - Eye;
-			const float D = To.Size();
-			if (D > 260.f) continue;
-			const float Facing = FVector::DotProduct(To.GetSafeNormal(), Fwd);
-			if (Facing < 0.35f) continue;
-			const float Score = Facing * 2.f - D / 260.f;
-			if (!Best || Score > BestScore) { Best = *It; BestScore = Score; }
+			const float Score = ScoreActor(It->GetActorLocation() + FVector(0.f, 0.f, 50.f), 260.f);
+			if (Score > BestPickupScore) { BestPickup = *It; BestPickupScore = Score; }
 		}
-	}
-	if (Best != FocusInteract.Get()) InteractHold = 0.f;
-	FocusInteract = Best;
-	if (Best && bInteractHeld && Best->CanUse(this) && !bReloading)
-	{
-		InteractHold += Dt / FMath::Max(0.2f, Best->GetHoldTime());
-		if (InteractHold >= 1.f)
+		for (TActorIterator<ACBDoor> It(GetWorld()); It; ++It)
 		{
-			Best->Use(this);
-			InteractHold = 0.f;
-			bInteractHeld = false;
+			if (It->IsBroken()) continue;
+			const FVector DoorMid = It->GetActorLocation() + It->GetActorRightVector() * 65.f + FVector(0.f, 0.f, 100.f);
+			const float Score = ScoreActor(DoorMid, 220.f);
+			if (Score > BestDoorScore) { BestDoor = *It; BestDoorScore = Score; }
 		}
 	}
-	else if (!bInteractHeld) InteractHold = 0.f;
+	const bool bPreferDoor = BestDoor && BestDoorScore >= BestPickupScore;
+	if (bPreferDoor)
+	{
+		if (BestDoor != FocusDoor.Get()) InteractHold = 0.f;
+		FocusDoor = BestDoor;
+		FocusInteract = nullptr;
+		if (bInteractHeld && BestDoor->CanUse(this) && !bReloading)
+		{
+			InteractHold += Dt / FMath::Max(0.15f, BestDoor->GetHoldTime());
+			if (InteractHold >= 1.f)
+			{
+				BestDoor->Use(this);
+				InteractHold = 0.f;
+				bInteractHeld = false;
+			}
+		}
+		else if (!bInteractHeld) InteractHold = 0.f;
+	}
+	else
+	{
+		if (BestPickup != FocusInteract.Get()) InteractHold = 0.f;
+		FocusInteract = BestPickup;
+		FocusDoor = nullptr;
+		if (BestPickup && bInteractHeld && BestPickup->CanUse(this) && !bReloading)
+		{
+			InteractHold += Dt / FMath::Max(0.2f, BestPickup->GetHoldTime());
+			if (InteractHold >= 1.f)
+			{
+				BestPickup->Use(this);
+				InteractHold = 0.f;
+				bInteractHeld = false;
+			}
+		}
+		else if (!bInteractHeld) InteractHold = 0.f;
+	}
 }
 
 // ------------------------------------------------------------------ authored FP kit (arms + rifle + anims)

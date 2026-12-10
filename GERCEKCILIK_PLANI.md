@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A15.1/15.6/15.7 kodlandı; harita rebuild + probe fix 👤. Sıradaki: A15.2–15.5 (kapı/iç hacim).
+> Son güncelleme: 2026-12-11 — A15.2–15.4 kapı/delik/zombi kırma kodlandı; harita rebuild 👤. Sıradaki: A15.5 veya A14.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -299,7 +299,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 2. **A11 Sesler** — 11.1–11.3/11.5/11.6 kodlandı + derlendi 🧪 (11.4/11.7 ⏳)
 3. **A12 Gece aydınlatması** — 12.1/12.2/12.3/12.5/12.6 derlendi 🧪 (harita rebuild 👤, 12.4/12.7/12.8 ⏳)
 4. **A13 Pompalı tek tek doldurma + iptal** — 13.1–13.3 derlendi 🧪 (PIE 👤); 13.4 ⏭️
-5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1/15.6/15.7 🧪; 15.2–15.5 ⏳; rebuild 👤
+5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1–15.4/15.6/15.7 🧪; 15.5 ⏳; rebuild 👤
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi**
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)**
 8. **A17 Silah seçme çarkı (Tab)**
@@ -386,9 +386,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | # | İş | Durum | Not |
 |---|---|---|---|
 | 15.1 | **Havada kalan zemin/objeler:** her harita için zemin sondası — altında zemin olmayan parçaları bul, ya indir ya sil (`cb_ground_probe.py` genişletilecek) | 🧪 | harita geneli `floating_report.txt`; `fix` ile snap; `snap_props` folder sweep. Rebuild 👤 |
-| 15.2 | **Bina içleri:** binalar şu an içi boş kabuk ve çarpışmasız/delik — giriş kapısı olan binalara gerçek iç hacim (en azından zemin katı), duvar çarpışması | ⏳ | `op_building` |
-| 15.3 | **Açılır kapılar:** F ile aç/kapat (menteşeli, animasyonlu), kilitli olanlar kırılabilir | ⏳ | Yeni `ACBDoor` sınıfı |
-| 15.4 | Zombiler kapı açamaz ama **kırabilir** (kapının canı var, vurma sesi + kapı sallanması), açık bırakılan kapıdan girer. Navmesh kapıya göre dinamik | ⏳ | NavMesh dinamik modifier |
+| 15.2 | **Bina içleri:** binalar şu an içi boş kabuk ve çarpışmasız/delik — giriş kapısı olan binalara gerçek iç hacim (en azından zemin katı), duvar çarpışması | 🧪 | `op_building` kapı yüzünde gerçek boşluk + iç zemin; rebuild 👤 |
+| 15.3 | **Açılır kapılar:** F ile aç/kapat (menteşeli, animasyonlu), kilitli olanlar kırılabilir | 🧪 | `ACBDoor` F-toggle, kilit zorlama, mentşe yaw |
+| 15.4 | Zombiler kapı açamaz ama **kırabilir** (kapının canı var, vurma sesi + kapı sallanması), açık bırakılan kapıdan girer. Navmesh kapıya göre dinamik | 🧪 | stuck→`ApplyDamage` kapıya; collision nav affect. Tam NavModifier ⏳ |
 | 15.5 | Oyuncu ve zombi duvarlardan geçemesin (çarpışma denetimi script'i) | ⏳ | |
 | 15.6 | **Takılma:** üzerinden atlanabilecek yükseklikteki (≤ 45 cm) eşyalar: "step up" yüksekliği + otomatik tırmanma (vault) — alçak engelin önünde Space = üstünden geç | 🧪 | `MaxStepHeight=45` + `TryVault` 45–110 cm |
 | 15.7 | Küçük eşyalarda (çöp, teneke, kasa) çarpışmayı kapat veya basit kutuya çevir (karmaşık çarpışma takılmaya yol açıyor) | 🧪 | PROPS collide=False (trash/hydrant/lpg…); probe `fix` coll_off |

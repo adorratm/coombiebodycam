@@ -1554,18 +1554,57 @@ class Level(object):
             px, pz = P(lx, lz)
             self.track(group, self.box(px, ly, pz, max(0.01, bw), max(0.01, bh), max(0.01, bd), rot, mat, collide, "Buildings"))
 
-        # ---- shell
-        for lx, lz, pw, pd in ((0, D / 2 - t / 2, W, t), (0, -D / 2 + t / 2, W, t), (W / 2 - t / 2, 0, t, D - 2 * t), (-W / 2 + t / 2, 0, t, D - 2 * t)):
-            B(lx, h / 2, lz, pw, h, pd, wall, True, "buildings")
-        B(0, 0.12, 0, max(0.2, W - 2.4 * t), 0.2, max(0.2, D - 2.4 * t), wall, True, "buildings")
-        B(0, 0.35, 0, W + 0.35, 0.7, D + 0.35, ledge, True, "buildings")
-
         floor_h = 3.1
         floors = max(1, int(h / floor_h + 0.2))
         # each face: (centre lx, lz, along-x?, outward sign, length)
         faces = [(0.0, D / 2, True, 1.0, W), (0.0, -D / 2, True, -1.0, W), (W / 2, 0.0, False, 1.0, D), (-W / 2, 0.0, False, -1.0, D)]
         shop = h < 9.5 and rng.random() < 0.45
         door_face = rng.randrange(4)
+        door_w, door_h = 1.35, 2.35
+        door_u = 0.0
+        # door bay centre along the chosen face (same as facade loop: middle bay)
+        _flen = faces[door_face][4]
+        _bays = max(1, int((_flen - 1.0) / 3.0))
+        _bay_w = (_flen - 1.0) / _bays
+        door_u = -_flen / 2 + 0.5 + _bay_w * (_bays // 2 + 0.5)
+
+        # ---- shell (A15.2: cut a real door gap on door_face so the interior is enterable)
+        for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
+            if along_x:
+                wall_lz = cz - sign * (t / 2)
+                if fi != door_face:
+                    B(0, h / 2, wall_lz, W, h, t, wall, True, "buildings")
+                else:
+                    left = door_u - door_w / 2
+                    right = door_u + door_w / 2
+                    # left / right jambs
+                    if left + length / 2 > 0.2:
+                        lw = left - (-length / 2)
+                        B((-length / 2 + left) / 2, h / 2, wall_lz, max(0.15, lw), h, t, wall, True, "buildings")
+                    if length / 2 - right > 0.2:
+                        rw = length / 2 - right
+                        B((right + length / 2) / 2, h / 2, wall_lz, max(0.15, rw), h, t, wall, True, "buildings")
+                    # lintel above the opening
+                    lh = max(0.3, h - door_h)
+                    B(door_u, door_h + lh / 2, wall_lz, door_w + 0.08, lh, t, wall, True, "buildings")
+            else:
+                wall_lx = cx - sign * (t / 2)
+                if fi != door_face:
+                    B(wall_lx, h / 2, 0, t, h, D - 2 * t, wall, True, "buildings")
+                else:
+                    left = door_u - door_w / 2
+                    right = door_u + door_w / 2
+                    if left + length / 2 > 0.2:
+                        lw = left - (-length / 2)
+                        B(wall_lx, h / 2, (-length / 2 + left) / 2, t, h, max(0.15, lw), wall, True, "buildings")
+                    if length / 2 - right > 0.2:
+                        rw = length / 2 - right
+                        B(wall_lx, h / 2, (right + length / 2) / 2, t, h, max(0.15, rw), wall, True, "buildings")
+                    lh = max(0.3, h - door_h)
+                    B(wall_lx, door_h + lh / 2, door_u, t, lh, door_w + 0.08, wall, True, "buildings")
+
+        B(0, 0.12, 0, max(0.2, W - 2.4 * t), 0.2, max(0.2, D - 2.4 * t), wall, True, "buildings")
+        B(0, 0.35, 0, W + 0.35, 0.7, D + 0.35, ledge, True, "buildings")
         for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
             def F(u, out):
                 """u along the face, out = metres outward from the wall surface"""
@@ -1609,16 +1648,32 @@ class Level(object):
                     u = -length / 2 + 0.5 + bay_w * (bi + 0.5)
                     if fl == 0:
                         if fi == door_face and bi == bays // 2:
-                            # entrance: dark opening, frame, canopy, step
-                            FB(u, 1.15, 0.02, 1.25, 2.3, 0.06, dark)
-                            FB(u - 0.68, 1.2, 0.05, 0.12, 2.4, 0.1, frame)
-                            FB(u + 0.68, 1.2, 0.05, 0.12, 2.4, 0.1, frame)
-                            FB(u, 2.42, 0.05, 1.5, 0.14, 0.1, frame)
-                            FB(u, 2.75, 0.55, 2.0, 0.1, 1.1, metal)
+                            # A15.2/15.3: real hole already cut in shell — frame, canopy, step + hinged ACBDoor
+                            FB(u - door_w / 2 - 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
+                            FB(u + door_w / 2 + 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
+                            FB(u, door_h + 0.07, 0.05, door_w + 0.3, 0.14, 0.1, frame)
+                            FB(u, door_h + 0.4, 0.55, 2.0, 0.1, 1.1, metal)
                             FB(u, 0.08, 0.45, 1.8, 0.16, 0.9, ledge, True, "buildings")
-                            FP(u, 2.95, 0.05, "wall_lamp")
+                            FP(u, door_h + 0.6, 0.05, "wall_lamp")
                             if rng.random() < 0.5:
-                                FP(u + 1.3, 3.1, 0.05, "sec_cam")
+                                FP(u + 1.3, door_h + 0.75, 0.05, "sec_cam")
+                            # hinge on the left jamb (looking outward); leaf swings on +right
+                            hx, hz = F(u - door_w / 2, 0.02)
+                            wx, wz = P(hx, hz)
+                            nx, nz = (0.0, sign) if along_x else (sign, 0.0)
+                            # outward in layout space, then UE axes
+                            ox = nx * c + nz * s_
+                            oz = -nx * s_ + nz * c
+                            door_rot = unreal.MathLibrary.make_rot_from_xz(to_ue_dir(ox, 0.0, oz), to_ue_dir(0.0, 1.0, 0.0))
+                            door_cls = unreal.load_class(None, "/Script/coombiebodycam.CBDoor")
+                            if door_cls:
+                                door = eas.spawn_actor_from_class(door_cls, to_ue(wx, 0.0, wz), door_rot)
+                                if door:
+                                    door.set_folder_path("Buildings/Doors")
+                                    try:
+                                        door.configure(door_w * CM, door_h * CM, rng.random() < 0.25)
+                                    except Exception as ex:  # noqa
+                                        log("door configure failed: %s" % ex)
                             continue
                         if shop and along_x:
                             # roll-down shutter shopfront with a sign band (real shutter model when imported)

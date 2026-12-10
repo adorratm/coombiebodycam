@@ -1,6 +1,7 @@
 #include "CBZombie.h"
 
 #include "CBCharacter.h"
+#include "CBDoor.h"
 #include "CBGameMode.h"
 #include "CBAudio.h"
 #include "CBFx.h"
@@ -660,6 +661,14 @@ void ACBZombie::UpdateChase(float Dt, float Dist)
 			SideStepUntil = Now + 1.2f;
 			const FVector Fwd = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 			TryClimb(Fwd);
+			// A15.4: bash closed doors instead of stalling forever
+			for (TActorIterator<ACBDoor> It(GetWorld()); It; ++It)
+			{
+				if (!It->BlocksPassage()) continue;
+				if (FVector::Dist(GetActorLocation(), It->GetActorLocation()) > 220.f) continue;
+				UGameplayStatics::ApplyDamage(*It, Stats.Damage * 1.8f, GetController(), this, UDamageType::StaticClass());
+				break;
+			}
 		}
 		StuckCheckLocation = GetActorLocation();
 		NextStuckCheck = Now + 1.f;
