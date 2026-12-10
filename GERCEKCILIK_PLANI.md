@@ -59,7 +59,7 @@ Hedef: tabancalar göğüs-çene arası, kollar doğal; uzun silahlar omuzda.
 | 1.2 | Tabanca: hip konumu ~8–12 cm aşağı ve hafif içeri, iki el (Weaver/izometrik) tutuş, destek eli kabzayı sarar | `CBGunHold.cpp`, `CBCharacter.cpp` | 🧪 | tabanca hip konumu 5,5 cm aşağı, 2 cm ileri; canlı ayar `cb.fp.Hold` |
 | 1.3 | Koşarken "low ready" (namlu aşağı), yaklaşınca duvara değme (wall-block) ile silah geri çekilir | `CBCharacter.cpp` | 🧪 | koşu low-ready zaten vardı; **duvar engeli eklendi**: kameranın önünde 55/85 cm içinde duvar varsa silah geri çekilip 38° aşağı iner (`WallAlpha`) |
 | 1.4 | ADS geçişinde nişangah hattı korunur (mevcut kalibrasyon bozulmamalı) | | 🧪 | ADS kodu değişmedi; PIE kontrolü bekliyor |
-| 1.5 | PIE testi: 24 silahın hepsi hip + ADS + koşu ekran görüntüsü | ekran slotu | 👤 | derleme + PIE için ekran slotu gerekiyor |
+| 1.5 | PIE testi: 24 silahın hepsi hip + ADS + koşu ekran görüntüsü | ekran slotu | 👤 | derlendi ✅; oyunda deneme (Play) senden |
 
 **Kabul:** Hiçbir tabanca hip pozisyonunda ekranın üst yarısına taşmıyor; iki el de kadrajda.
 
@@ -87,7 +87,7 @@ Mixamo animasyonları **tam vücut 3. şahıs** içindir. FP kollar için iki yo
 | 2.1 | Mixamo hesabına built-in browser'da giriş (şifreyi sen girersin, ben görmem) | ✅ | Mixamo girişi yapıldı (kullanıcı) |
 | 2.2 | Her animasyonu FBX, **"Without Skin"**, 30 fps, "In Place" açık indirme → `SourceArt/Mixamo/Player/` | ✅ | 12 animasyon indirildi → `SourceArt/Mixamo/Player/` (Y Bot, without skin, 30 fps): rifle reload, elbow, stab, slash, power/down slash, bat swing, throw, kneel, rifle/pistol idle, dying |
 | 2.3 | Mixamo'da karşılığı olmayanlar için yedek kaynak: Fab (UE ücretsiz paketler — ör. Game Animation Sample / Lyra), Quaternius CC0 | ✅ | Poly Haven 44 model + Sketchfab 10 model (kalkan, testere, alev makinesi, taser, FPV/keşif dronu, C4, gaz maskesi, Ka-Bar, UH-1) → `SourceArt/Sketchfab/` (`CREDITS.md`) |
-| 2.4 | `cb_import_player_anims.py`: toplu import + retarget (Mixamo → Rocketbox tam vücut, Mixamo → FP kol) + kök hareket temizleme | 🧪 | `cb_mixamo_myretarget.py`: Mixamo → Rocketbox kemik kemik retarget (Lyra script'iyle aynı yöntem), tüm 12 operatöre |
+| 2.4 | `cb_import_player_anims.py`: toplu import + retarget (Mixamo → Rocketbox tam vücut, Mixamo → FP kol) + kök hareket temizleme | ✅ | `cb_mixamo_myretarget.py` 12 operatörün hepsine 12 klip üretti (`/Game/CB/Operators/op_*/Mixamo/op_*_mx_*`); oyunda V = mx_elbow, melee = mx_stab / mx_slash / mx_bat_swing / mx_down_slash (ağır: mx_power_slash), fırlatma = mx_throw |
 | 2.5 | Anim Notify'lar: `MagOut`, `MagIn`, `BoltRelease`, `MeleeHitStart/End`, `ThrowRelease`, `ElbowHit` | 🧪 | notify yerine zamanlayıcılar: dirsek teması 0,17 sn; melee teması salınımın %36 noktası; şarjör çıkışı t=0,12, takılması t=0,66 |
 
 ---
@@ -109,7 +109,7 @@ Gerçek şarjör çıkarma/takma için şarjörün **ayrı bir parça** olması 
 | 3.4 | Ses: her aşama için ayrı ses (mag out, mag in, slide, pump) — CC0 Free Firearm Library'den | `CBAudio` | ✅ | gerçek ses: şarjör çıkarma / takma / sürgü-kurma kolu (tabanca ve tüfek ayrı), CC0 OpenGameArt kayıtlarından kesildi |
 | 3.5 | Düşen şarjörler yerde 20 sn kalır, sonra kaybolur (opti: en fazla 12 adet) | | ✅ | `ACBDroppedMag`: fizikli kutu, 20 sn ömür, en fazla 12 adet |
 | 3.6 | HUD: reload sırasında şarjör ikonu, "son şarjör" uyarısı | `CBHUD.cpp` | ⏭️ | HUD'da zaten ŞARJÖR DEĞİŞİYOR yazısı ve az mermi rengi var |
-| 3.7 | PIE testi: 24 silah × (taktik + boş) reload | ekran slotu | 👤 | editörde `cb_build_world.py` çalıştırılıp Parts import edilmeli, sonra PIE |
+| 3.7 | PIE testi: 24 silah × (taktik + boş) reload | ekran slotu | 👤 | Parts editöre aktarıldı ✅; oyunda deneme (Play) senden |
 
 **Kabul:** Her silahta şarjör (veya fişek) fiziksel olarak çıkıyor ve takılıyor; mermi sayısı `MagIn` notify'ında artıyor, animasyon yarıda kesilirse eksik mermi yüklenmiyor.
 
@@ -211,7 +211,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 7.6 | Ağaçlar / bitki örtüsü: gerçek foliage (Megascans ücretsiz) | | 🧪 | koni ağaçlar yerine gerçek `pine_tree_01` / `fir_tree_01` (karlı haritada köknar), web ağaç boyuna ölçekli |
 | 7.7 | Test arenası (`SpawnBlock` konteynerleri) gerçek konteyner modeline | `CBGameMode.cpp` | ⏭️ | test arenası sadece harita yokken açılıyor |
 | 7.8 | Performans: Nanite açık mesh'ler, HISM, LOD; hedef Kalite ayarında 60+ FPS | | ⏳ | harita yeniden kurulduktan sonra ölçülecek |
-| 7.9 | Sıra: City → Hospital → Fortress → kalan 17 harita | | 👤 | editörde `REBUILD_MAPS = True` ile haritaları yeniden kur |
+| 7.9 | Sıra: City → Hospital → Fortress → kalan 17 harita | | 🔄 | City yeniden kuruldu ✅ (gerçek ağaç, çuval, kepenk, klima, sokak eşyası). Diğer 19 harita için: `echo <harita_id> > Saved/cb_run_build.flag` (editör açıkken çalışır) |
 
 ---
 
@@ -238,11 +238,11 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 9 — Test, performans, teslim
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 9.1 | 48 yetenek × seviye 1 ve 5 hatasız çalışıyor | ⏳ | |
-| 9.2 | 3 yetenek aynı anda + 40 zombi: Kalite ayarında 60+ FPS | ⏳ | |
+| 9.1 | 48 yetenek × seviye 1 ve 5 hatasız çalışıyor | 👤 | oyunda deneme gerekiyor |
+| 9.2 | 3 yetenek aynı anda + 40 zombi: Kalite ayarında 60+ FPS | 👤 | oyunda deneme gerekiyor (çam ağaçları çok detaylı: FPS düşerse ilk bakılacak yer) |
 | 9.3 | Önce/sonra ekran görüntüleri `design/screens/after/` | ⏳ | |
 | 9.4 | README ve kontroller güncellenir | ✅ | README kontrol satırı güncellendi |
-| 9.5 | Son commit + push | ✅ | `f12ea48` main'e gönderildi (adorratm/coombiebodycam) |
+| 9.5 | Son commit + push | ✅ | GitHub main: `493247b` |
 
 ---
 
@@ -275,3 +275,4 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 2 | Mixamo 12 animasyon + retarget script'i; Sketchfab 10 model; şarjör sesleri |
 | 2026-12-10 | 6 | Elde tutulan ekipman (kalkan, alev makinesi, testere, taser, maske), uçan FPV dron ve helikopter, gerçek keşif dronu, C4, alev konisi, gaz maskesi ekranı, kanca ipi |
 | 2026-12-10 | 7 | Bina cephelerinde gerçek kepenk, klima, lamba, kamera |
+| 2026-12-10 | 9 | Editör içe aktarması bitti: Poly Haven 44 + Sketchfab 10 model + şarjör parçaları; City yeniden kuruldu; Mixamo 12 klip × 12 operatör. Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` (`city`, `nomaps`, `mixamo`, `py:<script>`). Son derleme başarılı, GitHub'a gönderildi |
