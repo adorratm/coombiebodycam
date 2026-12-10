@@ -284,6 +284,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 13 | A13 pompalı: `TickTubeReload` fişek başına +1, ateş→`InterruptTubeReload` (+pompa), kutu şarjör `!bPump` aynı. Derlendi 🧪 PIE 👤 | Cursor |
 | 2026-12-11 | 15 | A15.1 probe+snap_props; 15.6 MaxStepHeight/TryVault; 15.7 küçük prop collide. Derlendi 🧪; harita rebuild/probe fix 👤 | Cursor |
 | 2026-12-11 | 15 | A15.2–15.4: `ACBDoor`, bina kapı deliği, F aç/kapa, zombi kırma. Derlendi 🧪; map rebuild 👤 | Cursor |
+| 2026-12-11 | 15/14 | A15.5 collision audit+merge fix; A14.1 TickDash; 14.2 buff aksiyonları; 14.3/14.4 scale+CD. Derlendi 🧪 | Cursor |
 
 
 ---
@@ -390,7 +391,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 15.2 | **Bina içleri:** binalar şu an içi boş kabuk ve çarpışmasız/delik — giriş kapısı olan binalara gerçek iç hacim (en azından zemin katı), duvar çarpışması | 🧪 | `op_building` kapı yüzünde gerçek boşluk + iç zemin; rebuild 👤 |
 | 15.3 | **Açılır kapılar:** F ile aç/kapat (menteşeli, animasyonlu), kilitli olanlar kırılabilir | 🧪 | `ACBDoor` F-toggle, kilit zorlama, mentşe yaw |
 | 15.4 | Zombiler kapı açamaz ama **kırabilir** (kapının canı var, vurma sesi + kapı sallanması), açık bırakılan kapıdan girer. Navmesh kapıya göre dinamik | 🧪 | stuck→`ApplyDamage` kapıya; collision nav affect. Tam NavModifier ⏳ |
-| 15.5 | Oyuncu ve zombi duvarlardan geçemesin (çarpışma denetimi script'i) | ⏳ | |
+| 15.5 | Oyuncu ve zombi duvarlardan geçemesin (çarpışma denetimi script'i) | 🧪 | `cb_collision_audit.py` + merge `ensure_collision` buildings |
 | 15.6 | **Takılma:** üzerinden atlanabilecek yükseklikteki (≤ 45 cm) eşyalar: "step up" yüksekliği + otomatik tırmanma (vault) — alçak engelin önünde Space = üstünden geç | 🧪 | `MaxStepHeight=45` + `TryVault` 45–110 cm |
 | 15.7 | Küçük eşyalarda (çöp, teneke, kasa) çarpışmayı kapat veya basit kutuya çevir (karmaşık çarpışma takılmaya yol açıyor) | 🧪 | PROPS collide=False (trash/hydrant/lpg…); probe `fix` coll_off |
 | 15.8 | Her harita için kabul turu: havada obje yok, içinden geçilen duvar yok, takılan eşya yok | 👤 | 20 harita |
