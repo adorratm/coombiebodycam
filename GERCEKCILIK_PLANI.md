@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A15.2–15.4 kapı/delik/zombi kırma kodlandı; harita rebuild 👤. Sıradaki: A15.5 veya A14.
+> Son güncelleme: 2026-12-11 — A15.5 + A14.1–14.4 derlendi; PIE 👤. Sıradaki: A16 araçlı yardımcılar.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -300,8 +300,8 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 2. **A11 Sesler** — 11.1–11.3/11.5/11.6 kodlandı + derlendi 🧪 (11.4/11.7 ⏳)
 3. **A12 Gece aydınlatması** — 12.1/12.2/12.3/12.5/12.6 derlendi 🧪 (harita rebuild 👤, 12.4/12.7/12.8 ⏳)
 4. **A13 Pompalı tek tek doldurma + iptal** — 13.1–13.3 derlendi 🧪 (PIE 👤); 13.4 ⏭️
-5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1–15.4/15.6/15.7 🧪; 15.5 ⏳; rebuild 👤
-6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi**
+5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1–15.7 🧪; rebuild/PIE 👤
+6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi** — 14.1–14.4 🧪; 14.5 → A16
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)**
 8. **A17 Silah seçme çarkı (Tab)**
 9. **A18 Melee + V vuruş hissi**
@@ -377,11 +377,11 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 14.1 | **Dash yeniden yazımı:** şu an konum ışınlanıyor gibi (`DoDash`). Yerine: kısa süreli güçlü hız + yerçekimi kapalı süpürme, duvara çarpınca durma, yolundaki zombileri savurma, kamera eğimi + FOV darbesi | ⏳ | Breaker, Kasap, Şahin (kanca) |
-| 14.2 | Yetenek başına "his" puanı tablosu: hasar, kontrol, görsel şiddet, süre. Pasif kalanları (Avcı İşareti, Siper Al, Kan Hırsı, Adrenalin, Görmedin Beni gibi buff'lar) **görünür bir aksiyonla** güçlendir | ⏳ | Örn. Kan Hırsı: her vuruşta kan sıçraması + vuruş başına can çalma; Siper Al: ekibin önüne gerçek kalkan duvarı |
-| 14.3 | Seviye 1 ve 5 arasındaki farkı görünür yap (yarıçap, süre, ek efekt) | ⏳ | |
-| 14.4 | Bekleme süreleri yeniden: güçlü ama sık kullanılabilir yetenekler | ⏳ | `CBAbilityData.cpp` |
-| 14.5 | Her karakterin 3 yeteneğinde en az 1 "ekranı dolduran" an olsun (patlama, araç, büyük alan) | ⏳ | A16 ile birlikte |
+| 14.1 | **Dash yeniden yazımı:** şu an konum ışınlanıyor gibi (`DoDash`). Yerine: kısa süreli güçlü hız + yerçekimi kapalı süpürme, duvara çarpınca durma, yolundaki zombileri savurma, kamera eğimi + FOV darbesi | 🧪 | `TickDash` süpürme; FOV/roll kick; duvar stop |
+| 14.2 | Yetenek başına "his" puanı tablosu: hasar, kontrol, görsel şiddet, süre. Pasif kalanları (Avcı İşareti, Siper Al, Kan Hırsı, Adrenalin, Görmedin Beni gibi buff'lar) **görünür bir aksiyonla** güçlendir | 🧪 | Siper=kum torbası; Kan=lifesteal+kan; Avcı=işaret; Adrenalin=iğne VFX |
+| 14.3 | Seviye 1 ve 5 arasındaki farkı görünür yap (yarıçap, süre, ek efekt) | 🧪 | Scaled: power+20%/lvl, size+12%, time+10%, buff scale |
+| 14.4 | Bekleme süreleri yeniden: güçlü ama sık kullanılabilir yetenekler | 🧪 | base×0.68; dash/buff CD kısaltıldı |
+| 14.5 | Her karakterin 3 yeteneğinde en az 1 "ekranı dolduran" an olsun (patlama, araç, büyük alan) | ⏳ | A16 araçlı yardımcılarla |
 
 ## AŞAMA 15 — Dünya: havada kalan alanlar, kapılar, takılma
 | # | İş | Durum | Not |

@@ -43,25 +43,30 @@ FCBAbilityDef UCBAbilityComponent::Scaled(int32 Slot) const
 {
 	FCBAbilityDef D = Defs[FMath::Clamp(Slot, 0, 3)];
 	const int32 L = Levels[FMath::Min(Slot, 2)];
-	const float Power = (1.f + 0.16f * (L - 1)) * PowerBonus;
-	const float Size = (1.f + 0.08f * (L - 1)) * AreaBonus;
-	const float Cd = FMath::Max(0.55f, 1.f - 0.06f * (L - 1)) * CooldownBonus;
+	// A14.3: L1→L5 readable — power +40%, area +24%, duration +20%, CD −24%
+	const float Power = (1.f + 0.20f * (L - 1)) * PowerBonus;
+	const float Size = (1.f + 0.12f * (L - 1)) * AreaBonus;
+	const float Time = 1.f + 0.10f * (L - 1);
+	const float Cd = FMath::Max(0.50f, 1.f - 0.08f * (L - 1)) * CooldownBonus;
 	D.Damage *= Power;
 	D.ZoneDps *= Power;
-	D.Amount = FMath::Min(1.f, D.Amount * (1.f + 0.08f * (L - 1)));
+	D.Amount = FMath::Min(1.f, D.Amount * (1.f + 0.10f * (L - 1)));
 	D.Radius *= Size;
 	D.ZoneRadius *= Size;
 	D.Range *= Size;
-	D.Duration *= Size;
-	D.ZoneDur *= Size;
+	D.Duration *= Time;
+	D.ZoneDur *= Time;
+	D.BuffDamage = 1.f + (D.BuffDamage - 1.f) * (1.f + 0.12f * (L - 1));
+	D.BuffCrit = FMath::Min(0.85f, D.BuffCrit * (1.f + 0.15f * (L - 1)));
+	D.BuffArmor = FMath::Min(0.75f, D.BuffArmor * (1.f + 0.08f * (L - 1)));
 	if (D.Count > 0 && (D.Effect == ECBAbilityEffect::Strike || D.Effect == ECBAbilityEffect::Chain || D.Effect == ECBAbilityEffect::Reaper))
 	{
-		D.Count = FMath::RoundToInt(D.Count * Size);
+		D.Count = FMath::Max(D.Count, FMath::RoundToInt(D.Count * (1.f + 0.15f * (L - 1))));
 	}
-	// bodycam pacing: 28% shorter than the web base, and up to another 28% as the run levels up
+	// A14.4: punchy but frequent — 32% under web base, further cut as the run levels
 	float RunCd = 1.f;
-	if (const ACBGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACBGameMode>() : nullptr) RunCd = FMath::Max(0.72f, 1.f - 0.014f * (GM->GetLevel() - 1));
-	D.Cooldown *= Cd * 0.72f * RunCd;
+	if (const ACBGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACBGameMode>() : nullptr) RunCd = FMath::Max(0.68f, 1.f - 0.016f * (GM->GetLevel() - 1));
+	D.Cooldown *= Cd * 0.68f * RunCd;
 	return D;
 }
 
@@ -273,14 +278,27 @@ ACBZombie* UCBAbilityComponent::NearestZombie(const FVector& From, float Range, 
 	return Best;
 }
 
-void UCBAbilityComponent::DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status, float StatusPower) const
+void UCBAbilityComponent::DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status, float StatusPower)
 {
 	if (!Z || Z->IsDead()) return;
 	ACBCharacter* H = GetHero();
 	if (Status != ECBStatus::None) Z->ApplyStatus(Status, StatusPower, 4.f);
 	if (Amount > 0.f)
 	{
-		UGameplayStatics::ApplyDamage(Z, Amount * GetDamageMult(), H ? H->GetController() : nullptr, H, UDamageType::StaticClass());
+		const float Dealt = Amount * GetDamageMult();
+		UGameplayStatics::ApplyDamage(Z, Dealt, H ? H->GetController() : nullptr, H, UDamageType::StaticClass());
+		// A14.2 Kan Hırsı: visible blood + life steal per hit while buff is up
+		bool bBloodLust = false;
+		const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+		for (const FTimedBuff& B : Buffs)
+		{
+			if (Now < B.End && B.Name.Contains(TEXT("Kan"))) { bBloodLust = true; break; }
+		}
+		if (bBloodLust && H)
+		{
+			ACBVfx::Burst(this, Z->GetActorLocation() + FVector(0.f, 0.f, 40.f), ECBVfxKind::Blood, 55.f, 5);
+			H->HealFraction(FMath::Clamp(Dealt * 0.00035f, 0.008f, 0.04f));
+		}
 	}
 }
 
@@ -483,66 +501,157 @@ void UCBAbilityComponent::DoDash(float Distance, float Damage, float Invuln, con
 {
 	ACBCharacter* H = GetHero();
 	if (!H) return;
+	if (bDashing) EndDash(false);
+
 	FVector Dir = H->Camera ? H->Camera->GetForwardVector() : H->GetActorForwardVector();
 	Dir.Z = 0.f;
 	Dir = Dir.GetSafeNormal();
-	const FVector Start = H->GetActorLocation();
+	if (Dir.IsNearlyZero()) Dir = H->GetActorForwardVector().GetSafeNormal2D();
 
-	// sweep the capsule so we stop at walls
-	FHitResult Hit;
-	FCollisionQueryParams P(SCENE_QUERY_STAT(CBDash), false, H);
-	FCollisionObjectQueryParams Obj;
-	Obj.AddObjectTypesToQuery(ECC_WorldStatic);
-	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
-	const float R = H->GetCapsuleComponent()->GetScaledCapsuleRadius();
-	const float HH = H->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	FVector End = Start + Dir * Distance;
-	if (GetWorld()->SweepSingleByObjectType(Hit, Start, End, FQuat::Identity, Obj, FCollisionShape::MakeCapsule(R, HH), P))
+	const float Dist = FMath::Max(120.f, Distance);
+	// ~0.22s shoulder charge — readable motion, not a teleport
+	DashSpeed = Dist / 0.22f;
+	DashLeft = Dist;
+	DashDir = Dir;
+	DashDamage = Damage;
+	DashColor = Color;
+	DashHitZombies.Reset();
+	bDashing = true;
+
+	if (UCharacterMovementComponent* Move = H->GetCharacterMovement())
 	{
-		End = Hit.Location;
+		DashSavedGravity = Move->GravityScale;
+		Move->GravityScale = 0.05f;
+		Move->Velocity = Dir * DashSpeed + FVector(0.f, 0.f, FMath::Max(0.f, Move->Velocity.Z) * 0.2f);
 	}
-	H->SetActorLocation(End, false, nullptr, ETeleportType::TeleportPhysics);
-	InvulnUntil = FMath::Max(InvulnUntil, GetWorld()->GetTimeSeconds() + Invuln);
+	InvulnUntil = FMath::Max(InvulnUntil, GetWorld()->GetTimeSeconds() + FMath::Max(Invuln, 0.28f));
+	H->AddDashCameraKick(10.f, FMath::RandBool() ? 6.f : -6.f);
+	Shake(0.55f);
 
-	// Ghost-cyan \u2192 shadow/smoke blink; warm/red \u2192 blood-dust slam; else kinetic dust+shock.
+	const FVector Start = H->GetActorLocation();
 	const bool bShadow = (Color.B > Color.R + 0.15f) && (Color.G > 0.4f);
 	const bool bBrutal = Color.R > Color.G + 0.2f && Color.R > Color.B + 0.15f;
 	if (bShadow)
 	{
-		ACBVfx::Burst(this, Start, ECBVfxKind::Smoke, 140.f, 16);
-		ACBVfx::Burst(this, Start, ECBVfxKind::Cryo, 90.f, 8);
-		ACBVfx::Burst(this, End, ECBVfxKind::Smoke, 180.f, 18);
-		ACBVfx::Burst(this, End, ECBVfxKind::Shock, 70.f, 6);
-		ACBVfx::Flash(this, End + FVector(0.f, 0.f, 60.f), Color, 1800.f, 700.f, 0.22f);
+		ACBVfx::Burst(this, Start, ECBVfxKind::Smoke, 140.f, 14);
+		ACBVfx::Burst(this, Start, ECBVfxKind::Cryo, 90.f, 6);
 	}
 	else if (bBrutal)
 	{
 		ACBVfx::Burst(this, Start, ECBVfxKind::Dust, 130.f, 12);
-		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 170.f, 14);
-		ACBVfx::Burst(this, End, ECBVfxKind::Blood, 90.f, 8);
-		ACBVfx::Ring(this, End - FVector(0.f, 0.f, 40.f), 220.f, ECBVfxKind::Dust);
+		ACBVfx::Burst(this, Start, ECBVfxKind::Blood, 70.f, 6);
 	}
 	else
 	{
 		ACBVfx::Burst(this, Start, ECBVfxKind::Dust, 120.f, 10);
-		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 160.f, 12);
 	}
-	// shoulder charge: dust kicked up along the path (no glowing trail)
-	for (int32 i = 1; i < 4; ++i) ACBVfx::Burst(this, FMath::Lerp(Start, End, i / 4.f) - FVector(0.f, 0.f, 60.f), ECBVfxKind::Dust, 70.f, 4);
-	Shake(0.5f);
+}
 
-	// hit everything along the path
-	const FVector Seg = End - Start;
+void UCBAbilityComponent::TickDash(float Dt)
+{
+	if (!bDashing) return;
+	ACBCharacter* H = GetHero();
+	if (!H || !GetWorld())
+	{
+		EndDash(false);
+		return;
+	}
+
+	const float Step = FMath::Min(DashLeft, DashSpeed * Dt);
+	if (Step <= 1.f)
+	{
+		EndDash(false);
+		return;
+	}
+
+	const FVector Start = H->GetActorLocation();
+	const FVector Want = Start + DashDir * Step;
+	FHitResult Hit;
+	FCollisionQueryParams P(SCENE_QUERY_STAT(CBDashTick), false, H);
+	const float R = H->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.92f;
+	const float HH = H->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 0.92f;
+	FCollisionObjectQueryParams Obj;
+	Obj.AddObjectTypesToQuery(ECC_WorldStatic);
+	Obj.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const bool bWall = GetWorld()->SweepSingleByObjectType(Hit, Start, Want, FQuat::Identity, Obj, FCollisionShape::MakeCapsule(R, HH), P);
+
+	FVector End = bWall ? Hit.Location : Want;
+	FHitResult MoveHit;
+	H->SetActorLocation(End, true, &MoveHit, ETeleportType::None);
+	if (UCharacterMovementComponent* Move = H->GetCharacterMovement())
+	{
+		Move->Velocity = DashDir * DashSpeed;
+	}
+
+	const float Traveled = FVector::Dist2D(Start, H->GetActorLocation());
+	DashLeft -= FMath::Max(Traveled, Step * 0.35f);
+
+	// scrape dust under the feet while charging
+	if (FMath::FRand() < 0.45f)
+	{
+		ACBVfx::Burst(this, H->GetActorLocation() - FVector(0.f, 0.f, HH * 0.85f), ECBVfxKind::Dust, 55.f, 3);
+	}
+
 	for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
 	{
 		if (It->IsDead()) continue;
-		const FVector C = FMath::ClosestPointOnSegment(It->GetActorLocation(), Start, End);
-		if (FVector::Dist2D(C, It->GetActorLocation()) < 170.f)
+		if (FVector::Dist2D(H->GetActorLocation(), It->GetActorLocation()) > 160.f) continue;
+		bool bAlready = false;
+		for (const TWeakObjectPtr<ACBZombie>& Prev : DashHitZombies)
 		{
-			DamageZombie(*It, Damage);
-			const FVector Side = (It->GetActorLocation() - C).GetSafeNormal2D();
-			It->ApplyKnock(Side * 500.f + Seg.GetSafeNormal() * 200.f + FVector(0.f, 0.f, 200.f));
+			if (Prev.Get() == *It) { bAlready = true; break; }
 		}
+		if (bAlready) continue;
+		DashHitZombies.Add(*It);
+		DamageZombie(*It, DashDamage);
+		const FVector Side = (It->GetActorLocation() - H->GetActorLocation()).GetSafeNormal2D();
+		It->ApplyKnock(Side * 520.f + DashDir * 380.f + FVector(0.f, 0.f, 240.f));
+		Shake(0.2f);
+	}
+
+	if (bWall || MoveHit.bBlockingHit || DashLeft <= 8.f)
+	{
+		EndDash(bWall || MoveHit.bBlockingHit);
+	}
+}
+
+void UCBAbilityComponent::EndDash(bool bHitWall)
+{
+	if (!bDashing && DashLeft <= 0.f) return;
+	bDashing = false;
+	DashLeft = 0.f;
+	ACBCharacter* H = GetHero();
+	if (!H) return;
+
+	if (UCharacterMovementComponent* Move = H->GetCharacterMovement())
+	{
+		Move->GravityScale = DashSavedGravity > 0.f ? DashSavedGravity : 1.f;
+		Move->Velocity = DashDir * FMath::Min(420.f, DashSpeed * 0.25f) + FVector(0.f, 0.f, bHitWall ? 80.f : 40.f);
+	}
+
+	const FVector End = H->GetActorLocation();
+	const bool bShadow = (DashColor.B > DashColor.R + 0.15f) && (DashColor.G > 0.4f);
+	const bool bBrutal = DashColor.R > DashColor.G + 0.2f && DashColor.R > DashColor.B + 0.15f;
+	if (bShadow)
+	{
+		ACBVfx::Burst(this, End, ECBVfxKind::Smoke, 160.f, 14);
+		ACBVfx::Burst(this, End, ECBVfxKind::Shock, 70.f, 5);
+		ACBVfx::Flash(this, End + FVector(0.f, 0.f, 60.f), DashColor, 1600.f, 600.f, 0.18f);
+	}
+	else if (bBrutal)
+	{
+		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 150.f, 12);
+		ACBVfx::Burst(this, End, ECBVfxKind::Blood, 80.f, 6);
+		ACBVfx::Ring(this, End - FVector(0.f, 0.f, 40.f), 200.f, ECBVfxKind::Dust);
+	}
+	else
+	{
+		ACBVfx::Burst(this, End, ECBVfxKind::Dust, 140.f, 10);
+	}
+	if (bHitWall)
+	{
+		Shake(0.65f);
+		H->AddDashCameraKick(4.f, DashDir.Y >= 0.f ? -8.f : 8.f);
 	}
 }
 
@@ -704,10 +813,65 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 
 	case ECBAbilityEffect::Buff:
 		Buffs.Add({ Now + D.Duration, D.BuffDamage, D.BuffFireRate, D.BuffMove, D.BuffArmor, D.BuffCrit, D.Name, D.Color });
-		if (D.BuffArmor > 0.f)
+		if (D.Id == TEXT("take_cover"))
 		{
-			// defensive stance: shield bubble for the duration, zombies thrown back, short invulnerability
-			// shield up: dust kicked out by the shove, short invulnerability (no bubble)
+			// A14.2: real sandbag wall in front of the squad
+			const FVector Fwd = H->GetActorForwardVector().GetSafeNormal2D();
+			const FVector Side = Fwd.RotateAngleAxis(90.f, FVector::UpVector);
+			const FVector WallAt = SelfGround + Fwd * 140.f;
+			for (int32 i = -2; i <= 2; ++i)
+			{
+				ACBPropActor::Place(W, TEXT("cement_bag"), WallAt + Side * (i * 55.f), Fwd.Rotation().Yaw + 90.f, 90.f, D.Duration + 0.5f, true);
+				if (FMath::Abs(i) <= 1)
+					ACBPropActor::Place(W, TEXT("cement_bag"), WallAt + Side * (i * 55.f) + FVector(0.f, 0.f, 28.f), Fwd.Rotation().Yaw + 90.f, 90.f, D.Duration + 0.5f, true);
+			}
+			Explode(SelfGround + FVector(0.f, 0.f, 30.f), 320.f, 0.f, D.Color, ECBStatus::None, 0.f, 2.5f, false);
+			ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), 300.f, ECBVfxKind::Dust);
+			GrantInvulnerability(0.5f);
+		}
+		else if (D.Id == TEXT("blood_lust"))
+		{
+			ACBVfx::Burst(this, SelfGround + FVector(0.f, 0.f, 50.f), ECBVfxKind::Blood, 120.f, 16);
+			ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 10.f), 220.f, ECBVfxKind::Blood);
+			Explode(SelfGround + FVector(0.f, 0.f, 20.f), 280.f, D.Damage * 0.15f, D.Color, ECBStatus::Burn, 1.f, 2.f, false);
+			Shake(0.4f);
+		}
+		else if (D.Id == TEXT("hunters_mark"))
+		{
+			TArray<ACBZombie*> Marked;
+			GetZombiesInRadius(SelfGround, 1600.f, Marked);
+			for (int32 n = 0; n < 5 && Marked.Num() > 0; ++n)
+			{
+				int32 BestI = 0;
+				float BestD = TNumericLimits<float>::Max();
+				for (int32 i = 0; i < Marked.Num(); ++i)
+				{
+					const float Dist = FVector::DistSquared(Marked[i]->GetActorLocation(), SelfGround);
+					if (Dist < BestD) { BestD = Dist; BestI = i; }
+				}
+				ACBZombie* Z = Marked[BestI];
+				Marked.RemoveAtSwap(BestI);
+				Z->ApplyStatus(ECBStatus::Chill, 1.2f, D.Duration);
+				ACBVfx::Flash(this, Z->GetActorLocation() + FVector(0.f, 0.f, 90.f), D.Color, 900.f, 350.f, 0.35f);
+				ACBVfx::Burst(this, Z->GetActorLocation(), ECBVfxKind::Shock, 40.f, 4);
+			}
+			ACBVfx::Burst(this, SelfGround + FVector(0.f, 0.f, 60.f), ECBVfxKind::Shock, 70.f, 8);
+		}
+		else if (D.Id == TEXT("adrenaline"))
+		{
+			ACBPropActor::Place(W, TEXT("medical_box"), SelfGround + H->GetActorForwardVector().GetSafeNormal2D() * 40.f, 0.f, 35.f, 2.5f);
+			ACBVfx::Burst(this, SelfGround + FVector(0.f, 0.f, 70.f), ECBVfxKind::Heal, 90.f, 12);
+			ACBVfx::Flash(this, SelfGround + FVector(0.f, 0.f, 80.f), D.Color, 1400.f, 500.f, 0.25f);
+			if (H) H->HealFraction(0.08f);
+		}
+		else if (D.Id == TEXT("h_ghost") || D.Name.Contains(TEXT("G\u00F6rmedin")))
+		{
+			ACBVfx::Burst(this, SelfGround, ECBVfxKind::Smoke, 180.f, 18);
+			ACBVfx::Burst(this, SelfGround, ECBVfxKind::Cryo, 100.f, 8);
+			GrantInvulnerability(FMath::Min(1.2f, D.Duration * 0.25f));
+		}
+		else if (D.BuffArmor > 0.f)
+		{
 			Explode(SelfGround + FVector(0.f, 0.f, 30.f), 380.f, 0.f, D.Color, ECBStatus::None, 0.f, 3.f, false);
 			ACBVfx::Ring(this, SelfGround + FVector(0.f, 0.f, 20.f), 380.f, ECBVfxKind::Dust);
 			GrantInvulnerability(0.6f);
@@ -715,12 +879,10 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 		}
 		else
 		{
-			// Theme the aura: cyan/ghost \u2192 cryo smoke; warm/crit hunter \u2192 shock; gold/heal \u2192 holy.
 			ECBVfxKind Aura = ECBVfxKind::Holy;
 			if (D.Color.B > D.Color.R + 0.12f) Aura = ECBVfxKind::Cryo;
 			else if (D.Color.R > D.Color.G + 0.15f) Aura = ECBVfxKind::Shock;
 			else if (D.Color.G > D.Color.R + 0.1f && D.Color.G > D.Color.B) Aura = ECBVfxKind::Heal;
-			// real kit: a short burst, not a lingering magic aura
 			ACBVfx::Burst(this, SelfGround + FVector(0.f, 0.f, 60.f), Aura == ECBVfxKind::Holy ? ECBVfxKind::Dust : Aura, 50.f, 6);
 			if (Aura == ECBVfxKind::Cryo) ACBVfx::Burst(this, SelfGround, ECBVfxKind::Smoke, 100.f, 10);
 		}
@@ -1054,6 +1216,7 @@ void UCBAbilityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	const float Now = GetWorld()->GetTimeSeconds();
 
+	TickDash(DeltaTime);
 	Buffs.RemoveAll([Now](const FTimedBuff& B) { return Now >= B.End; });
 	UpdateAimPreview();
 

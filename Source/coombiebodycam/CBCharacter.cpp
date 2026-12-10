@@ -1916,7 +1916,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	FRotator Final = SmoothedView + RecoilKick + Shake;
 	Final.Pitch += BobZ * 0.35f + Breath * 0.4f;
 	Final.Yaw += BobY * 0.25f;
-	Final.Roll += BobRoll + LeanAlpha * LeanRoll;
+	Final.Roll += BobRoll + LeanAlpha * LeanRoll + DashRollPunch;
 
 	if (bBody)
 	{
@@ -1973,6 +1973,8 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	WeaponKick = FMath::FInterpTo(WeaponKick, 0.f, Dt, FMath::Lerp(18.f, 9.f, HoldWeight));
 	ShotFlip = FMath::FInterpTo(ShotFlip, 0.f, Dt, Weapon.Archetype == ECBWeaponArchetype::Pistol ? 16.f : 12.f);
 	ShotPunch = FMath::FInterpTo(ShotPunch, 0.f, Dt, 20.f);
+	DashFovPunch = FMath::FInterpTo(DashFovPunch, 0.f, Dt, 8.f);
+	DashRollPunch = FMath::FInterpTo(DashRollPunch, 0.f, Dt, 7.f);
 	SwitchAlpha = FMath::FInterpTo(SwitchAlpha, 0.f, Dt, 7.f);
 
 	{
@@ -2087,7 +2089,8 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	const float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
 		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? FMath::Lerp(BaseFOV, AimFOV, 0.65f) : AimFOV);
 	// AimAlpha already drives both gun pose and FOV — keep them on the same interp curve (A10B.1)
-	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f - ShotPunch * (Weapon.Archetype == ECBWeaponArchetype::Shotgun ? 2.2f : 1.1f));
+	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f + DashFovPunch
+		- ShotPunch * (Weapon.Archetype == ECBWeaponArchetype::Shotgun ? 2.2f : 1.1f));
 
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	const float LowHP = FMath::Clamp(1.f - Health / FMath::Max(1.f, MaxHealth * 0.5f), 0.f, 1.f);

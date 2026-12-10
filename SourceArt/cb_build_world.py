@@ -2050,6 +2050,12 @@ class Level(object):
                         merged.set_folder_path("Merged")
                         if group in ("windows", "dashes", "patches", "setpieces", "sandbags"):
                             merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                        else:
+                            # A15.5: merged buildings/geo must block pawns (Nanite alone has no collision)
+                            mesh = merged.static_mesh_component.static_mesh
+                            if mesh:
+                                ensure_collision(mesh, "NDOP26" if group in ("buildings", "containers", "fence") else "BOX")
+                            merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
                         # Nanite on merged shells/props cuts VSM non-Nanite overflow on dense cities
                         if group in ("buildings", "parapets", "windows", "trees", "fence", "curb", "rail"):
                             mesh = merged.static_mesh_component.static_mesh

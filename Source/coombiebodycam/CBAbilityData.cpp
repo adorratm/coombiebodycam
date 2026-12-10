@@ -60,7 +60,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("adrenaline"); D.Name = TEXT("Adrenalin \u0130\u011Fnesi"); D.Desc = TEXT("Ekip: h\u0131z \u00D71.3, ate\u015F h\u0131z\u0131 \u00D71.3."); D.Color = Hex(0x38bdf8); D.Cooldown = 16.00f;
+				D.Id = TEXT("adrenaline"); D.Name = TEXT("Adrenalin \u0130\u011Fnesi"); D.Desc = TEXT("Ekip: h\u0131z \u00D71.3, ate\u015F h\u0131z\u0131 \u00D71.3."); D.Color = Hex(0x38bdf8); D.Cooldown = 12.00f;
 				D.Effect = ECBAbilityEffect::Buff; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.Duration = 6.00f; D.BuffDamage = 1.00f; D.BuffFireRate = 1.30f; D.BuffMove = 1.30f; D.BuffArmor = 0.00f; D.BuffCrit = 0.00f; D.BuffNova = 0.0f;
 				return D;
@@ -86,7 +86,7 @@ namespace CBAbilities
 			{
 			case 0:
 			{
-				D.Id = TEXT("breach_dash"); D.Name = TEXT("Kap\u0131 K\u0131rma Hamlesi"); D.Desc = TEXT("\u0130leri at\u0131l, yoldakileri ez."); D.Color = Hex(0xfbbf24); D.Cooldown = 6.00f;
+				D.Id = TEXT("breach_dash"); D.Name = TEXT("Kap\u0131 K\u0131rma Hamlesi"); D.Desc = TEXT("\u0130leri at\u0131l, yoldakileri ez."); D.Color = Hex(0xfbbf24); D.Cooldown = 5.00f;
 				D.Effect = ECBAbilityEffect::Dash; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
 				D.Range = 700.0f; D.Damage = 105.0f; D.Invuln = 0.45f;
 				return D;
@@ -159,7 +159,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("hunters_mark"); D.Name = TEXT("Avc\u0131 \u0130\u015Fareti"); D.Desc = TEXT("7 sn kritik +%35, hasar \u00D71.25."); D.Color = Hex(0xc4b5fd); D.Cooldown = 15.00f;
+				D.Id = TEXT("hunters_mark"); D.Name = TEXT("Avc\u0131 \u0130\u015Fareti"); D.Desc = TEXT("7 sn kritik +%35, hasar \u00D71.25."); D.Color = Hex(0xc4b5fd); D.Cooldown = 11.00f;
 				D.Effect = ECBAbilityEffect::Buff; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.Duration = 7.00f; D.BuffDamage = 1.25f; D.BuffFireRate = 1.00f; D.BuffMove = 1.00f; D.BuffArmor = 0.00f; D.BuffCrit = 0.35f; D.BuffNova = 0.0f;
 				return D;
@@ -291,7 +291,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("take_cover"); D.Name = TEXT("Siper Al!"); D.Desc = TEXT("Ekip 6 sn: %35 az hasar, ate\u015F h\u0131z\u0131 \u00D71.25."); D.Color = Hex(0xd8a24a); D.Cooldown = 16.00f;
+				D.Id = TEXT("take_cover"); D.Name = TEXT("Siper Al!"); D.Desc = TEXT("\u00D6ne kum torbas\u0131 duvar\u0131 kurar; ekip 6 sn: %35 az hasar, ate\u015F \u00D71.25."); D.Color = Hex(0xd8a24a); D.Cooldown = 12.00f;
 				D.Effect = ECBAbilityEffect::Buff; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.Duration = 6.00f; D.BuffDamage = 1.00f; D.BuffFireRate = 1.25f; D.BuffMove = 1.00f; D.BuffArmor = 0.35f; D.BuffCrit = 0.00f; D.BuffNova = 0.0f;
 				return D;
@@ -324,7 +324,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("grapple"); D.Name = TEXT("Kanca Halat"); D.Desc = TEXT("Kancay\u0131 f\u0131rlat\u0131r ve ileri/yukar\u0131 \u00E7ekilir: \u00E7at\u0131lara, duvarlar\u0131n \u00FCst\u00FCne \u00E7\u0131k."); D.Color = Hex(0x9be7ff); D.Cooldown = 7.00f;
+				D.Id = TEXT("grapple"); D.Name = TEXT("Kanca Halat"); D.Desc = TEXT("Kancay\u0131 f\u0131rlat\u0131r ve ileri/yukar\u0131 \u00E7ekilir: \u00E7at\u0131lara, duvarlar\u0131n \u00FCst\u00FCne \u00E7\u0131k."); D.Color = Hex(0x9be7ff); D.Cooldown = 5.50f;
 				D.Effect = ECBAbilityEffect::Dash; D.Anim = ECBAbilityAnim::Dash; D.AimRange = 0.0f;
 				D.Range = 1000.0f; D.Damage = 90.0f; D.Invuln = 0.55f;
 				return D;
@@ -357,7 +357,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("blood_lust"); D.Name = TEXT("Kan H\u0131rs\u0131"); D.Desc = TEXT("7 sn: hasar \u00D71.5, h\u0131z \u00D71.25, %25 az hasar."); D.Color = Hex(0xb91c1c); D.Cooldown = 15.00f;
+				D.Id = TEXT("blood_lust"); D.Name = TEXT("Kan H\u0131rs\u0131"); D.Desc = TEXT("7 sn: hasar \u00D71.5, h\u0131z \u00D71.25, vuru\u015Fta kan + can \u00E7alma."); D.Color = Hex(0xb91c1c); D.Cooldown = 11.00f;
 				D.Effect = ECBAbilityEffect::Buff; D.Anim = ECBAbilityAnim::Shout; D.AimRange = 0.0f;
 				D.Duration = 7.00f; D.BuffDamage = 1.50f; D.BuffFireRate = 1.00f; D.BuffMove = 1.25f; D.BuffArmor = 0.25f; D.BuffCrit = 0.00f; D.BuffNova = 0.0f;
 				return D;

@@ -189,6 +189,12 @@ public:
 
 	void HealFraction(float Fraction);
 	void AddCameraShake(float Amount) { HitShake = FMath::Max(HitShake, Amount); }
+	/** A14.1 dash: FOV kick + roll lean */
+	void AddDashCameraKick(float FovDeg, float RollDeg)
+	{
+		DashFovPunch = FMath::Max(DashFovPunch, FovDeg);
+		DashRollPunch = RollDeg;
+	}
 	void PlayAbilityAnim(ECBAbilityAnim Anim);
 	/** support radio: left hand keys the radio, gun drops to low-ready */
 	void StartRadioCall(float Duration);
@@ -446,6 +452,8 @@ private:
 	/** per-shot muzzle flip (pistol slide snap / long-gun buck), fast decay; camera-space degrees */
 	float ShotFlip = 0.f;
 	float ShotPunch = 0.f;
+	float DashFovPunch = 0.f;
+	float DashRollPunch = 0.f;
 	int32 ShotCount = 0;
 	/** melee viewmodel swing */
 	float MeleeSwingStart = -10.f;

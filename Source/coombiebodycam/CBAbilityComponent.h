@@ -75,7 +75,7 @@ private:
 	FVector GroundAt(const FVector& P) const;
 	void GetZombiesInRadius(const FVector& Center, float Radius, TArray<ACBZombie*>& Out) const;
 	ACBZombie* NearestZombie(const FVector& From, float Range, const TArray<ACBZombie*>& Exclude) const;
-	void DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status = ECBStatus::None, float StatusPower = 0.f) const;
+	void DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status = ECBStatus::None, float StatusPower = 0.f);
 	void Explode(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status, float StatusPower, float Knock, bool bVisual = true);
 	void ExplodeVisual(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status);
 	/** bVisual false: the gear placed with it (floodlight, wire) is the visual, no gas / frost particles */
@@ -83,6 +83,8 @@ private:
 	/** real props that come with an ability (medical box, generator + searchlight, sandbag ring ...) */
 	void PlaceGear(const FCBAbilityDef& D, const FVector& Self, const FVector& Aim, float Now);
 	void DoDash(float Distance, float Damage, float Invuln, const FLinearColor& Color);
+	void TickDash(float Dt);
+	void EndDash(bool bHitWall);
 	void Execute(const FCBAbilityDef& D, int32 Slot);
 	void TickChannel(FChannel& C, float Now, float Dt);
 	void Shake(float Amount) const;
@@ -106,6 +108,15 @@ private:
 	TArray<FPendingBlast> Blasts;
 	TArray<FChannel> Channels;
 	float InvulnUntil = 0.f;
+	/** A14.1 — physics dash (not teleport) */
+	bool bDashing = false;
+	FVector DashDir = FVector::ZeroVector;
+	float DashSpeed = 0.f;
+	float DashLeft = 0.f;
+	float DashDamage = 0.f;
+	float DashSavedGravity = 1.f;
+	FLinearColor DashColor = FLinearColor::White;
+	TArray<TWeakObjectPtr<ACBZombie>> DashHitZombies;
 	float BastionArmor = 0.f;
 	float BastionEnd = 0.f;
 	FVector BastionLoc = FVector::ZeroVector;
