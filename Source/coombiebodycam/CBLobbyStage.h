@@ -79,6 +79,11 @@ private:
 	void SnapLobbyGunToHand();
 	float GestureStart = 0.f;
 	bool bLobbyReloadGesture = false;
+	/** A20.2: next idle fidget (scan / check weapon / look) */
+	float NextLobbyFidget = 0.f;
+	/** A20.1: operator personality idle key (lyra_rifle_idle / mx_rifle_idle / scan…) */
+	FString LobbyIdleKey;
 
+	const TCHAR* PickLobbyIdleKey(bool bPistol) const;
 	void ApplyLobbyRifleHold();
 };

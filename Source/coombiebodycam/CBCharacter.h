@@ -155,6 +155,8 @@ public:
 
 	// ---------- State (HUD) ----------
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetHealth() const { return Health; }
+	/** 0..1 current / max (A20 limp / vitals). */
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetHealthFraction() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetStamina() const { return Stamina; }
 	/** 0..1 while a heavy melee attack is being charged */
 	float GetMeleeCharge() const;
@@ -312,6 +314,9 @@ private:
 	void UpdateBodycam(float Dt);
 	void UpdateBodyAnimation(float Dt);
 	void UpdateFootsteps(float Dt);
+	/** A20.5: gender hurt pitch, low-HP breath + heartbeat, death moan. */
+	void UpdateVitalAudio(float Dt);
+	float PlayerVoicePitch(float Lo, float Hi) const;
 	void ApplyBodycamPostProcess();
 	void UpdateTrail();
 
@@ -436,6 +441,11 @@ private:
 	float FootstepDistance = 0.f;
 	float NextMeleeTime = 0.f;
 	float SwitchEndTime = 0.f;
+	/** A20.4 limp strength 0..1 when HP < 35% */
+	float LimpAlpha = 0.f;
+	float NextHurtBreath = 0.f;
+	float NextHeartbeat = 0.f;
+	int32 HeartbeatPhase = 0;
 
 	TArray<FVector> Trail;
 

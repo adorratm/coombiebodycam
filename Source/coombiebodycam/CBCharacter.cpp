@@ -751,7 +751,7 @@ bool ACBCharacter::BeginGrab(ACBZombie* Z)
 	GrabEscape = 0.15f;
 	GrabNextHurt = GetWorld()->GetTimeSeconds() + 0.45f;
 	HitShake = 1.f;
-	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.9f, 0.7f);
+	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.9f, PlayerVoicePitch(0.75f, 0.9f));
 	SetRadioSubtitle(TEXT("SEN"), TEXT("B\u0131rak lan! Space / F!"), 1.8f);
 	return true;
 }
@@ -1306,6 +1306,18 @@ void ACBCharacter::UpdateMovementSpeed()
 	if (Weapon.Archetype == ECBWeaponArchetype::LMG) Speed *= 0.9f;
 	Speed *= SlowMultiplier * BonusMove;
 	if (Abilities) Speed *= Abilities->GetMoveMult();
+	// A20.4: under 35% HP limp — up to ~32% slower, sprint harder to hold
+	LimpAlpha = 0.f;
+	if (!bDead && MaxHealth > 1.f)
+	{
+		const float Frac = Health / MaxHealth;
+		if (Frac < 0.35f) LimpAlpha = FMath::Clamp((0.35f - Frac) / 0.35f, 0.f, 1.f);
+	}
+	if (LimpAlpha > 0.f)
+	{
+		Speed *= FMath::Lerp(1.f, 0.68f, LimpAlpha);
+		if (bSprintHeld) Speed *= FMath::Lerp(1.f, 0.88f, LimpAlpha);
+	}
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
@@ -1884,6 +1896,12 @@ void ACBCharacter::InterruptTubeReload(bool bWantFire)
 	}
 }
 
+float ACBCharacter::PlayerVoicePitch(float Lo, float Hi) const
+{
+	const float Base = OperatorDef.bFemale ? FMath::FRandRange(1.08f, 1.22f) : FMath::FRandRange(0.84f, 0.98f);
+	return FMath::Clamp(Base * FMath::FRandRange(Lo, Hi), 0.7f, 1.35f);
+}
+
 float ACBCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	if (bDead) return 0.f;
@@ -1893,7 +1911,8 @@ float ACBCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	Health -= Final;
 	DamageFlash = 1.f;
 	HitShake = 1.f;
-	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.8f);
+	// A20.5 / A11.7: gender-pitched hurt
+	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.85f, PlayerVoicePitch(0.95f, 1.05f));
 	if (Health <= 0.f)
 	{
 		Health = 0.f;
@@ -1908,7 +1927,9 @@ void ACBCharacter::Die()
 	bTriggerHeld = false;
 	bAiming = false;
 	bReloading = false;
+	bGrabbed = false;
 	DeathTime = GetWorld()->GetTimeSeconds();
+	UCBAudio::Play2D(this, TEXT("player/hurt"), 1.f, PlayerVoicePitch(0.72f, 0.82f));
 	GetCharacterMovement()->DisableMovement();
 	if (Controller) Controller->SetIgnoreLookInput(true);
 	if (Abilities) Abilities->CancelAim();
@@ -1988,6 +2009,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 
 	UpdateTrail();
 	UpdateFootsteps(DeltaSeconds);
+	UpdateVitalAudio(DeltaSeconds);
 	UpdateBodyAnimation(DeltaSeconds);
 	UpdateBodycam(DeltaSeconds);
 	// hand actions must finish even when the procedural arms are hidden (authored rifle kit, weapon swap):
@@ -2022,11 +2044,51 @@ void ACBCharacter::UpdateFootsteps(float Dt)
 	const float Speed = GetVelocity().Size2D();
 	if (Speed < 60.f) return;
 	FootstepDistance += Speed * Dt;
-	const float Stride = IsSprinting() ? 210.f : (bIsCrouched ? 110.f : 150.f);
+	float Stride = IsSprinting() ? 210.f : (bIsCrouched ? 110.f : 150.f);
+	// A20.4: limp = shorter / uneven stride
+	if (LimpAlpha > 0.05f)
+	{
+		const float Uneven = 1.f + FMath::Sin(BobPhase * 1.7f) * 0.22f * LimpAlpha;
+		Stride *= FMath::Lerp(1.f, 0.78f, LimpAlpha) * Uneven;
+	}
 	if (FootstepDistance >= Stride)
 	{
 		FootstepDistance = 0.f;
-		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation() - FVector(0.f, 0.f, 85.f), bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f));
+		const float Vol = bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f);
+		const float Pitch = LimpAlpha > 0.05f ? FMath::FRandRange(0.82f, 1.12f) : 1.f;
+		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation() - FVector(0.f, 0.f, 85.f), Vol * (1.f + LimpAlpha * 0.15f), Pitch);
+	}
+}
+
+void ACBCharacter::UpdateVitalAudio(float Dt)
+{
+	(void)Dt;
+	if (bDead || bLobbyDormant || !GetWorld()) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Frac = GetHealthFraction();
+	if (Frac >= 0.35f)
+	{
+		NextHurtBreath = 0.f;
+		NextHeartbeat = 0.f;
+		HeartbeatPhase = 0;
+		return;
+	}
+	const float Urgency = FMath::Clamp((0.35f - Frac) / 0.35f, 0.f, 1.f);
+	// heavy breath (soft hurt moan)
+	if (NextHurtBreath <= 0.f) NextHurtBreath = Now + FMath::Lerp(2.4f, 1.1f, Urgency);
+	if (Now >= NextHurtBreath)
+	{
+		NextHurtBreath = Now + FMath::Lerp(2.6f, 1.2f, Urgency) + FMath::FRandRange(-0.2f, 0.25f);
+		UCBAudio::Play2D(this, TEXT("player/hurt"), 0.18f + Urgency * 0.22f, PlayerVoicePitch(0.55f, 0.7f));
+	}
+	// lub-dub heartbeat via soft UI tick
+	if (NextHeartbeat <= 0.f) NextHeartbeat = Now + 0.35f;
+	if (Now >= NextHeartbeat)
+	{
+		const bool bLub = (HeartbeatPhase % 2) == 0;
+		NextHeartbeat = Now + (bLub ? FMath::Lerp(0.22f, 0.14f, Urgency) : FMath::Lerp(0.55f, 0.32f, Urgency));
+		++HeartbeatPhase;
+		UCBAudio::Play2D(this, TEXT("ui/gem"), bLub ? (0.12f + Urgency * 0.2f) : (0.08f + Urgency * 0.12f), bLub ? 0.45f : 0.55f);
 	}
 }
 
@@ -2098,12 +2160,16 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	const float MoveAlpha = bGrounded ? FMath::Clamp(Speed2D / 500.f, 0.f, 1.f) : 0.f;
 	// with a real body the chest already bounces; keep only a little procedural bob
 	const float BobScale = bBody ? 0.35f : 1.f;
-	BobPhase += Dt * (3.5f + Speed2D * 0.013f);
-	BobAmount = FMath::FInterpTo(BobAmount, MoveAlpha * (bAiming ? 0.35f : 1.f) * BobScale, Dt, 6.f);
-	const float BobZ = FMath::Sin(BobPhase * 2.f) * 1.9f * BobAmount;
+	// A20.4: limp slows bob cadence and adds a heavy limp dip on one "leg"
+	const float BobRate = 3.5f + Speed2D * 0.013f - LimpAlpha * 0.9f;
+	BobPhase += Dt * BobRate;
+	BobAmount = FMath::FInterpTo(BobAmount, MoveAlpha * (bAiming ? 0.35f : 1.f) * BobScale * (1.f + LimpAlpha * 0.45f), Dt, 6.f);
+	const float BobZ = FMath::Sin(BobPhase * 2.f) * 1.9f * BobAmount
+		+ FMath::Max(0.f, FMath::Sin(BobPhase)) * LimpAlpha * 2.2f;
 	const float BobY = FMath::Sin(BobPhase) * 1.5f * BobAmount;
-	const float BobRoll = FMath::Sin(BobPhase) * 1.3f * BobAmount;
-	const float Breath = FMath::Sin(Now * 1.6f) * (bAiming ? 0.12f : 0.3f);
+	const float BobRoll = FMath::Sin(BobPhase) * 1.3f * BobAmount + FMath::Sin(BobPhase * 0.5f) * LimpAlpha * 2.8f;
+	const float BreathRate = FMath::Lerp(1.6f, 2.8f, LimpAlpha);
+	const float Breath = FMath::Sin(Now * BreathRate) * (bAiming ? 0.12f : 0.3f) * (1.f + LimpAlpha * 1.4f);
 
 	const float DebugLean = CVarDebugLean.GetValueOnGameThread();
 	LeanAlpha = FMath::FInterpTo(LeanAlpha, bDead ? 0.f : (DebugLean != 0.f ? DebugLean : LeanTarget), Dt, 8.f);
@@ -2112,7 +2178,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	HitShake = FMath::FInterpTo(HitShake, 0.f, Dt, 4.f);
 	DamageFlash = FMath::FInterpTo(DamageFlash, 0.f, Dt, 2.2f);
 
-	const float Jit = bAiming ? 0.08f : 0.18f;
+	const float Jit = (bAiming ? 0.08f : 0.18f) + LimpAlpha * 0.35f;
 	FRotator Shake(FMath::PerlinNoise1D(Now * 1.1f) * Jit, FMath::PerlinNoise1D(Now * 0.9f + 17.f) * Jit, FMath::PerlinNoise1D(Now * 0.7f + 41.f) * Jit);
 	if (HitShake > 0.01f)
 	{
