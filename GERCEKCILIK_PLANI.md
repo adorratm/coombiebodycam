@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A22.1/5/7/8/13/14 kodlandı 🧪. Kalan A22: harita rebuild / UI / co-op 👤.
+> Son güncelleme: 2026-12-11 — TUR 2 kod işleri bitti (A10–A22 🧪). Kalan: PIE/harita rebuild/Mixamo/Sketchfab 👤.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.

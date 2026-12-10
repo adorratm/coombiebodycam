@@ -31,6 +31,8 @@ public:
 	/** per operator costume id */
 	UPROPERTY() TMap<FString, FString> Costume;
 	UPROPERTY() float MouseSensitivity = 0.45f;
+	/** A22.9 / A17.4: mouse wheel changes weapons without Tab when true */
+	UPROPERTY() bool bWheelScrollSwitch = false;
 	UPROPERTY() float MasterVolume = 1.f;
 	UPROPERTY() int32 BestWave = 0;
 	UPROPERTY() int32 TotalKills = 0;

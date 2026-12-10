@@ -14,6 +14,8 @@
 #include "CBVehicleAssist.h"
 #include "CBDroppedMag.h"
 #include "CBPropActor.h"
+#include "CBPlayerController.h"
+#include "CBProfile.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
@@ -1222,8 +1224,8 @@ void ACBCharacter::OnShout(const FInputActionValue& Value) { if (!bDead && Abili
 void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
 {
 	if (bDead || Weapons.Num() < 2) return;
-	// A17.4: while wheel open, scroll changes hover; free-scroll equip only if cb.wheel.ScrollSwitch=1
-	static TAutoConsoleVariable<int32> CVarScrollSwitch(TEXT("cb.wheel.ScrollSwitch"), 0, TEXT("1 = mouse wheel changes weapons without Tab"));
+	// A17.4 / A22.9: while wheel open, scroll changes hover; free-scroll if profile/cvar on
+	static TAutoConsoleVariable<int32> CVarScrollSwitch(TEXT("cb.wheel.ScrollSwitch"), -1, TEXT("1=on 0=off -1=use profile bWheelScrollSwitch"));
 	const float V = Value.Get<float>();
 	if (FMath::Abs(V) < 0.1f) return;
 	const int32 Dir = V > 0.f ? -1 : 1;
@@ -1232,7 +1234,14 @@ void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
 		WheelHover = (WheelHover + Dir + Weapons.Num()) % Weapons.Num();
 		return;
 	}
-	if (CVarScrollSwitch.GetValueOnGameThread() == 0) return;
+	bool bScrollOk = false;
+	const int32 CVar = CVarScrollSwitch.GetValueOnGameThread();
+	if (CVar >= 0) bScrollOk = CVar != 0;
+	else if (const ACBPlayerController* PC = Cast<ACBPlayerController>(Controller))
+	{
+		if (const UCBProfile* P = PC->GetProfile()) bScrollOk = P->bWheelScrollSwitch;
+	}
+	if (!bScrollOk) return;
 	if (GetWorld()->GetTimeSeconds() < SwitchEndTime - 0.2f) return;
 	EquipSlot((Slot + Dir + Weapons.Num()) % Weapons.Num());
 }

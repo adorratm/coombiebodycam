@@ -1121,6 +1121,24 @@ TSharedRef<SWidget> ACBPlayerController::BuildPause()
 			.OnValueChanged_Lambda([Self](float Val) { if (Self.IsValid()) Self->Profile->MouseSensitivity = 0.05f + Val * 1.45f; })
 			.OnMouseCaptureEnd_Lambda([Self]() { if (Self.IsValid()) { Self->Profile->Save(); if (ACBCharacter* C = Cast<ACBCharacter>(Self->GetPawn())) C->MouseSensitivity = Self->Profile->MouseSensitivity; } })
 		];
+		// A22.9: controls + Tab wheel scroll preference
+		const bool bScroll = Profile->bWheelScrollSwitch;
+		V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 2.f)[T(TEXT("KONTROLLER"), Disp(12.f), CDim)];
+		V->AddSlot().AutoHeight().Padding(0.f, 2.f)[T(TEXT("WASD hareket  \u00B7  Fare bak  \u00B7  Sol t\u0131k ate\u015F  \u00B7  Sa\u011F t\u0131k ni\u015Fan  \u00B7  R doldur  \u00B7  V it / melee  \u00B7  Tab silah \u00E7ark\u0131  \u00B7  1/2/3 yetenek  \u00B7  B destek  \u00B7  F etkile\u015Fim"), Body(11.f), CDim, true)];
+		V->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 2.f)
+		[
+			SNew(SBox).HeightOverride(40.f)
+			[
+				Button(bScroll ? TEXT("TEKERLEK: S\u0130LAH DE\u011E\u0130\u015ET\u0130R\u0130R (A\u00C7IK)") : TEXT("TEKERLEK: S\u0130LAH DE\u011E\u0130\u015ET\u0130RMEZ (KAPALI)"),
+				[Self]()
+				{
+					if (!Self.IsValid() || !Self->Profile) return;
+					Self->Profile->bWheelScrollSwitch = !Self->Profile->bWheelScrollSwitch;
+					Self->Profile->Save();
+					Self->Rebuild();
+				}, false, true, 13.f)
+			]
+		];
 	}
 	V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)[T(TEXT("GRAF\u0130K"), Disp(12.f), CDim)];
 	V->AddSlot().AutoHeight()[BuildGraphics()];
