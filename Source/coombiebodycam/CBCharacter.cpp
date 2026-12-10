@@ -735,35 +735,61 @@ void ACBCharacter::Shove()
 	World->GetTimerManager().SetTimer(ShoveTimer, this, &ACBCharacter::ShoveHit, 0.17f, false);
 }
 
+void ACBCharacter::BeginHitStop(float Milliseconds)
+{
+	if (!GetWorld()) return;
+	HitStopUntil = GetWorld()->GetTimeSeconds() + FMath::Clamp(Milliseconds, 40.f, 120.f) * 0.001f;
+	CustomTimeDilation = 0.08f;
+}
+
 void ACBCharacter::ShoveHit()
 {
 	UWorld* World = GetWorld();
 	if (!World || bDead) return;
-	WeaponKick += 4.f;
-	RecoilKick += FRotator(-1.5f, 0.f, 2.5f);
-	HitShake = FMath::Max(HitShake, 0.25f);
+	WeaponKick += 6.f;
+	RecoilKick += FRotator(-2.2f, 0.f, 3.5f);
+	HitShake = FMath::Max(HitShake, 0.35f);
 
 	const FVector Origin = GetActorLocation();
 	const FVector Fwd = (Camera ? Camera->GetForwardVector() : GetActorForwardVector()).GetSafeNormal2D();
-	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.5f * BonusDamage;
+	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.55f * BonusDamage;
 	bool bHit = false;
+	TArray<ACBZombie*> HitList;
 	for (TActorIterator<ACBZombie> It(World); It; ++It)
 	{
 		if (It->IsDead()) continue;
 		const FVector To = It->GetActorLocation() - Origin;
-		const float Reach = 170.f + 30.f * It->GetActorScale3D().X;
-		if (To.Size2D() > Reach || FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < 0.45f) continue;
+		// A18.4: longer reach so the elbow / buttstock actually lands
+		const float Reach = 220.f + 35.f * It->GetActorScale3D().X;
+		if (To.Size2D() > Reach || FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < 0.35f) continue;
 		UGameplayStatics::ApplyDamage(*It, Dmg, GetController(), this, UDamageType::StaticClass());
-		const float Heavy = It->IsBoss() || It->GetKind() == ECBZombieKind::Tank ? 0.25f : 1.f;
-		It->ApplyKnock(To.GetSafeNormal2D() * 650.f * Heavy + FVector(0.f, 0.f, 160.f * Heavy));
-		It->Stagger(Heavy < 1.f ? 0.3f : 0.9f);
-		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), It->GetActorLocation(), 0.9f, 0.85f);
+		const float Heavy = It->IsBoss() || It->GetKind() == ECBZombieKind::Tank ? 0.35f : 1.f;
+		It->ApplyKnock(To.GetSafeNormal2D() * 900.f * Heavy + FVector(0.f, 0.f, 220.f * Heavy));
+		It->Stagger(Heavy < 1.f ? 0.45f : 0.85f);
+		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), It->GetActorLocation(), 0.95f, 0.8f);
 		ACBVfx::Impact(this, It->GetActorLocation() + FVector(0.f, 0.f, 40.f), -To.GetSafeNormal2D(), true);
+		ACBVfx::BloodFromHit(this, It->GetActorLocation() + FVector(0.f, 0.f, 45.f), Fwd, *It, 0.9f);
+		HitList.Add(*It);
 		bHit = true;
 	}
-	// contact: short hard camera jolt (reads as an impact even on a bodycam), soft one on a whiff
-	HitShake = FMath::Max(HitShake, bHit ? 0.6f : 0.2f);
-	if (bHit) RecoilKick += FRotator(-1.f, FMath::FRandRange(-1.f, 1.f), 0.f);
+	// knock the ones stacked behind the first contact
+	if (HitList.Num() > 0)
+	{
+		ACBZombie* Front = HitList[0];
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (It->IsDead() || HitList.Contains(*It)) continue;
+			const FVector To = It->GetActorLocation() - Front->GetActorLocation();
+			if (To.Size2D() < 140.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.2f)
+			{
+				It->ApplyKnock(Fwd * 500.f + FVector(0.f, 0.f, 140.f));
+				It->Stagger(0.4f);
+			}
+		}
+		BeginHitStop(70.f);
+	}
+	HitShake = FMath::Max(HitShake, bHit ? 0.85f : 0.25f);
+	if (bHit) RecoilKick += FRotator(-2.5f, FMath::FRandRange(-2.f, 2.f), FMath::FRandRange(-1.f, 1.f));
 }
 
 // ------------------------------------------------------------------ input
@@ -1611,9 +1637,12 @@ void ACBCharacter::MeleeHit()
 		const FVector To = Z->GetActorLocation() - Origin;
 		const float Dmg = W.Damage * BonusDamage * (Abilities ? Abilities->GetDamageMult() : 1.f) * (i == 0 ? 1.f : 0.65f);
 		UGameplayStatics::ApplyDamage(Z, Dmg, GetController(), this, UDamageType::StaticClass());
-		const float Push = (W.Impact == ECBImpact::Heavy || MeleeStyle >= 2 ? 450.f : 200.f) * (bMeleeHeavy ? 1.5f : 1.f);
-		Z->ApplyKnock(To.GetSafeNormal2D() * Push + FVector(0.f, 0.f, 120.f));
-		if (bMeleeHeavy || MeleeStyle >= 2) Z->Stagger(Z->IsBoss() ? 0.25f : 0.8f);
+		const float Push = (W.Impact == ECBImpact::Heavy || MeleeStyle >= 2 ? 520.f : 240.f) * (bMeleeHeavy ? 1.65f : 1.f);
+		const FVector SideBias = FVector::CrossProduct(Fwd, FVector::UpVector) * (MeleeSwingKind == 0 ? -80.f : 80.f);
+		Z->ApplyKnock(To.GetSafeNormal2D() * Push + SideBias + FVector(0.f, 0.f, bMeleeHeavy ? 200.f : 120.f));
+		// A18.2: heavy / bat / sledge = longer stagger (near knockdown feel)
+		if (bMeleeHeavy || MeleeStyle >= 2) Z->Stagger(Z->IsBoss() ? 0.35f : (bMeleeHeavy ? 1.15f : 0.85f));
+		else Z->Stagger(0.35f);
 		{
 			const float HitPitch = MeleeStyle >= 3 ? 0.72f : (MeleeStyle >= 2 ? 0.82f : (MeleeStyle == 0 ? 1.12f : 1.f));
 			const FString HitSfx = (MeleeStyle == 0)
@@ -1621,14 +1650,22 @@ void ACBCharacter::MeleeHit()
 				: FString((MeleeStyle >= 2 || bMeleeHeavy) ? TEXT("combat/hit_melee") : TEXT("combat/hit_flesh"));
 			UCBAudio::Play(this, HitSfx, Z->GetActorLocation(), 0.9f, HitPitch);
 		}
-		ACBVfx::Impact(this, Z->GetActorLocation() + FVector(0.f, 0.f, 50.f), -To.GetSafeNormal2D(), true);
+		const FVector HitPt = Z->GetActorLocation() + FVector(0.f, 0.f, 50.f);
+		ACBVfx::Impact(this, HitPt, -To.GetSafeNormal2D(), true);
+		// A18.3: directional blood + slash decal on edged weapons
+		ACBVfx::BloodFromHit(this, HitPt, To.GetSafeNormal(), Z, bMeleeHeavy ? 1.4f : 1.f);
+		if (MeleeStyle == 0 || MeleeStyle == 1)
+			ACBVfx::BloodSplat(this, HitPt, -To.GetSafeNormal2D(), bMeleeHeavy ? 90.f : 55.f, 40.f);
 		bHitAny = true;
 	}
 	if (bHitAny)
 	{
-		// contact: the swing stops for a beat in the body, then follows through
-		HitShake = FMath::Max(HitShake, bMeleeHeavy ? 0.7f : 0.45f);
+		// A18.1: local hit-stop + camera bite; swing sticks in the flesh a beat
+		HitShake = FMath::Max(HitShake, bMeleeHeavy ? 0.85f : 0.55f);
+		BeginHitStop(bMeleeHeavy ? 85.f : 65.f);
+		MeleeSwingDur += bMeleeHeavy ? 0.12f : 0.07f;
 		MeleeSwingStart += 0.05f;
+		WeaponKick += bMeleeHeavy ? 8.f : 4.5f;
 	}
 }
 
@@ -1836,6 +1873,11 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	else
 	{
 		WheelAlpha = FMath::FInterpTo(WheelAlpha, 0.f, DeltaSeconds, 14.f);
+	}
+	if (HitStopUntil > 0.f && Now >= HitStopUntil)
+	{
+		HitStopUntil = -1.f;
+		CustomTimeDilation = 1.f;
 	}
 	// A16.2: passive vehicle flyby / road help on a per-operator interval
 	if (!bDead && !bLobbyDormant && Now >= NextPassiveAssist)

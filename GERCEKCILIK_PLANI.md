@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A17 Tab silah çarkı derlendi; PIE 👤. Sıradaki: A18 melee/V hissi.
+> Son güncelleme: 2026-12-11 — A18.1–18.4 melee/V hissi derlendi; PIE 👤. Sıradaki: A19 (Mixamo 👤).
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -307,7 +307,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi** — 14.1–14.4 🧪; 14.5 → A16
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)** — 16.1–16.3 🧪; modeller/ses 16.4–16.5 ⏳
 8. **A17 Silah seçme çarkı (Tab)** — 17.1–17.4 🧪; 17.5 kısmi
-9. **A18 Melee + V vuruş hissi**
+9. **A18 Melee + V vuruş hissi** — 18.1–18.4 🧪; 18.5 ⏳
 10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma**
 11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri**
 12. **A21 Yeni silah modelleri (M4 kalitesinde)**

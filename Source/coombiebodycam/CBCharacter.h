@@ -175,6 +175,8 @@ public:
 	void Shove();
 	/** V hit frame: damage lands when the elbow / buttstock reaches full extension, not on the key press */
 	void ShoveHit();
+	/** A18.1 local hit-stop (ms). */
+	void BeginHitStop(float Milliseconds);
 	FTimerHandle ShoveTimer;
 	/** camo colours from the lobby (web costumeLook palette) */
 	void SetCostume(const FLinearColor& Primary, const FLinearColor& Secondary);
@@ -468,6 +470,7 @@ private:
 	float ShotPunch = 0.f;
 	float DashFovPunch = 0.f;
 	float DashRollPunch = 0.f;
+	float HitStopUntil = -1.f;
 	int32 ShotCount = 0;
 	/** melee viewmodel swing */
 	float MeleeSwingStart = -10.f;
