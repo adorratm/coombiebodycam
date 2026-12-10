@@ -1,0 +1,12 @@
+---
+description: COOMBIE BODYCAM çalışma kuralları — GERCEKCILIK_PLANI.md'ye sadık kal
+alwaysApply: true
+---
+Bu projede her iş `GERCEKCILIK_PLANI.md` planına göre yapılır. Ayrıntılı kurallar `AGENTS.md` dosyasında; işe başlamadan önce ikisini de oku.
+
+- TUR 2 "Öncelik sırası"na göre ilerle. Plan dışı bir iş gerekirse önce plana satır olarak ekle.
+- İş bitince satırın Durum sütununu güncelle (⏳ 🔄 🧪 ✅ 👤 ⏭️) ve Not sütununu doldur. Derlemediğin ya da oyunda denemediğin bir işi ✅ yapma.
+- Değişiklik günlüğüne satır ekle; "yapan" sütununa Cursor yaz. Başkalarının satırlarını silme.
+- Unity build var: dosyalar arası isim çakışması ve değişken gölgeleme (C4458/C4459) hata verir.
+- M4 FP kitinin görünümünü bozma.
+- Kullanıcıyla Türkçe konuş. İş bitince `main` dalına push et.
