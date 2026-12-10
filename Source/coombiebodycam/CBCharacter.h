@@ -284,6 +284,8 @@ private:
 	void InterruptTubeReload(bool bWantFire);
 	void TickTubeReload(float Now);
 	bool IsTubeFedShotgun() const { return Grips.bPump; }
+	/** A15.6: Space near low cover → short vault instead of jump. */
+	bool TryVault();
 	void Die();
 	bool IsSprinting() const;
 	void UpdateMovementSpeed();

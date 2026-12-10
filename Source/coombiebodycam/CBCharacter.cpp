@@ -82,6 +82,9 @@ ACBCharacter::ACBCharacter()
 	Move->MaxAcceleration = 1400.f;
 	Move->JumpZVelocity = 360.f;
 	Move->AirControl = 0.12f;
+	// A15.6: auto step onto clutter ≤45 cm; taller low cover uses TryVault on Space
+	Move->MaxStepHeight = 45.f;
+	Move->SetWalkableFloorAngle(50.f);
 
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -90.f));
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
@@ -1052,6 +1055,7 @@ void ACBCharacter::OnSprintReleased(const FInputActionValue& Value) { bSprintHel
 void ACBCharacter::OnJumpPressed(const FInputActionValue& Value)
 {
 	if (bDead) return;
+	if (TryVault()) return;
 	Jump();
 	if (BodyAnim && AnimJump.Get() && GetCharacterMovement()->IsMovingOnGround()) BodyAnim->PlayAction(AnimJump.Get(), 1.2f, false, 0.08f, 0.25f);
 }
@@ -1557,6 +1561,43 @@ void ACBCharacter::MeleeHit()
 		HitShake = FMath::Max(HitShake, bMeleeHeavy ? 0.7f : 0.45f);
 		MeleeSwingStart += 0.05f;
 	}
+}
+
+bool ACBCharacter::TryVault()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move || !Move->IsMovingOnGround() || bDead) return false;
+
+	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	if (Fwd.IsNearlyZero()) return false;
+
+	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Half);
+	const FVector Ahead = Feet + Fwd * (Radius + 55.f);
+
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBVault), false, this);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Ahead + FVector(0.f, 0.f, 160.f), Ahead + FVector(0.f, 0.f, 2.f), ECC_Visibility, Params))
+	{
+		return false;
+	}
+	if (Cast<APawn>(Hit.GetActor())) return false;
+
+	const float TopHeight = Hit.ImpactPoint.Z - Feet.Z;
+	// auto step covers ≤45 cm; vault 45–110 cm low cover (barriers, crates, hoods)
+	if (TopHeight < 45.f || TopHeight > 110.f || Hit.ImpactNormal.Z < 0.45f) return false;
+
+	const FVector Land = Hit.ImpactPoint + Fwd * (Radius + 20.f) + FVector(0.f, 0.f, Half + 4.f);
+	FHitResult Block;
+	const FCollisionShape Cap = FCollisionShape::MakeCapsule(Radius * 0.9f, Half * 0.9f);
+	if (GetWorld()->OverlapBlockingTestByChannel(Land, FQuat::Identity, ECC_Pawn, Cap, Params)) return false;
+
+	const float Gravity = FMath::Abs(GetWorld()->GetGravityZ()) * Move->GravityScale;
+	const float Up = FMath::Sqrt(2.f * Gravity * (TopHeight + 28.f));
+	LaunchCharacter(Fwd * 320.f + FVector(0.f, 0.f, Up), true, true);
+	if (BodyAnim && AnimJump.Get()) BodyAnim->PlayAction(AnimJump.Get(), 1.35f, false, 0.06f, 0.2f);
+	return true;
 }
 
 void ACBCharacter::StartReload()

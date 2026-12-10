@@ -1069,13 +1069,14 @@ PROPS = {
     "barrier": ("concrete_road_barrier_02", 1.3, True),
     "car": ("covered_car", 1.0, True),
     "lamp": ("street_lamp_02", 1.6, True),
-    "trashcan": ("metal_trash_can", 1.0, True),
+    # A15.7: small clutter (trash/cans/boxes) = no collision; walkable cover keeps collide
+    "trashcan": ("metal_trash_can", 1.0, False),
     "trashbag": ("trashbag", 1.0, False),
     "tyre": ("old_tyre", 1.0, False),
     "utilitybox": ("utility_box_02", 1.0, True),
     "aircon": ("exterior_aircon_unit", 1.0, True),
     "seclight": ("security_light", 1.0, False),
-    "hydrant": ("fire_hydrant", 1.0, True),
+    "hydrant": ("fire_hydrant", 1.0, False),
     "barrel": ("barrel_03", 1.0, True),
     "barrel_rust": ("Barrel_01", 1.0, True),
     "barrel_blue": ("Barrel_02", 1.0, True),
@@ -1092,7 +1093,7 @@ PROPS = {
     "shelves": ("steel_frame_shelves_02", 1.0, True),
     "cementbag": ("cement_bag", 1.0, False),
     "plastic_crate": ("plastic_crate_01", 1.0, False),
-    "lpg": ("small_lpg_tank", 1.0, True),
+    "lpg": ("small_lpg_tank", 1.0, False),
     "rack": ("worn_metal_rack", 1.0, True),
     "toolcart": ("tool_cart", 1.0, True),
     "pipes": ("modular_industrial_pipes_01", 2.2, True),
@@ -1106,7 +1107,7 @@ PROPS = {
     "fern": ("fern_02", 1.3, False),
     "deadtree": ("dead_quiver_trunk", 2.4, True),
     "branches": ("dry_branches_medium_01", 2.5, False),
-    "wheelchair": ("wheelchair_01", 1.0, True),
+    "wheelchair": ("wheelchair_01", 1.0, False),
     "medbox": ("medical_box", 1.2, False),
     "desk": ("metal_office_desk", 1.0, True),
     "bed": ("old_bed_frame", 1.0, True),
@@ -1403,23 +1404,36 @@ class Level(object):
         log("street furniture: %d poles, %d cars, %d rubble heaps" % (len(poles), cars, heaps))
 
     def snap_props(self):
-        """ground-standing props whose pivot/bounds put them above the ground (floating trees / shrubs) drop down"""
+        """ground-standing props whose pivot/bounds put them above the ground (floating trees / shrubs) drop down.
+        A15.1: also sweep Props/Street/Ground/Trees folders for leftovers not tracked in ground_props."""
         world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         moved = 0
+
+        def _ground_z(actor_or_group, bottom, cx, cy):
+            ignore = actor_or_group if isinstance(actor_or_group, list) else [actor_or_group]
+            hit = unreal.SystemLibrary.line_trace_single(
+                world, unreal.Vector(cx, cy, bottom + 5.0), unreal.Vector(cx, cy, bottom - 3000.0),
+                unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, ignore, unreal.DrawDebugTrace.NONE, True)
+            if isinstance(hit, tuple):
+                hit = hit[-1]
+            if hit is None:
+                return None
+            t = hit.to_tuple()
+            if not t[0]:
+                return None
+            for item in t:
+                if isinstance(item, unreal.Vector):
+                    return item.z
+            return t[5].z if len(t) > 5 else None
+
         for group in self.ground_props:
             try:
                 bottom = min(a.get_actor_bounds(False)[0].z - a.get_actor_bounds(False)[1].z for a in group)
                 c = group[0].get_actor_location()
-                hit = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(c.x, c.y, bottom + 5.0), unreal.Vector(c.x, c.y, bottom - 3000.0),
-                                                              unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, group, unreal.DrawDebugTrace.NONE, True)
-                if isinstance(hit, tuple):
-                    hit = hit[-1]
-                if hit is None:
+                gz = _ground_z(group, bottom, c.x, c.y)
+                if gz is None:
                     continue
-                t = hit.to_tuple()
-                if not t[0]:
-                    continue
-                gap = bottom - t[5].z
+                gap = bottom - gz
                 if 8.0 < gap < 2500.0:
                     for a in group:
                         a.add_actor_world_offset(unreal.Vector(0, 0, -gap), False, False)
@@ -1427,7 +1441,36 @@ class Level(object):
             except Exception as ex:  # noqa
                 log("snap failed: %s" % ex)
                 break
-        log("snapped %d floating props to the ground" % moved)
+
+        # leftover folder sweep (rebuild maps without relying only on ground_props list)
+        fix_folders = ("props", "street", "ground", "trees", "foliage", "rubble", "debris")
+        tracked = {id(a) for g in self.ground_props for a in g}
+        extras = 0
+        try:
+            for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.StaticMeshActor) or []:
+                if id(a) in tracked:
+                    continue
+                folder = str(a.get_folder_path() or "").lower()
+                if not any(f in folder for f in fix_folders):
+                    continue
+                try:
+                    origin, extent = a.get_actor_bounds(False)
+                    if extent.z < 40.0 and max(extent.x, extent.y) > 1200.0 and origin.z < 120.0:
+                        continue
+                    bottom = origin.z - extent.z
+                    c = a.get_actor_location()
+                    gz = _ground_z(a, bottom, c.x, c.y)
+                    if gz is None:
+                        continue
+                    gap = bottom - gz
+                    if 8.0 < gap < 2500.0:
+                        a.add_actor_world_offset(unreal.Vector(0, 0, -gap), False, False)
+                        extras += 1
+                except Exception:
+                    continue
+        except Exception as ex:  # noqa
+            log("snap folder sweep failed: %s" % ex)
+        log("snapped %d floating props (+%d folder extras) to the ground" % (moved, extras))
 
     def light(self, x, y, z, color, intensity_cd, radius_m, shadows=False, folder="Lights"):
         a = eas.spawn_actor_from_class(unreal.PointLight, to_ue(x, y, z), unreal.Rotator(0, 0, 0))
