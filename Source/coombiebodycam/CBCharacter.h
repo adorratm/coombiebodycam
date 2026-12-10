@@ -183,6 +183,9 @@ public:
 	const FCBWeaponStats& GetWeapon() const { return Weapon; }
 	int32 GetWeaponSlot() const { return Slot; }
 	const TArray<FCBWeaponStats>& GetWeapons() const { return Weapons; }
+	bool IsWeaponWheelOpen() const { return bWeaponWheel; }
+	int32 GetWeaponWheelHover() const { return WheelHover; }
+	float GetWeaponWheelAlpha() const { return WheelAlpha; }
 	bool HasBody() const;
 
 	const TArray<FVector>& GetTrail() const { return Trail; }
@@ -268,6 +271,9 @@ private:
 	void OnAbility3Released(const FInputActionValue& Value);
 	void OnShout(const FInputActionValue& Value);
 	void OnSwitchWeapon(const FInputActionValue& Value);
+	void OnWeaponWheelPressed(const FInputActionValue& Value);
+	void OnWeaponWheelReleased(const FInputActionValue& Value);
+	void UpdateWeaponWheelHover();
 	void OnMelee(const FInputActionValue& Value);
 	void OnPause(const FInputActionValue& Value);
 
@@ -321,6 +327,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> IA_Ability3;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Shout;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Switch;
+	UPROPERTY() TObjectPtr<UInputAction> IA_WeaponWheel;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Melee;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Pause;
 
@@ -372,6 +379,11 @@ private:
 	float SupportCooldownTotal = 1.f;
 	/** A16.2 passive vehicle assist cadence */
 	float NextPassiveAssist = 12.f;
+	/** A17 Tab weapon wheel */
+	bool bWeaponWheel = false;
+	int32 WheelHover = 0;
+	float WheelAlpha = 0.f;
+	float SavedTimeDilation = 1.f;
 	float NextShoveTime = 0.f;
 	ECBOperator BodyOperator = ECBOperator::Count;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAnims;

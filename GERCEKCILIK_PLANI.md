@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A16.1–16.3 VehicleAssist + jet görünür; PIE 👤. Sıradaki: A17 silah çarkı.
+> Son güncelleme: 2026-12-11 — A17 Tab silah çarkı derlendi; PIE 👤. Sıradaki: A18 melee/V hissi.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -305,7 +305,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1–15.7 🧪; rebuild/PIE 👤
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi** — 14.1–14.4 🧪; 14.5 → A16
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)** — 16.1–16.3 🧪; modeller/ses 16.4–16.5 ⏳
-8. **A17 Silah seçme çarkı (Tab)**
+8. **A17 Silah seçme çarkı (Tab)** — 17.1–17.4 🧪; 17.5 kısmi
 9. **A18 Melee + V vuruş hissi**
 10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma**
 11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri**
@@ -428,11 +428,11 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 17 — Silah seçme çarkı (Tab)
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | ⏳ | Slate, `CBHUD` |
-| 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | ⏳ | |
-| 17.3 | Menü açıkken oyun yavaşlar (tek oyunculuda), co-op'ta yavaşlamaz | ⏳ | |
-| 17.4 | Tekerlek tek başına silah değiştirmesin (ayarlardan açılabilir), 1-2-3 kısayolları kalsın mı? (1/2/3 şu an yetenek) | ⏳ | Kontroller menüsünde seçenek |
-| 17.5 | Gamepad: sağ omuz tuşu basılı + sağ çubuk | ⏳ | |
+| 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | 🧪 | `CBHUD` radial + silah isimleri |
+| 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | 🧪 | mouse/stick açı + tekerlek hover |
+| 17.3 | Menü açıkken oyun yavaşlar (tek oyunculuda), co-op'ta yavaşlamaz | 🧪 | standalone `TimeDilation=0.22` |
+| 17.4 | Tekerlek tek başına silah değiştirmesin (ayarlardan açılabilir), 1-2-3 kısayolları kalsın mı? (1/2/3 şu an yetenek) | 🧪 | `cb.wheel.ScrollSwitch` default 0; 1-2-3 yetenek |
+| 17.5 | Gamepad: sağ omuz tuşu basılı + sağ çubuk | 🧪 | View/`Gamepad_Special_Left` + sağ çubuk |
 
 ## AŞAMA 18 — Melee ve V vuruşu: his ve etki
 | # | İş | Durum | Not |

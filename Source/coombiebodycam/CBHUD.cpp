@@ -257,6 +257,48 @@ void ACBHUD::DrawHUD()
 		}
 	}
 
+	// ---- A17 Tab weapon wheel ----
+	if (Player->IsWeaponWheelOpen() || Player->GetWeaponWheelAlpha() > 0.02f)
+	{
+		const float A = Player->GetWeaponWheelAlpha();
+		const TArray<FCBWeaponStats>& Ws = Player->GetWeapons();
+		const int32 N = FMath::Max(1, Ws.Num());
+		const int32 Hover = Player->GetWeaponWheelHover();
+		const float Cx = SX * 0.5f, Cy = SY * 0.5f;
+		const float ROut = 190.f * UI, RIn = 70.f * UI;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f * A), 0.f, 0.f, SX, SY);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float A0 = (-90.f + 360.f * float(i) / float(N)) * PI / 180.f;
+			const float A1 = (-90.f + 360.f * float(i + 1) / float(N)) * PI / 180.f;
+			const float Am = (A0 + A1) * 0.5f;
+			const bool bHot = (i == Hover);
+			const FLinearColor SliceCol = bHot
+				? FLinearColor(1.f, 0.78f, 0.25f, 0.55f * A)
+				: FLinearColor(0.12f, 0.12f, 0.11f, 0.5f * A);
+			// approximate pie with radial quads
+			const int32 Steps = 8;
+			for (int32 s = 0; s < Steps; ++s)
+			{
+				const float T0 = FMath::Lerp(A0, A1, float(s) / Steps);
+				const float T1 = FMath::Lerp(A0, A1, float(s + 1) / Steps);
+				const FVector2D P0(Cx + FMath::Cos(T0) * RIn, Cy + FMath::Sin(T0) * RIn);
+				const FVector2D P1(Cx + FMath::Cos(T0) * ROut, Cy + FMath::Sin(T0) * ROut);
+				const FVector2D P2(Cx + FMath::Cos(T1) * ROut, Cy + FMath::Sin(T1) * ROut);
+				const FVector2D P3(Cx + FMath::Cos(T1) * RIn, Cy + FMath::Sin(T1) * RIn);
+				DrawLine(P0.X, P0.Y, P1.X, P1.Y, SliceCol, (bHot ? 10.f : 6.f) * UI);
+				DrawLine(P1.X, P1.Y, P2.X, P2.Y, SliceCol, (bHot ? 10.f : 6.f) * UI);
+			}
+			const float Lx = Cx + FMath::Cos(Am) * (RIn + ROut) * 0.5f;
+			const float Ly = Cy + FMath::Sin(Am) * (RIn + ROut) * 0.5f;
+			const FString Label = Ws.IsValidIndex(i) ? Ws[i].Name : TEXT("?");
+			DrawCentered(Label, Lx, Ly - 8.f * UI, bHot ? FLinearColor(1.f, 0.95f, 0.7f, A) : FLinearColor(0.85f, 0.85f, 0.82f, 0.75f * A), Medium, (bHot ? 1.15f : 1.f) * UI);
+			if (i == Player->GetWeaponSlot())
+				DrawCentered(TEXT("●"), Lx, Ly + 14.f * UI, FLinearColor(0.4f, 1.f, 0.5f, A), Small, UI);
+		}
+		DrawCentered(TEXT("Tab b\u0131rak = se\u00E7"), Cx, Cy + ROut + 28.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.7f * A), Small, UI);
+	}
+
 	// ---- interaction prompt (hold F) ----
 	{
 		const FString Prompt = Player->GetInteractPrompt();

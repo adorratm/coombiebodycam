@@ -46,6 +46,7 @@ static TAutoConsoleVariable<int32> CVarFPDebug(TEXT("cb.fp.Debug"), 0, TEXT("dra
 #include "Components/LightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 #include "Kismet/GameplayStatics.h"
@@ -796,6 +797,7 @@ void ACBCharacter::EnsureInputAssets()
 	IA_Ability3    = MakeAction(TEXT("IA_Ability3"), EInputActionValueType::Boolean);
 	IA_Shout       = MakeAction(TEXT("IA_Shout"), EInputActionValueType::Boolean);
 	IA_Switch      = MakeAction(TEXT("IA_Switch"), EInputActionValueType::Axis1D);
+	IA_WeaponWheel = MakeAction(TEXT("IA_WeaponWheel"), EInputActionValueType::Boolean);
 	IA_Melee       = MakeAction(TEXT("IA_Melee"), EInputActionValueType::Boolean);
 	IA_Support     = MakeAction(TEXT("IA_Support"), EInputActionValueType::Boolean);
 	IA_Interact    = MakeAction(TEXT("IA_Interact"), EInputActionValueType::Boolean);
@@ -834,6 +836,8 @@ void ACBCharacter::EnsureInputAssets()
 	C->MapKey(IA_Ability3, EKeys::Three);
 	C->MapKey(IA_Shout, EKeys::H);
 	C->MapKey(IA_Switch, EKeys::MouseWheelAxis);
+	C->MapKey(IA_WeaponWheel, EKeys::Tab);
+	C->MapKey(IA_WeaponWheel, EKeys::Gamepad_Special_Left);
 	C->MapKey(IA_Melee, EKeys::V);
 	C->MapKey(IA_Support, EKeys::B);
 	C->MapKey(IA_Pause, EKeys::Escape);
@@ -912,6 +916,8 @@ void ACBCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	EIC->BindAction(IA_Ability3, ETriggerEvent::Completed, this, &ACBCharacter::OnAbility3Released);
 	EIC->BindAction(IA_Shout, ETriggerEvent::Started, this, &ACBCharacter::OnShout);
 	EIC->BindAction(IA_Switch, ETriggerEvent::Triggered, this, &ACBCharacter::OnSwitchWeapon);
+	EIC->BindAction(IA_WeaponWheel, ETriggerEvent::Started, this, &ACBCharacter::OnWeaponWheelPressed);
+	EIC->BindAction(IA_WeaponWheel, ETriggerEvent::Completed, this, &ACBCharacter::OnWeaponWheelReleased);
 	EIC->BindAction(IA_Melee, ETriggerEvent::Started, this, &ACBCharacter::OnMelee);
 	EIC->BindAction(IA_Support, ETriggerEvent::Started, this, &ACBCharacter::OnSupport);
 	EIC->BindAction(IA_Interact, ETriggerEvent::Started, this, &ACBCharacter::OnInteractPressed);
@@ -1102,10 +1108,71 @@ void ACBCharacter::OnShout(const FInputActionValue& Value) { if (!bDead && Abili
 void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
 {
 	if (bDead || Weapons.Num() < 2) return;
+	// A17.4: while wheel open, scroll changes hover; free-scroll equip only if cb.wheel.ScrollSwitch=1
+	static TAutoConsoleVariable<int32> CVarScrollSwitch(TEXT("cb.wheel.ScrollSwitch"), 0, TEXT("1 = mouse wheel changes weapons without Tab"));
 	const float V = Value.Get<float>();
-	if (FMath::Abs(V) < 0.1f || GetWorld()->GetTimeSeconds() < SwitchEndTime - 0.2f) return;
+	if (FMath::Abs(V) < 0.1f) return;
 	const int32 Dir = V > 0.f ? -1 : 1;
+	if (bWeaponWheel)
+	{
+		WheelHover = (WheelHover + Dir + Weapons.Num()) % Weapons.Num();
+		return;
+	}
+	if (CVarScrollSwitch.GetValueOnGameThread() == 0) return;
+	if (GetWorld()->GetTimeSeconds() < SwitchEndTime - 0.2f) return;
 	EquipSlot((Slot + Dir + Weapons.Num()) % Weapons.Num());
+}
+
+void ACBCharacter::OnWeaponWheelPressed(const FInputActionValue& Value)
+{
+	if (bDead || bLobbyDormant || Weapons.Num() < 1) return;
+	bWeaponWheel = true;
+	WheelHover = Slot;
+	WheelAlpha = 0.f;
+	// A17.3: solo slow-mo while choosing
+	if (UWorld* W = GetWorld())
+	{
+		SavedTimeDilation = W->GetWorldSettings()->TimeDilation;
+		if (GetWorld()->GetAuthGameMode() && GetNetMode() == NM_Standalone)
+			W->GetWorldSettings()->SetTimeDilation(0.22f);
+	}
+}
+
+void ACBCharacter::OnWeaponWheelReleased(const FInputActionValue& Value)
+{
+	if (!bWeaponWheel) return;
+	UpdateWeaponWheelHover();
+	const int32 Pick = FMath::Clamp(WheelHover, 0, Weapons.Num() - 1);
+	bWeaponWheel = false;
+	WheelAlpha = 0.f;
+	if (UWorld* W = GetWorld())
+		W->GetWorldSettings()->SetTimeDilation(SavedTimeDilation > 0.01f ? SavedTimeDilation : 1.f);
+	if (!bDead) EquipSlot(Pick);
+}
+
+void ACBCharacter::UpdateWeaponWheelHover()
+{
+	if (!bWeaponWheel || Weapons.Num() < 1) return;
+	APlayerController* PC = Cast<APlayerController>(Controller);
+	if (!PC) return;
+	float MX = 0.f, MY = 0.f;
+	PC->GetMousePosition(MX, MY);
+	int32 SX = 0, SY = 0;
+	PC->GetViewportSize(SX, SY);
+	if (SX <= 0 || SY <= 0) return;
+	const float DX = MX - SX * 0.5f;
+	const float DY = MY - SY * 0.5f;
+	// gamepad: right stick as virtual mouse offset
+	float StickX = 0.f, StickY = 0.f;
+	StickX = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX);
+	StickY = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY);
+	const float UseX = FMath::Abs(StickX) + FMath::Abs(StickY) > 0.35f ? StickX : DX;
+	const float UseY = FMath::Abs(StickX) + FMath::Abs(StickY) > 0.35f ? -StickY : DY;
+	if (FMath::Abs(UseX) + FMath::Abs(UseY) < 18.f && FMath::Abs(StickX) + FMath::Abs(StickY) <= 0.35f) return;
+	float Ang = FMath::RadiansToDegrees(FMath::Atan2(UseY, UseX)); // -180..180, 0 = right
+	Ang = FMath::Fmod(Ang + 360.f + 90.f, 360.f); // 0 at top
+	const float Slice = 360.f / float(Weapons.Num());
+	WheelHover = FMath::Clamp(FMath::FloorToInt(Ang / Slice), 0, Weapons.Num() - 1);
 }
 
 void ACBCharacter::OnMelee(const FInputActionValue& Value)
@@ -1761,6 +1828,15 @@ void ACBCharacter::Tick(float DeltaSeconds)
 
 	if (bReloading && bTubeReload) TickTubeReload(Now);
 	else if (bReloading && Now >= ReloadEndTime) FinishReload();
+	if (bWeaponWheel)
+	{
+		WheelAlpha = FMath::FInterpTo(WheelAlpha, 1.f, DeltaSeconds / FMath::Max(0.05f, GetWorld()->GetWorldSettings()->TimeDilation), 12.f);
+		UpdateWeaponWheelHover();
+	}
+	else
+	{
+		WheelAlpha = FMath::FInterpTo(WheelAlpha, 0.f, DeltaSeconds, 14.f);
+	}
 	// A16.2: passive vehicle flyby / road help on a per-operator interval
 	if (!bDead && !bLobbyDormant && Now >= NextPassiveAssist)
 	{
