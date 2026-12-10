@@ -354,7 +354,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 11.4 | Kovan düşme: zemine göre (beton, toprak, metal) + kalibre (9 mm, 5.56, 7.62, 12 cal fişek) | ⏳ | Kalibre pitch kısmen 11.3'te; zemin tipi sonra |
 | 11.5 | Yetenek silahlarına özgü sesler: testere (çalıştırma, rölanti, kesme döngüsü), alev makinesi (ateşleme, akış döngüsü), taser (tık-tık ark), dron pervanesi, helikopter rotoru, jet geçişi | 🧪 | HeldGear start+loop (testere/alev/taser mevcut bankalarla). Özel WAV ⏳ |
 | 11.6 | Melee: her silaha savurma (whoosh) + et / kemik / metal isabet sesi; balyoz ve sopa için tok ses | 🧪 | whoosh pitch stile göre; isabet `hit_flesh` / `hit_melee` |
-| 11.7 | Oyuncu sesleri: hasar alma inlemesi (operatör cinsiyetine göre), az canda ağır nefes + kalp atışı, ölüm sesi | ⏳ | A20 ile ortak |
+| 11.7 | Oyuncu sesleri: hasar alma inlemesi (operatör cinsiyetine göre), az canda ağır nefes + kalp atışı, ölüm sesi | 🧪 | A20.5: pitch+hurt/gem; özel WAV ⏳ |
 
 ## AŞAMA 12 — Gece aydınlatması ve görünürlük
 **Sorun:** Oyun gece geçiyor, etraf çok karanlık, hiçbir şey görünmüyor.
@@ -462,11 +462,11 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 20 — Karakter canlılığı ve animasyon (ciddi animasyon çalışması)
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 20.1 | **Lobi pozları:** her operatöre kişiliğine uygun bekleme pozu ve silah tutuşu — biri tüfeği tek elle yukarı kaldırır, biri iki eliyle omzunun üstünde/başının arkasında tutar, biri yere dayar, biri tabancayı kılıfa sokup çıkarır | ⏳ | Mixamo: "Rifle Idle Looking Around", "Standing Taunt", "Military Salute" vb. |
-| 20.2 | Lobide boşta küçük hareketler: etrafa bakma, silahı kontrol etme, ayak değiştirme, esneme (rastgele sırayla) | ⏳ | |
-| 20.3 | Seçimde karakter tanıtım animasyonu (operatör değişince kısa giriş hareketi) | ⏳ | |
-| 20.4 | **Az canda topallama:** can %35'in altında → yavaşlama + kamera sallanması + topallama ritmi (adım sesleri düzensiz) | ⏳ | |
-| 20.5 | Hasar alınca ses (cinsiyete göre inleme), az canda ağır nefes, kalp atışı | ⏳ | A11.7 |
+| 20.1 | **Lobi pozları:** her operatöre kişiliğine uygun bekleme pozu ve silah tutuşu — biri tüfeği tek elle yukarı kaldırır, biri iki eliyle omzunun üstünde/başının arkasında tutar, biri yere dayar, biri tabancayı kılıfa sokup çıkarır | 🧪 | `PickLobbyIdleKey`: Ghost scan, medic fidget, assault idle; ekstra Mixamo 👤 |
+| 20.2 | Lobide boşta küçük hareketler: etrafa bakma, silahı kontrol etme, ayak değiştirme, esneme (rastgele sırayla) | 🧪 | `NextLobbyFidget` → scan/fidget/point/reload |
+| 20.3 | Seçimde karakter tanıtım animasyonu (operatör değişince kısa giriş hareketi) | 🧪 | SetOperator → equip/scan/pointFwd |
+| 20.4 | **Az canda topallama:** can %35'in altında → yavaşlama + kamera sallanması + topallama ritmi (adım sesleri düzensiz) | 🧪 | `LimpAlpha`; hız×0.68; bob/footstep uneven |
+| 20.5 | Hasar alınca ses (cinsiyete göre inleme), az canda ağır nefes, kalp atışı | 🧪 | `PlayerVoicePitch` + `UpdateVitalAudio` (hurt/gem) |
 | 20.6 | Co-op'ta diğer oyuncular tam vücut: koşma, nişan, reload, yetenek animasyonları | ⏳ | |
 | 20.7 | FP vücut: aşağı bakınca bacaklar/ayaklar görünsün (bodycam) | ⏳ | |
 
