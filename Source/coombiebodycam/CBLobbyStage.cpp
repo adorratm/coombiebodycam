@@ -557,17 +557,6 @@ void ACBLobbyStage::BeginPlay()
 	GFaceCulledIds.Remove(GetUniqueID());
 }
 
-const TCHAR* ACBLobbyStage::PickLobbyIdleKey(bool bPistol) const
-{
-	// A20.1: personality stance — only Lyra loops so gun IK (LobbyLyraGunRoot) stays valid.
-	if (bPistol) return TEXT("lyra_pistol_idle");
-	const FString Id = Current.ToLower();
-	if (Id.Contains(TEXT("ghost")) || Id.Contains(TEXT("sahin"))) return TEXT("lyra_rifle_scan");
-	if (Id.Contains(TEXT("valkyrie")) || Id.Contains(TEXT("tox")) || Id.Contains(TEXT("cadi")) || Id.Contains(TEXT("spark")))
-		return TEXT("lyra_rifle_fidget");
-	return TEXT("lyra_rifle_idle");
-}
-
 void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& Accent, const FLinearColor& CostumeA, const FLinearColor& CostumeB)
 {
 	EnsureStudioBooth();
@@ -579,8 +568,6 @@ void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& A
 		CurrentGun.Reset();
 		GestureEnd = 0.f;
 		Idle.Reset();
-		LobbyIdleKey.Reset();
-		NextLobbyFidget = 0.f;
 		bFaceLocked = false;
 		bLobbyGunFollowHand = false;
 		Yaw = 0.f;
@@ -695,18 +682,6 @@ void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& A
 				*HandCS.ToCompactString(),
 				static_cast<int32>(Model->GetAnimationMode()),
 				(Cast<UCBAnimInstance>(Model->GetAnimInstance()) && Cast<UCBAnimInstance>(Model->GetAnimInstance())->IsLobbyFaceSanitize()) ? 1 : 0);
-
-			// A20.3: short intro on operator swap (equip / salute / point)
-			if (GetWorld())
-			{
-				NextLobbyFidget = GetWorld()->GetRealTimeSeconds() + 4.5f;
-				const TCHAR* Intro = TEXT("lyra_rifle_equip");
-				const FString Low = OperatorId.ToLower();
-				if (Low.Contains(TEXT("ghost")) || Low.Contains(TEXT("sahin"))) Intro = TEXT("lyra_rifle_scan");
-				else if (Low.Contains(TEXT("kasap")) || Low.Contains(TEXT("havoc"))) Intro = TEXT("pointFwd");
-				else if (Low.Contains(TEXT("valkyrie")) || Low.Contains(TEXT("spark"))) Intro = TEXT("lyra_rifle_fidget");
-				PlayGesture(Intro);
-			}
 		}
 		else if (PreviewGun) PreviewGun->SetHiddenInGame(true);
 	}
@@ -966,27 +941,12 @@ void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
 	const FCBOperatorKit& Kit = CBOperatorKit::Get(Current);
 	FString Id = FString(ClipId).ToLower();
 	GestureStart = GetWorld()->GetRealTimeSeconds();
-	// A20.3: honor explicit lyra_* / mx_* / pointFwd intros; only remap vague ids
-	const bool bExplicit = Id.StartsWith(TEXT("lyra_")) || Id.StartsWith(TEXT("mx_"))
-		|| Id.Contains(TEXT("pointfwd")) || Id.Contains(TEXT("pocket"));
-	if (bExplicit)
-	{
-		if (Id == TEXT("pointfwd")) Id = TEXT("pointFwd");
-		if (UAnimSequence* G = Kit.Find(*Id))
-		{
-			bLobbyReloadGesture = false;
-			PlayLobbyAction(Model, G);
-			SanitizeLobbyFace(Model);
-			GestureEnd = GetWorld()->GetRealTimeSeconds() + G->GetPlayLength() * 0.9f;
-			return;
-		}
-	}
 	// never "fire" in the lobby; reload = procedural mag check on the IK'd gun
 	if (bLyraHold && !Id.Contains(TEXT("reload")))
 	{
 		const FCBOperatorKit& LK = CBOperatorKit::Get(Current);
-		const TCHAR* Pick = LobbyGrips.bPistol ? TEXT("lyra_pistol_scan")
-			: (FMath::RandBool() ? TEXT("lyra_rifle_scan") : TEXT("lyra_rifle_fidget"));
+		const TCHAR* Pick = Id.Contains(TEXT("reload")) ? (LobbyGrips.bPistol ? TEXT("lyra_pistol_reload") : TEXT("lyra_rifle_reload"))
+			: (LobbyGrips.bPistol ? TEXT("lyra_pistol_scan") : (FMath::RandBool() ? TEXT("lyra_rifle_scan") : TEXT("lyra_rifle_fidget")));
 		if (UAnimSequence* G = LK.Find(Pick))
 		{
 			bLobbyReloadGesture = false;
@@ -1044,19 +1004,13 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 		}
 
 		{
-			// A20.1: personality idle (scan / mx / fidget / lyra) when a gun is in hand
+			// prefer the authored Lyra weapon idle for the gun in hand
 			const FCBOperatorKit& LK = CBOperatorKit::Get(Current);
 			UAnimSequence* Want = nullptr;
 			if (!bLobbyGunMelee && PreviewGun && !PreviewGun->bHiddenInGame && CVarLobbyLyra.GetValueOnGameThread() != 0)
-			{
-				const TCHAR* IdleKey = PickLobbyIdleKey(LobbyGrips.bPistol);
-				LobbyIdleKey = IdleKey;
-				Want = LK.Find(IdleKey);
-				if (!Want) Want = LK.Find(LobbyGrips.bPistol ? TEXT("lyra_pistol_idle") : TEXT("lyra_rifle_idle"));
-				if (!Want) Want = LK.Find(TEXT("mx_rifle_idle"));
-			}
+				Want = LK.Find(LobbyGrips.bPistol ? TEXT("lyra_pistol_idle") : TEXT("lyra_rifle_idle"));
 			if (Want && Idle.Get() != Want) { Idle = Want; if (GestureEnd <= 0.f) PlayLobbyLoop(Model, Want); }
-			bLyraHold = Want != nullptr || LK.Find(TEXT("lyra_rifle_idle")) != nullptr;
+			bLyraHold = Want != nullptr;
 		}
 		if (Idle.IsValid() && GestureEnd <= 0.f)
 		{
@@ -1071,19 +1025,6 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 			else
 			{
 				PlayLobbyLoop(Model, Idle.Get());
-			}
-
-			// A20.2: idle fidgets — look around / check weapon / point
-			const float NowRt = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.f;
-			if (NowRt > 0.f && NextLobbyFidget <= 0.f) NextLobbyFidget = NowRt + FMath::FRandRange(4.5f, 7.5f);
-			if (NowRt > 0.f && NowRt >= NextLobbyFidget)
-			{
-				NextLobbyFidget = NowRt + FMath::FRandRange(5.5f, 9.5f);
-				static const TCHAR* Fidgets[] = {
-					TEXT("lyra_rifle_scan"), TEXT("lyra_rifle_fidget"), TEXT("pointFwd"), TEXT("reload"), TEXT("lyra_pistol_scan")
-				};
-				const int32 Pick = FMath::RandRange(0, 3);
-				PlayGesture(LobbyGrips.bPistol && Pick == 0 ? TEXT("lyra_pistol_scan") : Fidgets[Pick]);
 			}
 		}
 

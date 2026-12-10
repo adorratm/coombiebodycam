@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — TUR 2 kod işleri bitti (A10–A22 🧪). Kalan: PIE/harita rebuild/Mixamo/Sketchfab 👤.
+> Son güncelleme: 2026-12-11 — Görsel bozulmalar geri alındı (lobi/M4/bıçak/şarjör/HeldGear/HUD/aim). Oynanış A19–A22 ses/limp/occlusion kaldı.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -292,6 +292,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 20 | A20.1–20.3 lobi idle/fidget/intro (mevcut Lyra); 20.4 limp; 20.5 cinsiyet hurt+nefes+kalp. Derlendi 🧪; 20.6/20.7 ⏳ | Cursor |
 | 2026-12-11 | 21 | A21.3 M4Reload atlandı+cant+mag drop; 21.4 melee_kabar.glb; 21.5 HeldGear kit eli. Derlendi 🧪; nomaps import 👤; 21.1/21.2 👤 | Cursor |
 | 2026-12-11 | 22 | A22.7 occlusion; 22.8 footstep; 22.13 IncludeOrder; 22.14 aim; 22.5 mag; 22.1 Nanite; 22.9 pause kontroller+tekerlek; 22.15 yetenek ikon. Derlendi 🧪 | Cursor |
+| 2026-12-11 | fix | Görsel revert: lobi idle, M4Reload, melee_knife, mag fallback yok, HeldGear eski, HUD ikon/aim eski | Cursor |
 
 
 ---

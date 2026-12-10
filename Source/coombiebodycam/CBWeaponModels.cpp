@@ -36,7 +36,7 @@ namespace CBWeaponModels
 		{ TEXT("anti_materiel"), TEXT("sniper_material_west"), 0x8a8f78, true, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0941f, 0.8110f) },
 		{ TEXT("lmg"), TEXT("rifle_battle_west"), 0x8a8f70, true, 1.28f, 0, 0.000f, FVector(0.0000f, 0.0904f, 0.5194f) },
 		{ TEXT("shredder"), TEXT("rifle_battle_west"), 0xffcc55, true, 1.32f, 0xffd06a, 0.000f, FVector(0.0000f, 0.0904f, 0.5194f) },
-		{ TEXT("knife"), TEXT("melee_kabar"), 0xffffff, false, 1.05f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.3200f) },
+		{ TEXT("knife"), TEXT("melee_knife"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2894f) },
 		{ TEXT("bat"), TEXT("melee_bat"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.6857f) },
 		{ TEXT("axe"), TEXT("melee_axe"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.7089f) },
 		{ TEXT("machete"), TEXT("melee_machete"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.4513f) },

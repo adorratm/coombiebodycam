@@ -582,14 +582,6 @@ void ACBCharacter::ApplyWeaponMesh()
 	{
 		UStaticMesh* Body = CBWeaponModels::LoadPart(Model->File, TEXT("_body"));
 		UStaticMesh* MagPart = CBWeaponModels::LoadPart(Model->File, TEXT("_mag"));
-		// A22.5: broken splits — borrow a family mag so drop/reload still reads as a mag
-		if (Body && MagPart)
-		{
-			const FString F = Model->File;
-			if (F.Equals(TEXT("rifle_battle_west"))) MagPart = CBWeaponModels::LoadPart(TEXT("rifle_assault_west"), TEXT("_mag"));
-			else if (F.Equals(TEXT("smg_compact_east"))) MagPart = CBWeaponModels::LoadPart(TEXT("smg_full_east"), TEXT("_mag"));
-			else if (F.Equals(TEXT("sniper_rifle_east"))) MagPart = CBWeaponModels::LoadPart(TEXT("sniper_material_east"), TEXT("_mag"));
-		}
 		if (Body && MagPart)
 		{
 			WeaponMesh->SetStaticMesh(Body);
@@ -1842,11 +1834,7 @@ void ACBCharacter::StartReload()
 	}
 	ReloadEndTime = GetWorld()->GetTimeSeconds() + Time;
 	StartHandAction(ECBHandAct::Reload, Time);
-	// A21.3: skip authored M4Reload (looks bad) — keep kit idle; HandAct + mag drop + audio drive the reload
-	if (bKitActive && !bTubeReload)
-	{
-		if (!bKitIdle) KitPlay(TEXT("M4Idle"), 1.f, true);
-	}
+	if (bKitActive && !bTubeReload) KitPlay(Ammo[Slot] <= 0 ? TEXT("M4Reload_Empty") : TEXT("M4Reload"), -Time, false);
 	if (BodyAnim && AnimReload.Get())
 	{
 		BodyAnim->PlayAction(AnimReload.Get(), AnimReload.Get()->GetPlayLength() / FMath::Max(0.3f, Time), true, 0.12f, 0.2f);
@@ -3042,31 +3030,11 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	Off += FVector(0.f, FMath::Sin(Now * 1.3f) * 0.4f, FMath::Cos(Now * 1.7f) * 0.3f);
 	T.AddToTranslation(Off);
 
-	// A21.5: seat on procedural FP arms, else M4 kit hand bone, else camera
 	if (HeldGearBone != NAME_None && FPArms && FPArms->IsVisible() && FPArms->GetBoneIndex(HeldGearBone) != INDEX_NONE)
 	{
 		FPArms->RefreshBoneTransforms();
 		const FTransform Hand = FPArms->GetSocketTransform(HeldGearBone, RTS_World);
 		HeldGear->SetWorldTransform(T * Hand);
-	}
-	else if (HeldGearBone != NAME_None && bKitActive && FPKit && FPKit->IsVisible())
-	{
-		FPKit->RefreshBoneTransforms();
-		FName UseBone = NAME_None;
-		static const TCHAR* LeftCand[] = { TEXT("LeftHand_j"), TEXT("Hand_L"), TEXT("LeftHand"), TEXT("hand_l"), TEXT("Main_j") };
-		static const TCHAR* RightCand[] = { TEXT("RightHand_j"), TEXT("Hand_R"), TEXT("RightHand"), TEXT("hand_r"), TEXT("Main_j") };
-		const TCHAR** Cand = HeldGearMode == 1 ? LeftCand : RightCand;
-		const int32 CandN = HeldGearMode == 1 ? UE_ARRAY_COUNT(LeftCand) : UE_ARRAY_COUNT(RightCand);
-		for (int32 Ci = 0; Ci < CandN; ++Ci)
-		{
-			if (FPKit->GetBoneIndex(Cand[Ci]) != INDEX_NONE) { UseBone = Cand[Ci]; break; }
-		}
-		if (UseBone != NAME_None)
-		{
-			const FTransform Hand = FPKit->GetSocketTransform(UseBone, RTS_World);
-			HeldGear->SetWorldTransform(T * Hand);
-		}
-		else HeldGear->SetRelativeTransform(T);
 	}
 	else
 	{
@@ -3267,12 +3235,9 @@ void ACBCharacter::UpdateKit(float Dt)
 	const FVector Rv = KitVec(CVarKitRot, FVector(0.f, -90.f, 0.f));
 	FRotator R(Rv.X, Rv.Y, Rv.Z);
 	const float Proc = 0.8f * (1.f - ReloadAlpha);
-	const float RlCant = ReloadAlpha; // A21.3 procedural reload cant (no M4Reload clip)
 	// ADS sway is kept small; the sight line itself is solved below
 	FVector L = Base + KitVec(CVarKitAds, FVector(0.f, -10.6f, 5.6f)) * AimAlpha + ViewDeltaLoc * Proc * (1.f - AimAlpha * 0.6f);
-	L += FVector(2.f, -4.f, 3.f) * RlCant;
 	R += ViewDeltaRot * Proc * (1.f - AimAlpha * 0.6f);
-	R += FRotator(6.f, 4.f, 18.f) * RlCant;
 	FPKit->SetRelativeLocationAndRotation(L, R);
 	FPKit->SetRelativeScale3D(FVector(S));
 
@@ -3285,33 +3250,6 @@ void ACBCharacter::UpdateKit(float Dt)
 		return G;
 	};
 	if (FPKit->GetBoneIndex(TEXT("Main_j")) == INDEX_NONE) return;
-
-	// A21.3: empty reload mag drop while kit hides procedural arms
-	if (bReloading && HandAct == ECBHandAct::Reload && !bTubeReload && !bTacReload && !bMagDropped && MagMesh)
-	{
-		const float TRel = HandActDur > 0.05f ? (Now - HandActStart) / HandActDur : 1.f;
-		if (TRel >= 0.12f && TRel < 0.35f)
-		{
-			if (!MagMesh->GetStaticMesh())
-			{
-				if (UStaticMesh* MagPart = CBWeaponModels::LoadPart(TEXT("rifle_assault_west"), TEXT("_mag")))
-				{
-					MagMesh->SetStaticMesh(MagPart);
-					bHasMagPart = true;
-				}
-			}
-			if (MagMesh->GetStaticMesh())
-			{
-				bMagDropped = true;
-				const FTransform Gf = GunFrame();
-				MagMesh->SetWorldTransform(Gf);
-				MagMesh->SetVisibility(true);
-				ACBDroppedMag::Drop(GetWorld(), MagMesh,
-					GetVelocity() * 0.6f - Gf.GetUnitAxis(EAxis::Z) * 120.f + Gf.GetUnitAxis(EAxis::Y) * 40.f);
-				if (!bKitOwnGun) MagMesh->SetVisibility(false);
-			}
-		}
-	}
 	// Sight line: put the gun's sight point exactly on the camera axis while aiming, whatever the gun
 	// (M4 or our own model on the kit) and whatever the camera roll (leaning). Bullets leave along that axis.
 	if (AimAlpha > 0.01f && Camera)

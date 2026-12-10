@@ -111,9 +111,8 @@ void UCBAbilityComponent::Press(int32 Slot)
 	AimSlot = Slot;
 	const float R = EffectRadius(D);
 	const FVector P = ClampedAim(D.AimRange);
-	// A22.14: thin chalk ring + soft beacon instead of thick magic disc
-	AimRing = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, P + FVector(0.f, 0.f, 4.f), R, R, 1.2f, D.Color * 0.35f, 9999.f, 18.f);
-	AimPillar = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, P + FVector(0.f, 0.f, 90.f), 3.f, 3.f, 180.f, D.Color * 0.45f, 9999.f);
+	AimRing = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, P + FVector(0.f, 0.f, 6.f), R, R, 4.f, D.Color * 0.6f, 9999.f, 60.f);
+	AimPillar = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, P + FVector(0.f, 0.f, 150.f), 8.f, 8.f, 300.f, D.Color, 9999.f);
 	UpdateAimPreview();
 }
 

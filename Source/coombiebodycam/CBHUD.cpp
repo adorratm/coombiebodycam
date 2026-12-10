@@ -195,55 +195,13 @@ void ACBHUD::DrawHUD()
 			const float Left = Player->Abilities->GetCooldownLeft(i);
 			const float X = Start + Slot * i;
 			const float Fill = Left > 0.f ? 1.f - Left / FMath::Max(0.1f, D.Cooldown) : 1.f;
-			const FLinearColor IconCol(D.Color.R, D.Color.G, D.Color.B, Left > 0.f ? 0.45f : 0.95f);
-			// A22.15: tiny geometric icon by ability id family
-			{
-				const float Ix = X;
-				const float Iy = BY - 2.f * UI;
-				const float S = 14.f * UI;
-				const FString Id = D.Id.ToLower();
-				if (Id.Contains(TEXT("heal")) || Id.Contains(TEXT("aid")) || Id.Contains(TEXT("field")) || Id.Contains(TEXT("valkyrie")) || Id.Contains(TEXT("adrenaline")))
-				{
-					DrawRect(IconCol, Ix + S * 0.4f, Iy, S * 0.2f, S);
-					DrawRect(IconCol, Ix, Iy + S * 0.4f, S, S * 0.2f);
-				}
-				else if (Id.Contains(TEXT("shield")) || Id.Contains(TEXT("bulwark")) || Id.Contains(TEXT("sandbag")) || Id.Contains(TEXT("cover")) || Id.Contains(TEXT("warden")))
-				{
-					DrawRect(IconCol, Ix + S * 0.15f, Iy + S * 0.1f, S * 0.7f, S * 0.8f);
-				}
-				else if (Id.Contains(TEXT("flame")) || Id.Contains(TEXT("molotov")) || Id.Contains(TEXT("fuel")) || Id.Contains(TEXT("havoc")) || Id.Contains(TEXT("inferno")))
-				{
-					DrawRect(IconCol, Ix + S * 0.35f, Iy + S * 0.15f, S * 0.3f, S * 0.7f);
-					DrawRect(IconCol, Ix + S * 0.2f, Iy, S * 0.6f, S * 0.25f);
-				}
-				else if (Id.Contains(TEXT("drone")) || Id.Contains(TEXT("recon")) || Id.Contains(TEXT("siha")) || Id.Contains(TEXT("air")))
-				{
-					DrawRect(IconCol, Ix + S * 0.1f, Iy + S * 0.4f, S * 0.8f, S * 0.2f);
-					DrawRect(IconCol, Ix + S * 0.35f, Iy + S * 0.15f, S * 0.3f, S * 0.7f);
-				}
-				else if (Id.Contains(TEXT("taser")) || Id.Contains(TEXT("shock")) || Id.Contains(TEXT("spark")) || Id.Contains(TEXT("flood")))
-				{
-					DrawRect(IconCol, Ix + S * 0.45f, Iy, S * 0.12f, S);
-					DrawRect(IconCol, Ix + S * 0.15f, Iy + S * 0.35f, S * 0.7f, S * 0.12f);
-					DrawRect(IconCol, Ix + S * 0.25f, Iy + S * 0.6f, S * 0.5f, S * 0.12f);
-				}
-				else if (Id.Contains(TEXT("toxin")) || Id.Contains(TEXT("gas")) || Id.Contains(TEXT("chem")) || Id.Contains(TEXT("smoke")))
-				{
-					DrawRect(IconCol, Ix + S * 0.2f, Iy + S * 0.55f, S * 0.6f, S * 0.35f);
-					DrawRect(IconCol, Ix + S * 0.35f, Iy + S * 0.15f, S * 0.3f, S * 0.45f);
-				}
-				else
-				{
-					DrawRect(IconCol, Ix + S * 0.2f, Iy + S * 0.2f, S * 0.6f, S * 0.6f);
-				}
-			}
-			DrawRect(FLinearColor(D.Color.R, D.Color.G, D.Color.B, Left > 0.f ? 0.3f : 0.8f), X + 18.f * UI, BY + 20.f * UI, (Slot - 32.f * UI) * Fill, 2.f * UI);
+			DrawRect(FLinearColor(D.Color.R, D.Color.G, D.Color.B, Left > 0.f ? 0.3f : 0.8f), X, BY + 20.f * UI, (Slot - 14.f * UI) * Fill, 2.f * UI);
 			const FString Lv = i < 3 ? FString::Printf(TEXT(" %d"), Player->Abilities->GetLevel(i)) : FString();
 			const bool bAimingThis = Player->Abilities->GetAimSlot() == i;
-			DrawShadowed(FString::Printf(TEXT("[%s] %s%s"), Keys[i], *D.Name, *Lv), X + 18.f * UI, BY, bAimingThis ? FLinearColor(D.Color.R, D.Color.G, D.Color.B, 1.f) : (Left > 0.f ? Dim : White), Small, 1.05f * UI);
+			DrawShadowed(FString::Printf(TEXT("[%s] %s%s"), Keys[i], *D.Name, *Lv), X, BY, bAimingThis ? FLinearColor(D.Color.R, D.Color.G, D.Color.B, 1.f) : (Left > 0.f ? Dim : White), Small, 1.05f * UI);
 			if (Left > 0.f)
 			{
-				DrawShadowed(FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Left)), X + 18.f * UI, BY + 24.f * UI, Dim, Small, 1.f * UI);
+				DrawShadowed(FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Left)), X, BY + 24.f * UI, Dim, Small, 1.f * UI);
 			}
 		}
 
