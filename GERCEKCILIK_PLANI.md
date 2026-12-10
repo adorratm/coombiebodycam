@@ -476,11 +476,11 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 21.1 | Her silah sınıfı için M4 kalitesinde model: tabanca (Glock/Beretta tipi), SMG (MP5 tipi), pompalı (Remington 870 tipi), otomatik pompalı, keskin nişancı (sürgülü), LMG, AK tipi tüfek | ⏳ | Sketchfab CC BY / Fab ücretsiz paketler; ayrı şarjör ve sürgülü olanlar tercih |
-| 21.2 | Mümkünse FP kollu kitler (M4 gibi kendi animasyonlarıyla) | ⏳ | |
-| 21.3 | **M4 reload animasyonu kötü** → M4 kitinin reload'u yerine Mixamo/kendi prosedürel reload'umuzu (şarjör düşme dahil) kullan veya iyileştir | ⏳ | |
-| 21.4 | Melee modelleri: kaliteli bıçak (Ka-Bar indirildi ama paket çoklu bıçak içeriyor → tekini ayır), satır | ⏳ | |
-| 21.5 | Yetenek silahları: testere/alev makinesi FP tutuşa uygun konumlandırılsın (A10.4) | ⏳ | |
+| 21.1 | Her silah sınıfı için M4 kalitesinde model: tabanca (Glock/Beretta tipi), SMG (MP5 tipi), pompalı (Remington 870 tipi), otomatik pompalı, keskin nişancı (sürgülü), LMG, AK tipi tüfek | 👤 | Sketchfab/itch CC BY indirme oturumu gerekli |
+| 21.2 | Mümkünse FP kollu kitler (M4 gibi kendi animasyonlarıyla) | 👤 | yeni FP kit paketleri |
+| 21.3 | **M4 reload animasyonu kötü** → M4 kitinin reload'u yerine Mixamo/kendi prosedürel reload'umuzu (şarjör düşme dahil) kullan veya iyileştir | 🧪 | M4Reload atlandı; idle+ReloadAlpha cant; kit mag drop |
+| 21.4 | Melee modelleri: kaliteli bıçak (Ka-Bar indirildi ama paket çoklu bıçak içeriyor → tekini ayır), satır | 🧪 | `melee_kabar.glb` (mesh2); knife→melee_kabar; `nomaps` import 👤 |
+| 21.5 | Yetenek silahları: testere/alev makinesi FP tutuşa uygun konumlandırılsın (A10.4) | 🧪 | HeldGear kit RightHand/LeftHand/Main_j fallback |
 
 ## AŞAMA 22 — 🔎 Benim tespitlerim (teknik borç ve riskler)
 | # | Tespit | Durum | Not |
