@@ -283,6 +283,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 12 | A12 gece: exposure bandı, ay/sky fill, sis azaltma, sokak flicker, fener 1600cd/38°, Ultra HRT, lamp/fire build. Derlendi ✅; City rebuild + PIE 👤 | Cursor |
 | 2026-12-11 | 13 | A13 pompalı: `TickTubeReload` fişek başına +1, ateş→`InterruptTubeReload` (+pompa), kutu şarjör `!bPump` aynı. Derlendi 🧪 PIE 👤 | Cursor |
 | 2026-12-11 | 15 | A15.1 probe+snap_props; 15.6 MaxStepHeight/TryVault; 15.7 küçük prop collide. Derlendi 🧪; harita rebuild/probe fix 👤 | Cursor |
+| 2026-12-11 | 15 | A15.2–15.4: `ACBDoor`, bina kapı deliği, F aç/kapa, zombi kırma. Derlendi 🧪; map rebuild 👤 | Cursor |
 
 
 ---
