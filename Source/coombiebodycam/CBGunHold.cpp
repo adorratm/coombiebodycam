@@ -115,9 +115,17 @@ static void GunHoldLoadFromFile(const FString& Path)
 	{
 		const TSharedPtr<FJsonObject> Obj = Pair.Value->AsObject();
 		if (!Obj.IsValid()) continue;
-		FCBGripRow Row;
-		GunHoldParseRow(Obj, Row);
-		GRows.FindOrAdd(Pair.Key) = Row;
+		FCBGripRow Loaded;
+		GunHoldParseRow(Obj, Loaded);
+		const FString GripKey(Pair.Key);
+		if (FCBGripRow* Existing = GRows.Find(GripKey))
+		{
+			*Existing = Loaded;
+		}
+		else
+		{
+			GRows.Add(GripKey, Loaded);
+		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("COOMBIE hand: loaded %d grip rows from %s"), GRows.Num(), *Path);
 }
@@ -196,23 +204,23 @@ namespace CBGunHold
 			return false;
 		}
 
-		FCBGripRow& Row = GRows.FindOrAdd(Key);
-		Row.bSupport = true; Row.Support = G.Support;
-		Row.bMagwell = true; Row.Magwell = G.Magwell;
-		Row.bCharge = true; Row.Charge = G.Charge;
-		Row.RWrist = CVarVec(CVarRWrist, G.bRWrist ? G.RWrist : (G.bMelee ? FVector(-6.f, 1.f, -6.f) : (G.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f))));
-		Row.RFinger = CVarVec(CVarRFinger, G.bRFinger ? G.RFinger : FVector(0.9f, -0.2f, 0.35f));
-		Row.RThumb = CVarVec(CVarRThumb, G.bRThumb ? G.RThumb : FVector(0.35f, -0.3f, 0.9f));
-		Row.LWrist = CVarVec(CVarLWrist, G.bLWrist ? G.LWrist : FVector(-7.f, -3.f, -8.f));
-		Row.LFinger = CVarVec(CVarLFinger, G.bLFinger ? G.LFinger : FVector(0.35f, 0.75f, 0.55f));
-		Row.LThumb = CVarVec(CVarLThumb, G.bLThumb ? G.LThumb : FVector(1.f, -0.25f, 0.2f));
-		Row.SupportExtra = CVarVec(CVarSupport, FVector(10.f, 0.f, 0.f));
-		Row.bRWrist = Row.bRFinger = Row.bRThumb = true;
-		Row.bLWrist = Row.bLFinger = Row.bLThumb = true;
-		Row.bSupportExtra = true;
-		Row.bMeleeRoll = true; Row.MeleeRoll = G.MeleeRoll;
-		Row.bGripFromEnd = true; Row.GripFromEnd = G.GripFromEnd;
-		Row.bTwoHand = G.bTwoHandMelee;
+		FCBGripRow& SavedRow = GRows.FindOrAdd(Key);
+		SavedRow.bSupport = true; SavedRow.Support = G.Support;
+		SavedRow.bMagwell = true; SavedRow.Magwell = G.Magwell;
+		SavedRow.bCharge = true; SavedRow.Charge = G.Charge;
+		SavedRow.RWrist = CVarVec(CVarRWrist, G.bRWrist ? G.RWrist : (G.bMelee ? FVector(-6.f, 1.f, -6.f) : (G.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f))));
+		SavedRow.RFinger = CVarVec(CVarRFinger, G.bRFinger ? G.RFinger : FVector(0.9f, -0.2f, 0.35f));
+		SavedRow.RThumb = CVarVec(CVarRThumb, G.bRThumb ? G.RThumb : FVector(0.35f, -0.3f, 0.9f));
+		SavedRow.LWrist = CVarVec(CVarLWrist, G.bLWrist ? G.LWrist : FVector(-7.f, -3.f, -8.f));
+		SavedRow.LFinger = CVarVec(CVarLFinger, G.bLFinger ? G.LFinger : FVector(0.35f, 0.75f, 0.55f));
+		SavedRow.LThumb = CVarVec(CVarLThumb, G.bLThumb ? G.LThumb : FVector(1.f, -0.25f, 0.2f));
+		SavedRow.SupportExtra = CVarVec(CVarSupport, FVector(10.f, 0.f, 0.f));
+		SavedRow.bRWrist = SavedRow.bRFinger = SavedRow.bRThumb = true;
+		SavedRow.bLWrist = SavedRow.bLFinger = SavedRow.bLThumb = true;
+		SavedRow.bSupportExtra = true;
+		SavedRow.bMeleeRoll = true; SavedRow.MeleeRoll = G.MeleeRoll;
+		SavedRow.bGripFromEnd = true; SavedRow.GripFromEnd = G.GripFromEnd;
+		SavedRow.bTwoHand = G.bTwoHandMelee;
 
 		TSharedPtr<FJsonObject> Root = MakeShared<FJsonObject>();
 		// Keep prior keys: reload SourceArt base then overlay memory
@@ -292,8 +300,11 @@ namespace CBGunHold
 				G.Magwell = G.Grip;
 				G.Charge = G.Grip;
 			}
-			if (const FCBGripRow* Row = GunHoldFindRow(G.Key)) GunHoldApplyRow(G, *Row, S);
-			else if (!File.IsEmpty()) if (const FCBGripRow* Row = GunHoldFindRow(File)) GunHoldApplyRow(G, *Row, S);
+			if (const FCBGripRow* Found = GunHoldFindRow(G.Key)) GunHoldApplyRow(G, *Found, S);
+			else if (!File.IsEmpty())
+			{
+				if (const FCBGripRow* FoundFile = GunHoldFindRow(File)) GunHoldApplyRow(G, *FoundFile, S);
+			}
 			return G;
 		}
 		if (G.bPistol)
@@ -311,7 +322,7 @@ namespace CBGunHold
 			G.Magwell = G.bShotgun ? FVector(MZ * 0.22f, 0.f, MY - 7.f * S) : FVector(7.5f * S, 0.f, -3.5f * S);
 			G.Charge = G.bShotgun ? G.Support : FVector(-2.f * S, -2.5f, MY + 0.5f);
 		}
-		if (const FCBGripRow* Row = GunHoldFindRow(G.Key)) GunHoldApplyRow(G, *Row, S);
+		if (const FCBGripRow* Found = GunHoldFindRow(G.Key)) GunHoldApplyRow(G, *Found, S);
 		return G;
 	}
 
