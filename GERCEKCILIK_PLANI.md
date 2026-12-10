@@ -286,6 +286,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 15 | A15.2–15.4: `ACBDoor`, bina kapı deliği, F aç/kapa, zombi kırma. Derlendi 🧪; map rebuild 👤 | Cursor |
 | 2026-12-11 | 15/14 | A15.5 collision audit+merge fix; A14.1 TickDash; 14.2 buff aksiyonları; 14.3/14.4 scale+CD. Derlendi 🧪 | Cursor |
 | 2026-12-11 | 16 | A16: `ACBVehicleAssist` pasif+aktif, jet alçak/görünür. Derlendi 🧪; Sketchfab modeller 16.4 👤 | Cursor |
+| 2026-12-11 | 17 | A17 Tab silah çarkı: radial HUD, slow-mo, scroll gated. Derlendi 🧪 | Cursor |
 
 
 ---
