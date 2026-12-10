@@ -435,6 +435,9 @@ void ACBCharacter::EquipSlot(int32 NewSlot)
 	if (!Weapons.IsValidIndex(Slot)) return;
 	Weapon = Weapons[Slot];
 	bReloading = false;
+	bTubeReload = false;
+	TubeReloadNeed = TubeReloadDone = 0;
+	bFireAfterPump = false;
 	SwitchEndTime = GetWorld() ? GetWorld()->GetTimeSeconds() + 0.35f : 0.f;
 	SwitchAlpha = 1.f;
 	MuzzleFlash->SetLightColor(Weapon.FlashColor);
@@ -989,6 +992,12 @@ void ACBCharacter::OnFirePressed(const FInputActionValue& Value)
 		UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.8f, 0.8f);
 		StartHandAction(ECBHandAct::Jam, 1.25f);
 		bTriggerHeld = false;
+		return;
+	}
+	// A13.2: fire interrupts tube loading — keep whatever shells are in, pump if needed, shoot
+	if (bReloading && IsTubeFedShotgun())
+	{
+		InterruptTubeReload(true);
 		return;
 	}
 	if (Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee)
@@ -1557,11 +1566,27 @@ void ACBCharacter::StartReload()
 	bReloading = true;
 	bTacReload = Ammo[Slot] > 0;
 	bMagDropped = false;
-	// empty reload is slower (release the slide / charging handle), a tactical one keeps the round in the chamber
-	const float Time = Weapon.ReloadTime * BonusReload * (bTacReload ? 0.92f : 1.08f);
+	bFireAfterPump = false;
+	bTubeReload = IsTubeFedShotgun();
+	float Time;
+	if (bTubeReload)
+	{
+		// A13.1 / 13.3: tube-fed pump only — each shell is +1 live ammo; box-mag autos use FinishReload
+		TubeReloadNeed = FMath::Min(Weapon.MagSize - Ammo[Slot], Reserve[Slot]);
+		TubeReloadDone = 0;
+		TubeShellPeriod = FMath::Clamp(Weapon.ReloadTime * BonusReload / FMath::Max(1, Weapon.MagSize), 0.28f, 0.55f);
+		const float PumpTail = bTacReload ? 0.12f : 0.38f;
+		Time = TubeShellPeriod * TubeReloadNeed + PumpTail;
+	}
+	else
+	{
+		TubeReloadNeed = TubeReloadDone = 0;
+		// empty reload is slower (release the slide / charging handle), a tactical one keeps the round in the chamber
+		Time = Weapon.ReloadTime * BonusReload * (bTacReload ? 0.92f : 1.08f);
+	}
 	ReloadEndTime = GetWorld()->GetTimeSeconds() + Time;
 	StartHandAction(ECBHandAct::Reload, Time);
-	if (bKitActive) KitPlay(Ammo[Slot] <= 0 ? TEXT("M4Reload_Empty") : TEXT("M4Reload"), -Time, false);
+	if (bKitActive && !bTubeReload) KitPlay(Ammo[Slot] <= 0 ? TEXT("M4Reload_Empty") : TEXT("M4Reload"), -Time, false);
 	if (BodyAnim && AnimReload.Get())
 	{
 		BodyAnim->PlayAction(AnimReload.Get(), AnimReload.Get()->GetPlayLength() / FMath::Max(0.3f, Time), true, 0.12f, 0.2f);
@@ -1571,10 +1596,65 @@ void ACBCharacter::StartReload()
 void ACBCharacter::FinishReload()
 {
 	bReloading = false;
+	if (bTubeReload)
+	{
+		// shells already counted in TickTubeReload; empty start needs a pump to chamber the first
+		bTubeReload = false;
+		if (!bTacReload && Ammo.IsValidIndex(Slot) && Ammo[Slot] > 0)
+		{
+			StartHandAction(ECBHandAct::Pump, 0.38f);
+		}
+		return;
+	}
 	const int32 Need = Weapon.MagSize - Ammo[Slot];
 	const int32 Take = FMath::Min(Need, Reserve[Slot]);
 	Ammo[Slot] += Take;
 	Reserve[Slot] -= Take;
+}
+
+void ACBCharacter::TickTubeReload(float Now)
+{
+	if (!bReloading || !bTubeReload || !Ammo.IsValidIndex(Slot)) return;
+	const float Elapsed = Now - HandActStart;
+	// first shell seats ~0.12s in, then one every TubeShellPeriod
+	const int32 Should = (Elapsed < 0.12f) ? 0
+		: FMath::Clamp(1 + FMath::FloorToInt((Elapsed - 0.12f) / FMath::Max(0.05f, TubeShellPeriod)), 0, TubeReloadNeed);
+	while (TubeReloadDone < Should && TubeReloadDone < TubeReloadNeed
+		&& Ammo[Slot] < Weapon.MagSize && Reserve[Slot] > 0)
+	{
+		++Ammo[Slot];
+		--Reserve[Slot];
+		++TubeReloadDone;
+		UCBAudio::Play2D(this, TEXT("weapons/reload"), 0.55f, 1.3f);
+	}
+	if (TubeReloadDone >= TubeReloadNeed || Reserve[Slot] <= 0 || Ammo[Slot] >= Weapon.MagSize)
+	{
+		if (Now >= ReloadEndTime || TubeReloadDone >= TubeReloadNeed || Reserve[Slot] <= 0)
+		{
+			FinishReload();
+		}
+	}
+}
+
+void ACBCharacter::InterruptTubeReload(bool bWantFire)
+{
+	if (!bReloading || !bTubeReload) return;
+	const bool bNeedPump = !bTacReload && Ammo.IsValidIndex(Slot) && Ammo[Slot] > 0;
+	bReloading = false;
+	bTubeReload = false;
+	ReloadEndTime = 0.f;
+	HandAct = ECBHandAct::None;
+	HandGunOffset = FVector::ZeroVector;
+	HandGunRot = FRotator::ZeroRotator;
+	if (bNeedPump)
+	{
+		StartHandAction(ECBHandAct::Pump, 0.32f);
+		bFireAfterPump = bWantFire;
+	}
+	else if (bWantFire && CanFire())
+	{
+		FireOnce();
+	}
 }
 
 float ACBCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -1636,7 +1716,13 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 
-	if (bReloading && Now >= ReloadEndTime) FinishReload();
+	if (bReloading && bTubeReload) TickTubeReload(Now);
+	else if (bReloading && Now >= ReloadEndTime) FinishReload();
+	if (bFireAfterPump && HandAct == ECBHandAct::None)
+	{
+		bFireAfterPump = false;
+		if (CanFire()) FireOnce();
+	}
 	if (bTriggerHeld && Weapon.bAutomatic && !Weapon.bMelee && CanFire()) FireOnce();
 	if (Now >= StaminaRegenAt) Stamina = FMath::Min(100.f, Stamina + 24.f * DeltaSeconds);
 	if (MuzzleFlash->IsVisible() && Now >= MuzzleFlashEndTime) MuzzleFlash->SetVisibility(false);
@@ -2039,18 +2125,8 @@ void ACBCharacter::UpdateHandActionAudio()
 	switch (HandAct)
 	{
 	case ECBHandAct::Reload:
-		if (Grips.bShotgun || (Weapon.Archetype == ECBWeaponArchetype::Shotgun && Grips.bPump))
-		{
-			const int32 Shells = FMath::Clamp(Weapon.MagSize - (Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0), 1, 6);
-			if (t >= 0.08f && t < 0.85f)
-			{
-				const float K = FMath::Clamp((t - 0.08f) / 0.77f, 0.f, 1.f) * Shells;
-				const float Ph = FMath::Frac(K);
-				if (Ph >= 0.5f) Sound(FMath::FloorToInt(K) * 2 + 2, TEXT("weapons/reload"), 0.5f, 1.35f);
-			}
-			else if (t >= 0.85f) Sound(100, TEXT("weapons/switch"), 0.7f, 0.75f);
-		}
-		else
+		// tube pump shells play in TickTubeReload (+1 ammo); box-mag path keeps stage cues here
+		if (!bTubeReload)
 		{
 			if (t >= 0.12f) Sound(1, Grips.bPistol ? TEXT("weapons/mag_out") : TEXT("weapons/rifle_mag_out"), 0.8f, 1.f);
 			if (t >= 0.62f) Sound(2, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
@@ -2221,17 +2297,31 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	{
 	case ECBHandAct::Reload:
 	{
-		if (Grips.bShotgun)
+		if (Grips.bShotgun || bTubeReload)
 		{
-			// tube-fed: shell after shell into the loading port, pump at the end
+			// tube-fed: one insert cycle per shell; TubeReloadDone + period phase drive progress
 			const FCBHandPose Port = Pose(GP(Grips.Magwell + FVector(-4.f, -4.f, -9.f)), GD(0.3f, 0.4f, 0.9f), GD(1.f, 0.f, 0.f));
-			const int32 Shells = FMath::Clamp(Weapon.MagSize - (Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0), 1, 6);
+			const int32 Shells = FMath::Max(1, bTubeReload ? TubeReloadNeed : FMath::Clamp(Weapon.MagSize - (Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0), 1, 6));
+			float ShellPhase = 0.f;
+			if (bTubeReload && TubeReloadNeed > 0)
+			{
+				const float Elapsed = FMath::Max(0.f, GetWorld()->GetTimeSeconds() - HandActStart);
+				const float Into = FMath::Max(0.f, Elapsed - 0.12f);
+				const float Frac = (TubeReloadDone < TubeReloadNeed)
+					? FMath::Frac(Into / FMath::Max(0.05f, TubeShellPeriod))
+					: 1.f;
+				ShellPhase = (float(TubeReloadDone) + (TubeReloadDone < TubeReloadNeed ? Frac : 0.f)) / float(Shells);
+			}
+			else
+			{
+				ShellPhase = Seg(t, 0.08f, 0.85f);
+			}
 			PropScale = FVector(0.022f, 0.022f, 0.07f);
 			PropColor = FLinearColor(0.55f, 0.06f, 0.04f);
-			if (t < 0.08f) L = CBGunHold::Lerp(LGun, Pouch, Seg(t, 0.f, 0.08f));
-			else if (t < 0.85f)
+			if (!bTubeReload && t < 0.08f) L = CBGunHold::Lerp(LGun, Pouch, Seg(t, 0.f, 0.08f));
+			else if (ShellPhase < 1.f - KINDA_SMALL_NUMBER || (bTubeReload && TubeReloadDone < TubeReloadNeed))
 			{
-				const float K = Seg(t, 0.08f, 0.85f) * Shells;
+				const float K = ShellPhase * Shells;
 				const float Ph = FMath::Frac(K);
 				if (Ph < 0.45f) { L = CBGunHold::Lerp(Pouch, Port, Ph / 0.45f); bProp = true; }
 				else if (Ph < 0.6f) { L = Port; L.Wrist += GD(1.f, 0.f, 0.f) * 4.f * FMath::Sin((Ph - 0.45f) / 0.15f * PI); bProp = Ph < 0.52f; }
@@ -2239,7 +2329,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			}
 			else
 			{
-				const float P = Seg(t, 0.85f, 1.f);
+				const float P = bTubeReload ? 1.f : Seg(t, 0.85f, 1.f);
 				L = CBGunHold::Lerp(Pouch, LGun, FMath::Min(1.f, P * 3.f));
 				L.Wrist -= GD(1.f, 0.f, 0.f) * 10.f * FMath::Sin(FMath::Clamp(P * 1.5f - 0.3f, 0.f, 1.f) * PI);
 			}

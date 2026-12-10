@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-10 — A12 gece aydınlatması derlendi; PIE + City rebuild (lamba mesh) bekliyor. Sıradaki: A13.
+> Son güncelleme: 2026-12-11 — A13 pompalı tek tek doldurma derlendi; PIE bekliyor. Sıradaki: A15 (öncelik), sonra A14.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -281,6 +281,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 10 | A10 tutuş: `weapon_grips.json`, `cb.hand.Save/Dump/Reload/Snap`, prosedürel silah avuca snap, HeldGear ele/ön kola, melee roll/twoHand, ADS sight-line nudge. M4 kit yolu dokunulmadı. Derleme/PIE 👤 | Cursor |
 | 2026-12-10 | 11 | A11 ses: kit reload `UpdateHandActionAudio`, AbilitySfxFor, silah başına bank+pitch+VariantSeeded, melee whoosh/hit, HeldGear loop (testere/alev/taser). Derlendi ✅ PIE 👤 | Cursor |
 | 2026-12-10 | 12 | A12 gece: exposure bandı, ay/sky fill, sis azaltma, sokak flicker, fener 1600cd/38°, Ultra HRT, lamp/fire build. Derlendi ✅; City rebuild + PIE 👤 | Cursor |
+| 2026-12-11 | 13 | A13 pompalı: `TickTubeReload` fişek başına +1, ateş→`InterruptTubeReload` (+pompa), kutu şarjör `!bPump` aynı. Derlendi 🧪 PIE 👤 | Cursor |
 
 
 ---
@@ -296,7 +297,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 1. **A10 Silah tutuşu + nişangah hatası** — kod 🧪 / PIE 👤
 2. **A11 Sesler** — 11.1–11.3/11.5/11.6 kodlandı + derlendi 🧪 (11.4/11.7 ⏳)
 3. **A12 Gece aydınlatması** — 12.1/12.2/12.3/12.5/12.6 derlendi 🧪 (harita rebuild 👤, 12.4/12.7/12.8 ⏳)
-4. **A13 Pompalı tek tek doldurma + iptal**
+4. **A13 Pompalı tek tek doldurma + iptal** — 13.1–13.3 derlendi 🧪 (PIE 👤); 13.4 ⏭️
 5. **A15 Dünya: havada kalan alanlar, kapılar, takılma**
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi**
 7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)**
@@ -364,10 +365,10 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 13 — Pompalı: tek tek doldurma ve iptal
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 13.1 | Her fişek takıldığı anda mermi sayısı +1 (şu an reload sonunda toplu ekleniyor) | ⏳ | `FinishReload` yerine fişek başına |
-| 13.2 | Doldururken ateş tuşu → doldurma kesilir, pompa çekilir (gerekirse), elde ne varsa atış | ⏳ | |
-| 13.3 | Otomatik pompalı (kutu şarjör) bundan etkilenmez | ⏳ | |
-| 13.4 | Keskin nişancı (sürgülü) için de aynı mantık opsiyonel: şarjörü olmayan modellerde tek tek | ⏳ | |
+| 13.1 | Her fişek takıldığı anda mermi sayısı +1 (şu an reload sonunda toplu ekleniyor) | 🧪 | `TickTubeReload`: fişek başına Ammo++/Reserve--; ses `weapons/reload` |
+| 13.2 | Doldururken ateş tuşu → doldurma kesilir, pompa çekilir (gerekirse), elde ne varsa atış | 🧪 | `InterruptTubeReload` + `bFireAfterPump`; boş başlangıçta pompa |
+| 13.3 | Otomatik pompalı (kutu şarjör) bundan etkilenmez | 🧪 | `IsTubeFedShotgun` = `Grips.bPump` only; kutu şarjör `FinishReload` |
+| 13.4 | Keskin nişancı (sürgülü) için de aynı mantık opsiyonel: şarjörü olmayan modellerde tek tek | ⏭️ | şimdilik pompalıya odak; bolt için ayrı iş
 
 ## AŞAMA 14 — Yetenek dengesi + atılma (dash)
 **Sorun:** "Gerçekçi" yapınca bazı karakterlerin yetenekleri fazla pasif kaldı. Atılma (dash) olan yetenekler bozuk çalışıyor.

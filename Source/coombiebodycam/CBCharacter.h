@@ -280,6 +280,10 @@ private:
 	void MeleeAttack(const FCBWeaponStats& W, bool bHeavy = false);
 	void StartReload();
 	void FinishReload();
+	/** Tube-fed pump: cancel mid-load; optional fire/pump after (A13). */
+	void InterruptTubeReload(bool bWantFire);
+	void TickTubeReload(float Now);
+	bool IsTubeFedShotgun() const { return Grips.bPump; }
 	void Die();
 	bool IsSprinting() const;
 	void UpdateMovementSpeed();
@@ -380,6 +384,12 @@ private:
 	bool bSprintHeld = false;
 	bool bTriggerHeld = false;
 	bool bReloading = false;
+	/** Tube-fed pump reload (shell-by-shell); box-mag shotguns stay on FinishReload. */
+	bool bTubeReload = false;
+	int32 TubeReloadNeed = 0;
+	int32 TubeReloadDone = 0;
+	float TubeShellPeriod = 0.4f;
+	bool bFireAfterPump = false;
 	float ReloadEndTime = 0.f;
 	float LastFireTime = -100.f;
 	float MuzzleFlashEndTime = 0.f;
