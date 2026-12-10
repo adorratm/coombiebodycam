@@ -11,6 +11,7 @@
 #include "CBSupport.h"
 #include "CBDoor.h"
 #include "CBInteractable.h"
+#include "CBVehicleAssist.h"
 #include "CBDroppedMag.h"
 #include "CBPropActor.h"
 #include "HAL/IConsoleManager.h"
@@ -1760,6 +1761,12 @@ void ACBCharacter::Tick(float DeltaSeconds)
 
 	if (bReloading && bTubeReload) TickTubeReload(Now);
 	else if (bReloading && Now >= ReloadEndTime) FinishReload();
+	// A16.2: passive vehicle flyby / road help on a per-operator interval
+	if (!bDead && !bLobbyDormant && Now >= NextPassiveAssist)
+	{
+		NextPassiveAssist = Now + ACBVehicleAssist::PassiveInterval(Operator);
+		ACBVehicleAssist::SpawnFor(this, false);
+	}
 	if (bFireAfterPump && HandAct == ECBHandAct::None)
 	{
 		bFireAfterPump = false;
@@ -2239,6 +2246,8 @@ void ACBCharacter::CallSupport()
 		return;
 	}
 	const ECBSupportKind Kind = CBSupport::ForOperator(Operator);
+	// A16: also roll the character's ground/air vehicle (MRAP, dolmuş, ambulans…) alongside radio support
+	ACBVehicleAssist::SpawnFor(this, true);
 	FVector Target;
 	if (Kind == ECBSupportKind::Supply)
 	{

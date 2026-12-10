@@ -393,13 +393,15 @@ void ACBSupport::TickVehicle(float T, float Dt)
 	case ECBSupportKind::Supply:
 	case ECBSupportKind::Duster:
 	{
-		const float Speed = Kind == ECBSupportKind::Jet ? 9500.f : (Kind == ECBSupportKind::Supply ? 5200.f : 4200.f);
-		const float Alt = Kind == ECBSupportKind::Jet ? 2600.f : (Kind == ECBSupportKind::Supply ? 3600.f : 750.f);
+		// A16.3: jet flies low enough to read on screen (was 2600 cm / invisible)
+		const float Speed = Kind == ECBSupportKind::Jet ? 7200.f : (Kind == ECBSupportKind::Supply ? 5200.f : 4200.f);
+		const float Alt = Kind == ECBSupportKind::Jet ? 780.f : (Kind == ECBSupportKind::Supply ? 2200.f : 750.f);
 		const FVector Pos = Target + Dir * (T * Speed) + FVector(0.f, 0.f, Alt);
-		const bool bOn = T > -2.2f && T < 2.4f;
+		const bool bOn = T > -2.8f && T < 3.0f;
 		Show(bOn);
-		const float Bank = Kind == ECBSupportKind::Jet ? FMath::Sin(T * 1.4f) * 12.f : 0.f;
-		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(Kind == ECBSupportKind::Jet ? -3.f : 0.f, Face.Yaw, Bank));
+		const float Bank = Kind == ECBSupportKind::Jet ? FMath::Sin(T * 1.4f) * 18.f : 0.f;
+		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(Kind == ECBSupportKind::Jet ? -6.f : 0.f, Face.Yaw, Bank));
+		if (Kind == ECBSupportKind::Jet) Vehicle->SetRelativeScale3D(FVector(2.4f));
 		if (bOn && NextTick <= Age)
 		{
 			NextTick = Age + 0.035f;

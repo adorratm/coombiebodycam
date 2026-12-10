@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A15.5 + A14.1–14.4 derlendi; PIE 👤. Sıradaki: A16 araçlı yardımcılar.
+> Son güncelleme: 2026-12-11 — A16.1–16.3 VehicleAssist + jet görünür; PIE 👤. Sıradaki: A17 silah çarkı.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -303,7 +303,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 4. **A13 Pompalı tek tek doldurma + iptal** — 13.1–13.3 derlendi 🧪 (PIE 👤); 13.4 ⏭️
 5. **A15 Dünya: havada kalan alanlar, kapılar, takılma** — 15.1–15.7 🧪; rebuild/PIE 👤
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi** — 14.1–14.4 🧪; 14.5 → A16
-7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)**
+7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)** — 16.1–16.3 🧪; modeller/ses 16.4–16.5 ⏳
 8. **A17 Silah seçme çarkı (Tab)**
 9. **A18 Melee + V vuruş hissi**
 10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma**
@@ -417,9 +417,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 16.1 | `ACBVehicleAssist` sınıfı: rota (spline) üzerinde gelme → bekleme/çalışma → gitme; tekerlek/rotor dönmesi; kapı açılma; sürücü/nişancı; hasar kutusu (ezme) | ⏳ | `CBSupport` yerine |
-| 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | ⏳ | |
-| 16.3 | Jet / topçu gibi gökyüzü destekleri **görünür** olsun: jet gerçek modelle alçaktan girer, bombalar, çıkar; ses Doppler | ⏳ | Mevcut destekler korunur, karaktere özel olanlar eklenir |
+| 16.1 | `ACBVehicleAssist` sınıfı: rota (spline) üzerinde gelme → bekleme/çalışma → gitme; tekerlek/rotor dönmesi; kapı açılma; sürücü/nişancı; hasar kutusu (ezme) | 🧪 | Approach/Work/Leave + ezme/ateş; spline yerine line path |
+| 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | 🧪 | `NextPassiveAssist` + `SpawnFor(false)` |
+| 16.3 | Jet / topçu gibi gökyüzü destekleri **görünür** olsun: jet gerçek modelle alçaktan girer, bombalar, çıkar; ses Doppler | 🧪 | jet alt 780cm, scale 2.4; B ayrıca VehicleAssist |
 | 16.4 | Modeller: Sketchfab CC0/CC BY araçlar (MRAP, pikap, biçerdöver, minibüs, sepetli kamyon, tarım uçağı, ambulans, itfaiye, saldırı helikopteri, İHA). Parçalı (tekerlek, rotor ayrı) olanlar tercih | ⏳ | 👤 Sketchfab oturumu açık olmalı |
 | 16.5 | Araç sesleri: motor, rotor, korna, siren, frenler | ⏳ | |
 | 16.6 | Co-op: araç çağrısı herkes için aynı yerde/zamanda (sunucu yetkili) | ⏳ | |

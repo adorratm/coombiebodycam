@@ -370,6 +370,8 @@ private:
 	float RadioSubtitleDur = 0.f;
 	float NextSupportTime = 0.f;
 	float SupportCooldownTotal = 1.f;
+	/** A16.2 passive vehicle assist cadence */
+	float NextPassiveAssist = 12.f;
 	float NextShoveTime = 0.f;
 	ECBOperator BodyOperator = ECBOperator::Count;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> LoadedAnims;
