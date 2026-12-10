@@ -548,6 +548,67 @@ void UCBAbilityComponent::DoDash(float Distance, float Damage, float Invuln, con
 
 // ------------------------------------------------------------------ activation
 
+namespace
+{
+	struct FCBAbilitySfx
+	{
+		const TCHAR* Start = nullptr;
+		const TCHAR* Impact = nullptr;
+		float StartPitch = 1.f;
+		float ImpactPitch = 1.f;
+		float StartVol = 0.75f;
+		float ImpactVol = 0.85f;
+	};
+
+	/** A11.2 — start/impact cues from existing banks (no new assets required). */
+	static FCBAbilitySfx AbilitySfxFor(const FString& Id, ECBAbilityEffect Effect)
+	{
+		FCBAbilitySfx S;
+		S.Start = TEXT("ui/ability");
+		if (Id == TEXT("frag") || Id == TEXT("breach_charge") || Id == TEXT("c4") || Id == TEXT("door_charge"))
+		{ S.Start = TEXT("weapons/switch"); S.Impact = TEXT("support/explosion"); S.ImpactPitch = 1.f; }
+		else if (Id == TEXT("molotov") || Id == TEXT("jerrycan") || Id == TEXT("flamethrower"))
+		{ S.Start = TEXT("weapons/switch"); S.Impact = TEXT("support/explosion"); S.ImpactPitch = 1.25f; S.ImpactVol = 0.7f; }
+		else if (Id == TEXT("flashbang") || Id == TEXT("flash"))
+		{ S.Start = TEXT("weapons/switch"); S.Impact = TEXT("support/explosion"); S.ImpactPitch = 1.55f; S.ImpactVol = 0.55f; }
+		else if (Id == TEXT("toxin") || Id == TEXT("acid") || Id == TEXT("poison") || Id.Contains(TEXT("chem")) || Id.Contains(TEXT("gas")))
+		{ S.Start = TEXT("weapons/empty"); S.StartPitch = 0.7f; S.Impact = TEXT("support/explosion"); S.ImpactPitch = 0.75f; }
+		else if (Id == TEXT("cryo") || Id == TEXT("nitrogen") || Id.Contains(TEXT("frost")) || Id.Contains(TEXT("azot")))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 1.4f; S.Impact = TEXT("support/whistle"); S.ImpactPitch = 1.3f; }
+		else if (Id == TEXT("taser_gun") || Id == TEXT("tranq_darts") || Id.Contains(TEXT("shock")) || Id.Contains(TEXT("taser")))
+		{ S.Start = TEXT("weapons/empty"); S.StartPitch = 1.6f; S.StartVol = 0.9f; S.Impact = TEXT("weapons/empty"); S.ImpactPitch = 1.35f; }
+		else if (Id == TEXT("chainsaw"))
+		{ S.Start = TEXT("weapons/melee"); S.StartPitch = 0.65f; S.StartVol = 1.f; S.Impact = TEXT("combat/hit_melee"); S.ImpactPitch = 0.7f; }
+		else if (Id == TEXT("bulwark") || Id.Contains(TEXT("shield")))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 0.55f; S.StartVol = 0.95f; }
+		else if (Id == TEXT("gas_mask"))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 1.5f; S.StartVol = 0.5f; }
+		else if (Id == TEXT("grapple") || Id.Contains(TEXT("dash")) || Id.Contains(TEXT("breach")))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 1.2f; }
+		else if (Id.Contains(TEXT("drone")) || Id.Contains(TEXT("fpv")) || Id == TEXT("recon"))
+		{ S.Start = TEXT("support/heli"); S.StartPitch = 1.45f; S.StartVol = 0.45f; S.Impact = TEXT("support/explosion"); }
+		else if (Id.Contains(TEXT("heli")) || Id.Contains(TEXT("huey")))
+		{ S.Start = TEXT("support/heli"); S.StartPitch = 0.95f; S.Impact = TEXT("support/heli"); }
+		else if (Id.Contains(TEXT("jet")) || Id.Contains(TEXT("air")) || Id.Contains(TEXT("havan")) || Id.Contains(TEXT("strike")))
+		{ S.Start = TEXT("support/whistle"); S.Impact = TEXT("support/missile"); }
+		else if (Id.Contains(TEXT("turret")) || Id.Contains(TEXT("m2")) || Id.Contains(TEXT("sentry")) || Id.Contains(TEXT("nest")))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 0.8f; S.Impact = TEXT("weapons/lmg"); S.ImpactPitch = 0.9f; S.ImpactVol = 0.5f; }
+		else if (Id.Contains(TEXT("heal")) || Id.Contains(TEXT("aid")) || Id.Contains(TEXT("field")) || Id.Contains(TEXT("adrenaline")) || Id.Contains(TEXT("valk")))
+		{ S.Start = TEXT("ui/levelup"); S.StartPitch = 1.15f; S.StartVol = 0.55f; }
+		else if (Id.Contains(TEXT("mine")))
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 0.9f; S.Impact = TEXT("support/explosion"); S.ImpactPitch = 1.1f; }
+		else if (Effect == ECBAbilityEffect::Grenade || Effect == ECBAbilityEffect::Nova)
+		{ S.Impact = TEXT("support/explosion"); }
+		else if (Effect == ECBAbilityEffect::Heal)
+		{ S.Start = TEXT("ui/levelup"); S.StartPitch = 1.1f; }
+		else if (Effect == ECBAbilityEffect::Dash)
+		{ S.Start = TEXT("weapons/switch"); S.StartPitch = 1.25f; }
+		else if (Effect == ECBAbilityEffect::Strike)
+		{ S.Start = TEXT("support/whistle"); S.Impact = TEXT("support/missile"); }
+		return S;
+	}
+}
+
 bool UCBAbilityComponent::UseAbility(int32 Slot)
 {
 	Slot = FMath::Clamp(Slot, 0, 3);
@@ -559,13 +620,20 @@ bool UCBAbilityComponent::UseAbility(int32 Slot)
 	const FCBAbilityDef D = Scaled(Slot);
 	ReadyAt[Slot] = Now + D.Cooldown;
 	H->PlayAbilityAnim(D.Anim);
-	UCBAudio::Play2D(this, TEXT("ui/ability"), 0.7f);
+	const FCBAbilitySfx Sfx = AbilitySfxFor(D.Id, D.Effect);
+	UCBAudio::Play2D(this, Sfx.Start ? Sfx.Start : TEXT("ui/ability"), Sfx.StartVol, Sfx.StartPitch);
 	if (D.Shouts.Num() > 0)
 	{
 		ShoutText = D.Shouts[FMath::RandRange(0, D.Shouts.Num() - 1)];
 		ShoutTime = Now;
 	}
 	Execute(D, Slot);
+	// delayed blasts (grenade) and kinetic novas already play their own boom inside Execute
+	if (Sfx.Impact && D.Effect != ECBAbilityEffect::Nova && D.Effect != ECBAbilityEffect::Grenade)
+	{
+		const FVector At = bHasAimPoint ? AimPoint : H->GetActorLocation();
+		UCBAudio::Play(this, Sfx.Impact, At, Sfx.ImpactVol, Sfx.ImpactPitch);
+	}
 	return true;
 }
 

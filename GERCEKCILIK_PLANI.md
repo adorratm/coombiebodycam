@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-10 — A10 tutuş (weapon_grips + snap + HeldGear) kodlandı; derleme/PIE bekliyor.
+> Son güncelleme: 2026-12-10 — A11 sesler kodlandı + derlendi; PIE doğrulama bekliyor. Sıradaki: A12.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -279,6 +279,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 7 | Bina cephelerinde gerçek kepenk, klima, lamba, kamera |
 | 2026-12-10 | 9 | Editör içe aktarması bitti: Poly Haven 44 + Sketchfab 10 model + şarjör parçaları; City yeniden kuruldu; Mixamo 12 klip × 12 operatör. Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` (`city`, `nomaps`, `mixamo`, `py:<script>`). Son derleme başarılı, GitHub'a gönderildi |
 | 2026-12-10 | 10 | A10 tutuş: `weapon_grips.json`, `cb.hand.Save/Dump/Reload/Snap`, prosedürel silah avuca snap, HeldGear ele/ön kola, melee roll/twoHand, ADS sight-line nudge. M4 kit yolu dokunulmadı. Derleme/PIE 👤 | Cursor |
+| 2026-12-10 | 11 | A11 ses: kit reload `UpdateHandActionAudio`, AbilitySfxFor, silah başına bank+pitch+VariantSeeded, melee whoosh/hit, HeldGear loop (testere/alev/taser). Derlendi ✅ PIE 👤 | Cursor |
 
 
 ---
@@ -291,8 +292,8 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 > Durum işaretleri yukarıdaki tabloyla aynı. Kota sıfırlanınca buradan devam edilecek.
 
 ## Öncelik sırası (önerilen)
-1. **A10 Silah tutuşu + nişangah hatası** (her saniye görünüyor) — 10.1/10.2/10.4/10.5/10.6/10B.1 kodlandı 🧪
-2. **A11 Sesler** (reload / yetenek / hasar sesi gelmiyor, silahlar aynı sesi paylaşıyor)
+1. **A10 Silah tutuşu + nişangah hatası** — kod 🧪 / PIE 👤
+2. **A11 Sesler** — 11.1–11.3/11.5/11.6 kodlandı + derlendi 🧪 (11.4/11.7 ⏳)
 3. **A12 Gece aydınlatması** (hiçbir şey görünmüyor → test bile zor)
 4. **A13 Pompalı tek tek doldurma + iptal**
 5. **A15 Dünya: havada kalan alanlar, kapılar, takılma**
@@ -337,12 +338,12 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## AŞAMA 11 — Sesler
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 11.1 | **Reload sesleri bazen gelmiyor:** M4 kitinde ses kendi animasyonuna bağlı, prosedürel yolda `Sound(stage)` sadece belirli zaman dilimlerinde çalıyor → anim notify / zaman tabanlı sağlam tetik | ⏳ | M4 dahil |
-| 11.2 | **Yetenek sesleri bazen gelmiyor:** her yeteneğe başlangıç + etki + bitiş sesi tablosu (`AbilitySounds`) | ⏳ | |
-| 11.3 | **Silah sesleri aynı:** veri tablosunda pompalının ses sınıfı bile `rifle`. Her silaha kendi atış sesi (yakın + uzak + kuyruk) + kendi kovan/fişek düşme sesi | ⏳ | Free Firearm Library'de 20+ farklı silah kaydı var; eşleşme tablosu |
-| 11.4 | Kovan düşme: zemine göre (beton, toprak, metal) + kalibre (9 mm, 5.56, 7.62, 12 cal fişek) | ⏳ | |
-| 11.5 | Yetenek silahlarına özgü sesler: testere (çalıştırma, rölanti, kesme döngüsü), alev makinesi (ateşleme, akış döngüsü), taser (tık-tık ark), dron pervanesi, helikopter rotoru, jet geçişi | ⏳ | CC0 kaynaklar: OpenGameArt, Freesound CC0 (👤 hesap gerekebilir) |
-| 11.6 | Melee: her silaha savurma (whoosh) + et / kemik / metal isabet sesi; balyoz ve sopa için tok ses | ⏳ | |
+| 11.1 | **Reload sesleri bazen gelmiyor:** M4 kitinde ses kendi animasyonuna bağlı, prosedürel yolda `Sound(stage)` sadece belirli zaman dilimlerinde çalıyor → anim notify / zaman tabanlı sağlam tetik | 🧪 | `UpdateHandActionAudio()` kit açıkken de mag_out/in/slide/pump çalar; derlendi |
+| 11.2 | **Yetenek sesleri bazen gelmiyor:** her yeteneğe başlangıç + etki + bitiş sesi tablosu (`AbilitySounds`) | 🧪 | `AbilitySfxFor(Id)` — start/impact mevcut bankalardan; derlendi |
+| 11.3 | **Silah sesleri aynı:** veri tablosunda pompalının ses sınıfı bile `rifle`. Her silaha kendi atış sesi (yakın + uzak + kuyruk) + kendi kovan/fişek düşme sesi | 🧪 | Variant→bank+pitch + `VariantSeeded`; kovan pitch kalibreye göre. Ayrı WAV bankası ⏳ |
+| 11.4 | Kovan düşme: zemine göre (beton, toprak, metal) + kalibre (9 mm, 5.56, 7.62, 12 cal fişek) | ⏳ | Kalibre pitch kısmen 11.3'te; zemin tipi sonra |
+| 11.5 | Yetenek silahlarına özgü sesler: testere (çalıştırma, rölanti, kesme döngüsü), alev makinesi (ateşleme, akış döngüsü), taser (tık-tık ark), dron pervanesi, helikopter rotoru, jet geçişi | 🧪 | HeldGear start+loop (testere/alev/taser mevcut bankalarla). Özel WAV ⏳ |
+| 11.6 | Melee: her silaha savurma (whoosh) + et / kemik / metal isabet sesi; balyoz ve sopa için tok ses | 🧪 | whoosh pitch stile göre; isabet `hit_flesh` / `hit_melee` |
 | 11.7 | Oyuncu sesleri: hasar alma inlemesi (operatör cinsiyetine göre), az canda ağır nefes + kalp atışı, ölüm sesi | ⏳ | A20 ile ortak |
 
 ## AŞAMA 12 — Gece aydınlatması ve görünürlük

@@ -710,7 +710,7 @@ void ACBCharacter::Shove()
 	if (bDead || Now < NextShoveTime) return;
 	// winded: the strike still happens but recovers slower
 	NextShoveTime = Now + (SpendStamina(10.f) ? 0.85f : 1.25f);
-	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.6f, 0.75f);
+	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.55f, 0.72f);
 	if (BodyAnim && ShoveAnim) BodyAnim->PlayAction(ShoveAnim, 2.4f, true, 0.04f, 0.12f);
 	if (HandAct == ECBHandAct::None || HandAct == ECBHandAct::Melee) StartHandAction(ECBHandAct::Elbow, 0.55f);
 	// wind-up 0..0.2 of the motion, contact at ~0.24 s
@@ -739,7 +739,7 @@ void ACBCharacter::ShoveHit()
 		const float Heavy = It->IsBoss() || It->GetKind() == ECBZombieKind::Tank ? 0.25f : 1.f;
 		It->ApplyKnock(To.GetSafeNormal2D() * 650.f * Heavy + FVector(0.f, 0.f, 160.f * Heavy));
 		It->Stagger(Heavy < 1.f ? 0.3f : 0.9f);
-		UCBAudio::Play(this, TEXT("combat/hit_melee"), It->GetActorLocation(), 0.9f, 0.8f);
+		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), It->GetActorLocation(), 0.9f, 0.85f);
 		ACBVfx::Impact(this, It->GetActorLocation() + FVector(0.f, 0.f, 40.f), -To.GetSafeNormal2D(), true);
 		bHit = true;
 	}
@@ -1266,22 +1266,47 @@ void ACBCharacter::FireOnce()
 			Weapon.Archetype == ECBWeaponArchetype::Pistol ? 0.7f : (Weapon.Archetype == ECBWeaponArchetype::Shotgun || Weapon.Archetype == ECBWeaponArchetype::LMG ? 1.35f : 1.f));
 	if (FMath::FRand() < 0.6f) ACBVfx::MuzzleSmoke(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector());
 	{
-		// recorded shot (8 takes per class) + mid-distance take for slapback/tail + brass hitting the ground
-		const FString Cls = FString(TEXT("weapons/")) + (Weapon.Sfx.IsEmpty() ? FString(TEXT("rifle")) : Weapon.Sfx);
-		const float Supp = Weapon.Archetype == ECBWeaponArchetype::Pistol ? 0.95f : 1.f;
-		UCBAudio::Play2D(this, UCBAudio::Variant(this, Cls, 8), 0.95f * Supp);
-		UCBAudio::Play2D(this, UCBAudio::Variant(this, Cls + TEXT("_far"), 4), 0.22f, 0.98f);
+		// A11.3: class bank + per-variant pitch/voice so AK ≠ M4 ≠ Magnum within shared pools
+		FString Bank = Weapon.Sfx.IsEmpty() ? FString(TEXT("rifle")) : Weapon.Sfx;
+		float Pitch = 1.f;
+		float Vol = 0.95f;
+		const FString& V = Weapon.Variant;
+		if (V.Equals(TEXT("ak_ravager")) || V.Equals(TEXT("cehennem_m60")) || V.Equals(TEXT("kara_tufek"))) { Bank = TEXT("rifle"); Pitch = 0.86f; Vol = 1.05f; }
+		else if (V.Equals(TEXT("carbine_m4")) || V.Equals(TEXT("sahin_karabina")) || V.Equals(TEXT("rifle"))) { Bank = TEXT("rifle"); Pitch = 1.02f; }
+		else if (V.Equals(TEXT("bullpup_f2")) || V.Equals(TEXT("buzul_bullpup"))) { Bank = TEXT("rifle"); Pitch = 1.08f; }
+		else if (V.Equals(TEXT("dmr_burst")) || V.Equals(TEXT("g3_avci"))) { Bank = TEXT("sniper"); Pitch = 1.05f; Vol = 1.0f; }
+		else if (V.Equals(TEXT("magnum44")) || V.Equals(TEXT("altin_kartal"))) { Bank = TEXT("sniper"); Pitch = 1.18f; Vol = 1.05f; }
+		else if (V.Equals(TEXT("viper9")) || V.Equals(TEXT("arc_pistol"))) { Bank = TEXT("pistol"); Pitch = 1.12f; }
+		else if (V.Equals(TEXT("flare"))) { Bank = TEXT("shotgun"); Pitch = 1.15f; Vol = 0.9f; }
+		else if (V.Equals(TEXT("vector")) || V.Equals(TEXT("toxin_smg")) || V.Equals(TEXT("sok_pdw"))) { Bank = TEXT("smg"); Pitch = 1.1f; }
+		else if (V.Equals(TEXT("compact_mp")) || V.Equals(TEXT("sirt_pompasi"))) { Bank = TEXT("smg"); Pitch = 0.95f; }
+		else if (V.Equals(TEXT("mezbaha")) || V.Equals(TEXT("double_barrel"))) { Bank = TEXT("shotgun"); Pitch = 0.9f; Vol = 1.08f; }
+		else if (V.Equals(TEXT("saiga_auto")) || V.Equals(TEXT("frag12"))) { Bank = TEXT("shotgun"); Pitch = 1.05f; }
+		else if (V.Equals(TEXT("dragons_breath"))) { Bank = TEXT("shotgun"); Pitch = 0.92f; }
+		else if (V.Equals(TEXT("hunter_bolt"))) { Bank = TEXT("sniper"); Pitch = 0.92f; Vol = 1.1f; }
+		else if (V.Equals(TEXT("anti_materiel")) || V.Equals(TEXT("rail_tufegi"))) { Bank = TEXT("sniper"); Pitch = 0.82f; Vol = 1.15f; }
+		else if (V.Equals(TEXT("shredder")) || V.Equals(TEXT("lmg"))) { Bank = TEXT("lmg"); Pitch = 0.95f; }
+		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol) Pitch = 1.05f;
+		else if (Weapon.Archetype == ECBWeaponArchetype::SMG) Pitch = 1.06f;
+		else if (Weapon.Archetype == ECBWeaponArchetype::Shotgun) Pitch = 0.96f;
+		else if (Weapon.Archetype == ECBWeaponArchetype::Sniper) Pitch = 0.94f;
+		else if (Weapon.Archetype == ECBWeaponArchetype::LMG) Pitch = 0.9f;
+		const FString Cls = FString(TEXT("weapons/")) + Bank;
+		const int32 Seed = GetTypeHash(V) + ShotCount;
+		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls, 8, Seed), Vol, Pitch);
+		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls + TEXT("_far"), 4, Seed + 17), 0.22f, Pitch * 0.98f);
 		++ShotCount;
 		if (bKitActive) KitPlay(TEXT("M4Fire"), 1.f, false);
-		const bool bShell = Weapon.Archetype == ECBWeaponArchetype::Shotgun;
+		const bool bShell = Weapon.Archetype == ECBWeaponArchetype::Shotgun || Bank == TEXT("shotgun");
+		const float CasePitch = bShell ? 0.85f : (Weapon.Archetype == ECBWeaponArchetype::Pistol || Bank == TEXT("pistol") ? 1.15f : (Weapon.Archetype == ECBWeaponArchetype::Sniper ? 0.9f : 1.f));
 		if (!Grips.bPump && !Grips.bBolt && (!Weapon.bAutomatic || (ShotCount % 2) == 0))
 		{
 			FTimerHandle H;
 			TWeakObjectPtr<ACBCharacter> Self(this);
 			const FVector Drop = GetActorLocation() + GetActorRightVector() * 45.f - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 5.f);
-			GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([Self, Drop, bShell]()
+			GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([Self, Drop, bShell, CasePitch]()
 			{
-				if (Self.IsValid()) UCBAudio::Play(Self.Get(), UCBAudio::Variant(Self.Get(), bShell ? TEXT("weapons/hull") : TEXT("weapons/casing"), 4), Drop, 0.35f, FMath::FRandRange(0.9f, 1.1f));
+				if (Self.IsValid()) UCBAudio::Play(Self.Get(), UCBAudio::Variant(Self.Get(), bShell ? TEXT("weapons/hull") : TEXT("weapons/casing"), 4), Drop, 0.35f, CasePitch * FMath::FRandRange(0.92f, 1.08f));
 			}), FMath::FRandRange(0.38f, 0.6f), false);
 		}
 	}
@@ -1445,7 +1470,11 @@ void ACBCharacter::MeleeAttack(const FCBWeaponStats& W, bool bHeavy)
 	MeleeSwingStart = Now;
 	MeleeSwingKind = MeleeCombo % 2;
 
-	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), bHeavy ? 0.95f : 0.75f, bHeavy ? 0.8f : 1.f);
+	{
+		// A11.6: whoosh pitch by weapon weight (bat/sledge heavier)
+		const float WhooshPitch = bHeavy ? (MeleeStyle >= 2 ? 0.7f : 0.82f) : (MeleeStyle == 0 ? 1.15f : (MeleeStyle >= 2 ? 0.88f : 1.f));
+		UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), bHeavy ? 0.95f : 0.75f, WhooshPitch);
+	}
 	{
 		UAnimSequence* Clip = bHeavy && MeleeStyleAnims[4] ? MeleeStyleAnims[4].Get() : MeleeStyleAnims[FMath::Clamp(MeleeStyle, 0, 3)].Get();
 		if (!Clip) Clip = AnimMelee.Get();
@@ -1494,7 +1523,13 @@ void ACBCharacter::MeleeHit()
 		const float Push = (W.Impact == ECBImpact::Heavy || MeleeStyle >= 2 ? 450.f : 200.f) * (bMeleeHeavy ? 1.5f : 1.f);
 		Z->ApplyKnock(To.GetSafeNormal2D() * Push + FVector(0.f, 0.f, 120.f));
 		if (bMeleeHeavy || MeleeStyle >= 2) Z->Stagger(Z->IsBoss() ? 0.25f : 0.8f);
-		UCBAudio::Play(this, TEXT("combat/hit_melee"), Z->GetActorLocation(), 0.85f, MeleeStyle >= 2 ? 0.8f : 1.05f);
+		{
+			const float HitPitch = MeleeStyle >= 3 ? 0.72f : (MeleeStyle >= 2 ? 0.82f : (MeleeStyle == 0 ? 1.12f : 1.f));
+			const FString HitSfx = (MeleeStyle == 0)
+				? UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2)
+				: FString((MeleeStyle >= 2 || bMeleeHeavy) ? TEXT("combat/hit_melee") : TEXT("combat/hit_flesh"));
+			UCBAudio::Play(this, HitSfx, Z->GetActorLocation(), 0.9f, HitPitch);
+		}
 		ACBVfx::Impact(this, Z->GetActorLocation() + FVector(0.f, 0.f, 50.f), -To.GetSafeNormal2D(), true);
 		bHitAny = true;
 	}
@@ -1620,6 +1655,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		if (HandAct == ECBHandAct::Jam) bJammed = false;
 		HandAct = ECBHandAct::None;
 	}
+	UpdateHandActionAudio(); // kit or procedural: reload/pump/bolt/jam cues (A11.1)
 	UpdateFPArms(DeltaSeconds);
 	UpdateHeldGear(Now); // after arm IK so gear seats on the current hand pose
 	UpdateInteract(DeltaSeconds);
@@ -1981,6 +2017,52 @@ void ACBCharacter::StartHandAction(ECBHandAct Act, float Duration)
 	HandSoundStage = 0;
 }
 
+void ACBCharacter::UpdateHandActionAudio()
+{
+	// Kit hides FPArms and used to skip all reload SFX — keep the timeline here (A11.1).
+	if (!GetWorld() || HandAct == ECBHandAct::None) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float t = (Now - HandActStart) / HandActDur;
+	auto Sound = [this](int32 Stage, const TCHAR* Name, float Vol, float Pitch)
+	{
+		if (HandSoundStage < Stage) { HandSoundStage = Stage; UCBAudio::Play2D(this, Name, Vol, Pitch); }
+	};
+	switch (HandAct)
+	{
+	case ECBHandAct::Reload:
+		if (Grips.bShotgun || (Weapon.Archetype == ECBWeaponArchetype::Shotgun && Grips.bPump))
+		{
+			const int32 Shells = FMath::Clamp(Weapon.MagSize - (Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0), 1, 6);
+			if (t >= 0.08f && t < 0.85f)
+			{
+				const float K = FMath::Clamp((t - 0.08f) / 0.77f, 0.f, 1.f) * Shells;
+				const float Ph = FMath::Frac(K);
+				if (Ph >= 0.5f) Sound(FMath::FloorToInt(K) * 2 + 2, TEXT("weapons/reload"), 0.5f, 1.35f);
+			}
+			else if (t >= 0.85f) Sound(100, TEXT("weapons/switch"), 0.7f, 0.75f);
+		}
+		else
+		{
+			if (t >= 0.12f) Sound(1, Grips.bPistol ? TEXT("weapons/mag_out") : TEXT("weapons/rifle_mag_out"), 0.8f, 1.f);
+			if (t >= 0.62f) Sound(2, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
+			if (!bTacReload && t >= 0.78f) Sound(3, Grips.bPistol ? TEXT("weapons/slide") : TEXT("weapons/rifle_bolt"), 0.85f, 1.f);
+		}
+		break;
+	case ECBHandAct::Jam:
+		if (t >= 0.2f) Sound(1, TEXT("weapons/empty"), 0.9f, 0.6f);
+		if (t >= 0.45f) Sound(2, TEXT("weapons/switch"), 0.85f, 0.85f);
+		break;
+	case ECBHandAct::Pump:
+		if (t > 0.35f) Sound(1, TEXT("weapons/switch"), 0.7f, 0.75f);
+		break;
+	case ECBHandAct::Bolt:
+		if (t >= 0.22f) Sound(1, TEXT("weapons/switch"), 0.7f, 0.7f);
+		if (t >= 0.45f) Sound(2, TEXT("weapons/reload"), 0.35f, 1.4f);
+		break;
+	default: break;
+	}
+}
+
 void ACBCharacter::StartRadioCall(float Duration)
 {
 	if (bReloading || bDead) return;
@@ -2094,10 +2176,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	auto GD = [&](float X, float Y, float Z) { return Gun.TransformVectorNoScale(FVector(X, Y, Z)).GetSafeNormal(); };
 	auto Pose = [](const FVector& W, const FVector& F, const FVector& T) { FCBHandPose P; P.Wrist = W; P.Finger = F; P.Thumb = T; P.Weight = 1.f; return P; };
 	auto Seg = [](float t, float A, float B) { return FMath::Clamp((t - A) / FMath::Max(0.001f, B - A), 0.f, 1.f); };
-	auto Sound = [this](int32 Stage, const TCHAR* Name, float Vol, float Pitch)
-	{
-		if (HandSoundStage < Stage) { HandSoundStage = Stage; UCBAudio::Play2D(this, Name, Vol, Pitch); }
-	};
+	// reload/pump/bolt/jam SFX live in UpdateHandActionAudio (also runs with M4 kit)
 
 	FCBHandPose R = CBGunHold::RightOnGun(Gun, Grips);
 	const FCBHandPose LGun = CBGunHold::LeftOnGun(Gun, Grips);
@@ -2148,14 +2227,12 @@ void ACBCharacter::UpdateFPArms(float Dt)
 				if (Ph < 0.45f) { L = CBGunHold::Lerp(Pouch, Port, Ph / 0.45f); bProp = true; }
 				else if (Ph < 0.6f) { L = Port; L.Wrist += GD(1.f, 0.f, 0.f) * 4.f * FMath::Sin((Ph - 0.45f) / 0.15f * PI); bProp = Ph < 0.52f; }
 				else L = CBGunHold::Lerp(Port, Pouch, (Ph - 0.6f) / 0.4f);
-				Sound(FMath::FloorToInt(K) * 2 + (Ph >= 0.5f ? 2 : 1), Ph >= 0.5f ? TEXT("weapons/reload") : TEXT("weapons/empty"), Ph >= 0.5f ? 0.5f : 0.0f, 1.35f);
 			}
 			else
 			{
 				const float P = Seg(t, 0.85f, 1.f);
 				L = CBGunHold::Lerp(Pouch, LGun, FMath::Min(1.f, P * 3.f));
 				L.Wrist -= GD(1.f, 0.f, 0.f) * 10.f * FMath::Sin(FMath::Clamp(P * 1.5f - 0.3f, 0.f, 1.f) * PI);
-				Sound(100, TEXT("weapons/switch"), 0.7f, 0.75f);
 			}
 			GunRot = FRotator(4.f, 6.f, 22.f);
 			break;
@@ -2177,7 +2254,6 @@ void ACBCharacter::UpdateFPArms(float Dt)
 				}
 			}
 			else bProp = true;
-			Sound(1, Grips.bPistol ? TEXT("weapons/mag_out") : TEXT("weapons/rifle_mag_out"), 0.8f, 1.f);
 		}
 		else if (t < 0.42f) { L = Pouch; bProp = bPart ? t > 0.34f || bTacReload : true; }
 		else if (t < 0.62f) { L = CBGunHold::Lerp(Pouch, Magwell, Seg(t, 0.42f, 0.62f)); bProp = true; }
@@ -2186,7 +2262,6 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			L = Magwell;
 			L.Wrist += GD(0.f, 0.f, 1.f) * 3.f * FMath::Sin(Seg(t, 0.62f, 0.70f) * PI);
 			bProp = t < 0.66f;
-			Sound(2, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
 		}
 		else if (t < 0.78f)
 		{
@@ -2195,7 +2270,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			if (bTacReload) L = CBGunHold::Lerp(Magwell, LGun, Seg(t, 0.70f, 0.86f));
 		}
 		else if (bTacReload) L = CBGunHold::Lerp(Magwell, LGun, Seg(t, 0.70f, 0.86f));
-		else if (t < 0.84f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.78f, 0.84f)); Sound(3, Grips.bPistol ? TEXT("weapons/slide") : TEXT("weapons/rifle_bolt"), 0.85f, 1.f); }
+		else if (t < 0.84f) L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.78f, 0.84f));
 		else if (t < 0.88f) L = CBGunHold::Lerp(ChargeBack, Charge, Seg(t, 0.84f, 0.88f));
 		else L = CBGunHold::Lerp(Charge, LGun, Seg(t, 0.88f, 1.f));
 		if (Grips.bPistol) PropScale = FVector(0.025f, 0.03f, 0.12f);
@@ -2208,9 +2283,9 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		GunRot = FRotator(6.f * Roll, 10.f * Roll, 42.f * Roll);
 		GunOff = FVector(-3.f, -4.f, -3.f) * Roll;
 		if (t < 0.2f) L = CBGunHold::Lerp(LGun, Magwell, Seg(t, 0.f, 0.2f));
-		else if (t < 0.28f) { L = Magwell; L.Wrist += GD(0.f, 0.f, 1.f) * 5.f * FMath::Sin(Seg(t, 0.2f, 0.28f) * PI); Sound(1, TEXT("weapons/empty"), 0.9f, 0.6f); }
+		else if (t < 0.28f) { L = Magwell; L.Wrist += GD(0.f, 0.f, 1.f) * 5.f * FMath::Sin(Seg(t, 0.2f, 0.28f) * PI); }
 		else if (t < 0.45f) L = CBGunHold::Lerp(Magwell, Charge, Seg(t, 0.28f, 0.45f));
-		else if (t < 0.58f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.45f, 0.58f)); Sound(2, TEXT("weapons/switch"), 0.85f, 0.85f); }
+		else if (t < 0.58f) L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.45f, 0.58f));
 		else if (t < 0.66f) L = CBGunHold::Lerp(ChargeBack, Charge, Seg(t, 0.58f, 0.66f));
 		else L = CBGunHold::Lerp(Charge, LGun, Seg(t, 0.66f, 0.9f));
 		if (t > 0.5f && HandSoundStage == 2)
@@ -2226,7 +2301,6 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		const float S = FMath::Sin(FMath::Clamp(t * 1.15f, 0.f, 1.f) * PI);
 		L.Wrist -= GD(1.f, 0.f, 0.f) * 10.f * S;
 		GunRot.Pitch += 3.f * S;
-		if (t > 0.35f) Sound(1, TEXT("weapons/switch"), 0.7f, 0.75f);
 		break;
 	}
 	case ECBHandAct::Bolt:
@@ -2237,8 +2311,8 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		FCBHandPose B1 = B0;
 		B1.Wrist -= GD(1.f, 0.f, 0.f) * 9.f;
 		if (t < 0.22f) R = CBGunHold::Lerp(R, B0, Seg(t, 0.f, 0.22f));
-		else if (t < 0.45f) { R = CBGunHold::Lerp(B0, B1, Seg(t, 0.22f, 0.45f)); Sound(1, TEXT("weapons/switch"), 0.7f, 0.7f); }
-		else if (t < 0.68f) { R = CBGunHold::Lerp(B1, B0, Seg(t, 0.45f, 0.68f)); Sound(2, TEXT("weapons/reload"), 0.35f, 1.4f); }
+		else if (t < 0.45f) R = CBGunHold::Lerp(B0, B1, Seg(t, 0.22f, 0.45f));
+		else if (t < 0.68f) R = CBGunHold::Lerp(B1, B0, Seg(t, 0.45f, 0.68f));
 		else R = CBGunHold::Lerp(B0, R, Seg(t, 0.68f, 1.f));
 		GunRot = FRotator(2.f, 0.f, 12.f) * FMath::Sin(t * PI);
 		break;
@@ -2452,8 +2526,13 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	}
 	HeldGearStart = GetWorld()->GetTimeSeconds();
 	HeldGearEnd = HeldGearStart + Duration;
+	HeldGearNextLoop = HeldGearStart + 0.15f;
 	HeldGear->SetVisibility(true, true);
-	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, Mode == 0 ? 0.7f : 0.9f);
+	// A11.5 start cues
+	if (HeldGearKey.Contains(TEXT("chainsaw"))) UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.95f, 0.62f);
+	else if (HeldGearKey.Contains(TEXT("flamethrower"))) UCBAudio::Play2D(this, TEXT("support/explosion"), 0.45f, 1.4f);
+	else if (HeldGearKey.Contains(TEXT("taser"))) UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.85f, 1.55f);
+	else UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, Mode == 0 ? 0.7f : 0.9f);
 }
 
 void ACBCharacter::UpdateHeldGear(float Now)
@@ -2468,7 +2547,28 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	{
 		HeldGear->SetVisibility(false, true);
 		HeldGearBone = NAME_None;
+		HeldGearNextLoop = -1.f;
 		return;
+	}
+	// A11.5 loop beds while the gear is up (existing banks, pitched)
+	if (Now >= HeldGearNextLoop && HeldGearNextLoop > 0.f)
+	{
+		if (HeldGearKey.Contains(TEXT("chainsaw")))
+		{
+			UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.55f, FMath::FRandRange(0.55f, 0.68f));
+			HeldGearNextLoop = Now + 0.28f;
+		}
+		else if (HeldGearKey.Contains(TEXT("flamethrower")))
+		{
+			UCBAudio::Play2D(this, TEXT("support/explosion"), 0.22f, FMath::FRandRange(1.35f, 1.55f));
+			HeldGearNextLoop = Now + 0.22f;
+		}
+		else if (HeldGearKey.Contains(TEXT("taser")))
+		{
+			UCBAudio::Play2D(this, TEXT("weapons/empty"), 0.4f, FMath::FRandRange(1.4f, 1.7f));
+			HeldGearNextLoop = Now + 0.18f;
+		}
+		else HeldGearNextLoop = Now + 99.f;
 	}
 	// raise in, lower out, a little sway / engine shake
 	const float In = FMath::Clamp((Now - HeldGearStart) / 0.25f, 0.f, 1.f);

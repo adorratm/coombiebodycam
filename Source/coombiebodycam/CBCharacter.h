@@ -336,6 +336,8 @@ private:
 	void OnSupport(const FInputActionValue& Value);
 	void SetupFPArms(USkeletalMesh* Asset);
 	void UpdateFPArms(float Dt);
+	/** Reload / pump / bolt / jam SFX timeline — runs even when the M4 kit hides FPArms (A11.1). */
+	void UpdateHandActionAudio();
 	void StartHandAction(ECBHandAct Act, float Duration);
 	FCBGunGrips Grips;
 public:
@@ -413,6 +415,7 @@ private:
 	/** Bone the gear follows (rightHand / leftLowerArm); NAME_None = camera-relative (mask). */
 	FName HeldGearBone;
 	FString HeldGearKey;
+	float HeldGearNextLoop = -1.f;
 	void UpdateHeldGear(float Now);
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;

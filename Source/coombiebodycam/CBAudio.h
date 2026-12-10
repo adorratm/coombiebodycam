@@ -22,6 +22,8 @@ public:
 	static void Play2D(const UObject* WorldContext, const FString& Name, float Volume = 1.f, float Pitch = 1.f);
 	/** Random pick among Name, Name2, Name3 ... that exist. */
 	static FString Variant(const UObject* WorldContext, const FString& Name, int32 MaxVariants = 3);
+	/** Deterministic pick from the same pool (per-weapon voice / shot index). */
+	static FString VariantSeeded(const UObject* WorldContext, const FString& Name, int32 MaxVariants, int32 Seed);
 
 	USoundBase* Get(const FString& Name);
 

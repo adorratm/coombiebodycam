@@ -38,18 +38,33 @@ USoundBase* UCBAudio::Get(const FString& Name)
 	return S;
 }
 
-FString UCBAudio::Variant(const UObject* WorldContext, const FString& Name, int32 MaxVariants)
+static void CBAudioCollectVariants(UCBAudio* A, const FString& Name, int32 MaxVariants, TArray<FString, TInlineAllocator<8>>& Options)
 {
-	UCBAudio* A = From(WorldContext);
-	if (!A) return Name;
-	TArray<FString, TInlineAllocator<4>> Options;
+	if (!A) return;
 	if (A->Get(Name)) Options.Add(Name);
 	for (int32 i = 2; i <= MaxVariants; ++i)
 	{
 		const FString N = FString::Printf(TEXT("%s%d"), *Name, i);
 		if (A->Get(N)) Options.Add(N);
 	}
+}
+
+FString UCBAudio::Variant(const UObject* WorldContext, const FString& Name, int32 MaxVariants)
+{
+	UCBAudio* A = From(WorldContext);
+	TArray<FString, TInlineAllocator<8>> Options;
+	CBAudioCollectVariants(A, Name, MaxVariants, Options);
 	return Options.Num() > 0 ? Options[FMath::RandRange(0, Options.Num() - 1)] : Name;
+}
+
+FString UCBAudio::VariantSeeded(const UObject* WorldContext, const FString& Name, int32 MaxVariants, int32 Seed)
+{
+	UCBAudio* A = From(WorldContext);
+	TArray<FString, TInlineAllocator<8>> Options;
+	CBAudioCollectVariants(A, Name, MaxVariants, Options);
+	if (Options.Num() == 0) return Name;
+	const uint32 H = static_cast<uint32>(Seed) * 2654435761u;
+	return Options[static_cast<int32>(H % static_cast<uint32>(Options.Num()))];
 }
 
 void UCBAudio::Play(const UObject* WorldContext, const FString& Name, const FVector& Location, float Volume, float Pitch)
