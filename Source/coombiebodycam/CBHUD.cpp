@@ -164,6 +164,24 @@ void ACBHUD::DrawHUD()
 		DrawRightAligned(Slots, Right, BY - 20.f * UI, FLinearColor(0.8f, 0.8f, 0.78f, 0.45f), Small, UI);
 	}
 
+	// ---- gas mask on (Tox): rubber frame closing in on the edges, faint green filter, breath fog ----
+	if (Player->Abilities && Player->Abilities->IsWearingGasMask() && !Player->IsDead())
+	{
+		const float T = GetWorld()->GetTimeSeconds();
+		for (int32 k = 0; k < 10; ++k)
+		{
+			const float A = 0.09f * (10 - k) / 10.f + 0.02f;
+			const float E = (0.03f + k * 0.012f);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, A), 0.f, 0.f, SX * E, SY);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, A), SX * (1.f - E), 0.f, SX * E, SY);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, A), 0.f, 0.f, SX, SY * E * 1.3f);
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, A), 0.f, SY * (1.f - E * 1.6f), SX, SY * E * 1.6f);
+		}
+		DrawRect(FLinearColor(0.05f, 0.08f, 0.02f, 0.06f), 0.f, 0.f, SX, SY);
+		const float Breath = FMath::Max(0.f, FMath::Sin(T * 1.6f));
+		DrawRect(FLinearColor(0.85f, 0.88f, 0.9f, 0.05f * Breath), SX * 0.3f, SY * 0.72f, SX * 0.4f, SY * 0.28f);
+	}
+
 	// ---- abilities (bottom center, bodycam-minimal) ----
 	if (Player->Abilities && !Player->IsDead())
 	{

@@ -150,6 +150,11 @@ ACBCharacter::ACBCharacter()
 	SetupFPMesh(FPProp);
 	if (CubeMesh.Succeeded()) { FPProp->SetStaticMesh(CubeMesh.Object); PropCube = CubeMesh.Object; }
 	FPProp->SetVisibility(false);
+	HeldGear = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldGear"));
+	HeldGear->SetupAttachment(Camera);
+	SetupFPMesh(HeldGear);
+	HeldGear->LightingChannels.bChannel1 = true;
+	HeldGear->SetVisibility(false);
 	MagMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MagMesh"));
 	MagMesh->SetupAttachment(WeaponMesh);
 	SetupFPMesh(MagMesh);
@@ -288,7 +293,14 @@ void ACBCharacter::SetupBody()
 		Use(AnimFire, TEXT("fire")); Use(AnimReload, TEXT("reload")); Use(AnimThrow, TEXT("castThrow"));
 		Use(AnimCast, TEXT("ability")); Use(AnimShout, TEXT("castShout")); Use(AnimDash, TEXT("castRoll"));
 		Use(AnimMelee, TEXT("castMelee")); Use(AnimJump, TEXT("jump")); Use(AnimDeath, TEXT("deathA"));
-		ShoveAnim = Kit.Find(TEXT("castShove"));
+		ShoveAnim = Kit.Find(TEXT("mx_elbow"));
+		if (!ShoveAnim) ShoveAnim = Kit.Find(TEXT("castShove"));
+		Use(AnimThrow, TEXT("mx_throw"));
+		MeleeStyleAnims[0] = Kit.Find(TEXT("mx_stab"));
+		MeleeStyleAnims[1] = Kit.Find(TEXT("mx_slash"));
+		MeleeStyleAnims[2] = Kit.Find(TEXT("mx_bat_swing"));
+		MeleeStyleAnims[3] = Kit.Find(TEXT("mx_down_slash"));
+		MeleeStyleAnims[4] = Kit.Find(TEXT("mx_power_slash"));
 	}
 
 	GetMesh()->SetSkeletalMeshAsset(BodyAsset);
@@ -1433,7 +1445,12 @@ void ACBCharacter::MeleeAttack(const FCBWeaponStats& W, bool bHeavy)
 	MeleeSwingKind = MeleeCombo % 2;
 
 	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), bHeavy ? 0.95f : 0.75f, bHeavy ? 0.8f : 1.f);
-	if (BodyAnim && AnimMelee.Get()) BodyAnim->PlayAction(AnimMelee.Get(), bHeavy ? 1.1f : 1.5f, true, 0.05f, 0.15f);
+	{
+		UAnimSequence* Clip = bHeavy && MeleeStyleAnims[4] ? MeleeStyleAnims[4].Get() : MeleeStyleAnims[FMath::Clamp(MeleeStyle, 0, 3)].Get();
+		if (!Clip) Clip = AnimMelee.Get();
+		// clip squeezed into the swing time
+		if (BodyAnim && Clip) BodyAnim->PlayAction(Clip, Clip->GetPlayLength() / FMath::Max(0.2f, MeleeSwingDur * 1.4f), true, 0.05f, 0.15f);
+	}
 	HitShake = FMath::Max(HitShake, 0.15f);
 
 	PendingMelee = W;
@@ -1577,6 +1594,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	if (bReloading && Now >= ReloadEndTime) FinishReload();
 	if (bTriggerHeld && Weapon.bAutomatic && !Weapon.bMelee && CanFire()) FireOnce();
 	if (Now >= StaminaRegenAt) Stamina = FMath::Min(100.f, Stamina + 24.f * DeltaSeconds);
+	UpdateHeldGear(Now);
 	if (MuzzleFlash->IsVisible() && Now >= MuzzleFlashEndTime) MuzzleFlash->SetVisibility(false);
 	if (SlowMultiplier < 1.f && Now >= SlowEndTime) SlowMultiplier = 1.f;
 	// Sprint follows the real key state. The Started/Completed events could drop (focus change, a
@@ -2143,7 +2161,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 				}
 			}
 			else bProp = true;
-			Sound(1, TEXT("weapons/reload"), 0.55f, 1.15f);
+			Sound(1, Grips.bPistol ? TEXT("weapons/mag_out") : TEXT("weapons/rifle_mag_out"), 0.8f, 1.f);
 		}
 		else if (t < 0.42f) { L = Pouch; bProp = bPart ? t > 0.34f || bTacReload : true; }
 		else if (t < 0.62f) { L = CBGunHold::Lerp(Pouch, Magwell, Seg(t, 0.42f, 0.62f)); bProp = true; }
@@ -2152,7 +2170,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			L = Magwell;
 			L.Wrist += GD(0.f, 0.f, 1.f) * 3.f * FMath::Sin(Seg(t, 0.62f, 0.70f) * PI);
 			bProp = t < 0.66f;
-			Sound(2, TEXT("weapons/reload"), 0.75f, 0.85f);
+			Sound(2, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
 		}
 		else if (t < 0.78f)
 		{
@@ -2161,7 +2179,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			if (bTacReload) L = CBGunHold::Lerp(Magwell, LGun, Seg(t, 0.70f, 0.86f));
 		}
 		else if (bTacReload) L = CBGunHold::Lerp(Magwell, LGun, Seg(t, 0.70f, 0.86f));
-		else if (t < 0.84f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.78f, 0.84f)); Sound(3, TEXT("weapons/switch"), 0.75f, Grips.bPistol ? 1.2f : 0.9f); }
+		else if (t < 0.84f) { L = CBGunHold::Lerp(Charge, ChargeBack, Seg(t, 0.78f, 0.84f)); Sound(3, Grips.bPistol ? TEXT("weapons/slide") : TEXT("weapons/rifle_bolt"), 0.85f, 1.f); }
 		else if (t < 0.88f) L = CBGunHold::Lerp(ChargeBack, Charge, Seg(t, 0.84f, 0.88f));
 		else L = CBGunHold::Lerp(Charge, LGun, Seg(t, 0.88f, 1.f));
 		if (Grips.bPistol) PropScale = FVector(0.025f, 0.03f, 0.12f);
@@ -2354,6 +2372,56 @@ void ACBCharacter::SetPropMesh(bool bMag)
 		FPProp->SetStaticMesh(PropCube);
 		if (FPPropMID) FPProp->SetMaterial(0, FPPropMID);
 	}
+}
+
+void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, float SizeCm)
+{
+	UStaticMesh* M = CBProps::Load(Prop);
+	if (!M || !HeldGear || !GetWorld()) return;
+	HeldGear->SetStaticMesh(M);
+	HeldGear->EmptyOverrideMaterials();
+	// longest side of the model -> forward (held tools) or up (shield); centre of the bounds on the hold point
+	const FBox B = M->GetBoundingBox();
+	const FVector Size = B.GetSize();
+	const int32 Ax = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : (Size.Y >= Size.Z ? 1 : 2);
+	FVector Local = FVector::ZeroVector; Local[Ax] = 1.f;
+	const FVector Want = Mode == 1 ? FVector::UpVector : FVector::ForwardVector;
+	FQuat Q = FQuat::FindBetweenNormals(Local, Want);
+	if (Mode == 2) Q = FQuat::FindBetweenNormals(Local, FVector::RightVector);
+	const float S = SizeCm / FMath::Max(1.f, Size.GetMax());
+	const FVector Hold = Mode == 0 ? FVector(40.f, 9.f, -21.f) : (Mode == 1 ? FVector(42.f, -24.f, -14.f) : FVector(10.f, 0.f, -2.f));
+	HeldGearRest = FTransform(Q, Hold - Q.RotateVector(B.GetCenter() * S), FVector(S));
+	HeldGearMode = Mode;
+	HeldGearStart = GetWorld()->GetTimeSeconds();
+	HeldGearEnd = HeldGearStart + Duration;
+	HeldGear->SetRelativeTransform(HeldGearRest);
+	HeldGear->SetVisibility(true);
+	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, Mode == 0 ? 0.7f : 0.9f);
+}
+
+void ACBCharacter::UpdateHeldGear(float Now)
+{
+	if (!HeldGear || !HeldGear->IsVisible()) return;
+	const bool bOver = Now >= HeldGearEnd || bDead;
+	// held tools replace the gun in view while they are up
+	const bool bHideGun = HeldGearMode == 0 && !bOver;
+	if (WeaponMesh) WeaponMesh->SetHiddenInGame(bHideGun);
+	if (MagMesh) MagMesh->SetHiddenInGame(bHideGun);
+	if (bOver)
+	{
+		HeldGear->SetVisibility(false);
+		return;
+	}
+	// raise in, lower out, a little sway / engine shake
+	const float In = FMath::Clamp((Now - HeldGearStart) / 0.25f, 0.f, 1.f);
+	const float Out = FMath::Clamp((HeldGearEnd - Now) / 0.25f, 0.f, 1.f);
+	const float A = FMath::Min(In, Out);
+	FTransform T = HeldGearRest;
+	FVector Off = FVector(0.f, 0.f, -25.f) * (1.f - A);
+	if (HeldGearMode == 2) Off = FVector(20.f, 0.f, -35.f) * (1.f - A);
+	Off += FVector(0.f, FMath::Sin(Now * 1.3f) * 0.4f, FMath::Cos(Now * 1.7f) * 0.3f) + FVector(FMath::FRandRange(-0.15f, 0.15f), 0.f, 0.f);
+	T.AddToTranslation(Off);
+	HeldGear->SetRelativeTransform(T);
 }
 
 // ------------------------------------------------------------------ map interactables (hold F)

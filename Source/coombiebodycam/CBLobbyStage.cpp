@@ -1078,8 +1078,8 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 	}
 	// drag turns it; after 4 s without input it turns slowly by itself (ramps in, stops on the next touch)
 	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
-	const float Idle = GetWorld()->GetTimeSeconds() - LastUserInput;
-	AutoSpin = FMath::FInterpTo(AutoSpin, Idle > 4.f ? 1.f : 0.f, Dt, Idle > 4.f ? 0.6f : 8.f);
+	const float IdleFor = GetWorld()->GetTimeSeconds() - LastUserInput;
+	AutoSpin = FMath::FInterpTo(AutoSpin, IdleFor > 4.f ? 1.f : 0.f, Dt, IdleFor > 4.f ? 0.6f : 8.f);
 	Yaw += (SpinVel + AutoSpin * 14.f) * Dt;
 	if (Camera) Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, ZoomFov, Dt, 8.f));
 	// armed stance: turn the operator three-quarters so the rifle reads in profile instead of pointing into the lens

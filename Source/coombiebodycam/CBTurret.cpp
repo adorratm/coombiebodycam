@@ -17,11 +17,11 @@
 
 namespace
 {
-	UStaticMesh* Shape(const TCHAR* N) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), N, N)); }
-	const FLinearColor Gunmetal(0.035f, 0.037f, 0.04f);
-	const FLinearColor Olive(0.09f, 0.1f, 0.06f);
-	const FLinearColor Steel(0.18f, 0.18f, 0.19f);
-	const FLinearColor Polymer(0.025f, 0.025f, 0.027f);
+	UStaticMesh* TurretShape(const TCHAR* N) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), N, N)); }
+	const FLinearColor TGunmetal(0.035f, 0.037f, 0.04f);
+	const FLinearColor TOlive(0.09f, 0.1f, 0.06f);
+	const FLinearColor TSteel(0.18f, 0.18f, 0.19f);
+	const FLinearColor TPolymer(0.025f, 0.025f, 0.027f);
 }
 
 ACBTurret::ACBTurret()
@@ -70,9 +70,9 @@ UStaticMeshComponent* ACBTurret::Part(USceneComponent* Parent, UStaticMesh* M, c
 
 void ACBTurret::Build()
 {
-	UStaticMesh* Cyl = Shape(TEXT("Cylinder"));
-	UStaticMesh* Cube = Shape(TEXT("Cube"));
-	UStaticMesh* Sph = Shape(TEXT("Sphere"));
+	UStaticMesh* Cyl = TurretShape(TEXT("Cylinder"));
+	UStaticMesh* Cube = TurretShape(TEXT("Cube"));
+	UStaticMesh* Sph = TurretShape(TEXT("Sphere"));
 	auto Tripod = [&](float H, float Spread, float LegR)
 	{
 		// three legs from the mount down and out to the ground
@@ -83,10 +83,10 @@ void ACBTurret::Build()
 			const FVector Top(0.f, 0.f, H);
 			const FVector Mid = (Foot + Top) * 0.5f;
 			const FRotator R = FRotationMatrix::MakeFromZ(Top - Foot).Rotator();
-			Part(Root, Cyl, Mid, R, FVector(LegR * 2.f, LegR * 2.f, (Top - Foot).Size()), Olive, 0.6f, 0.55f);
-			Part(Root, Cube, Foot + FVector(0.f, 0.f, 1.f), FRotator(0.f, 90.f + 120.f * i, 0.f), FVector(10.f, 4.f, 2.f), Gunmetal, 0.7f, 0.5f);
+			Part(Root, Cyl, Mid, R, FVector(LegR * 2.f, LegR * 2.f, (Top - Foot).Size()), TOlive, 0.6f, 0.55f);
+			Part(Root, Cube, Foot + FVector(0.f, 0.f, 1.f), FRotator(0.f, 90.f + 120.f * i, 0.f), FVector(10.f, 4.f, 2.f), TGunmetal, 0.7f, 0.5f);
 		}
-		Part(Root, Cyl, FVector(0.f, 0.f, H + 6.f), FRotator::ZeroRotator, FVector(7.f, 7.f, 14.f), Gunmetal, 0.8f, 0.4f);
+		Part(Root, Cyl, FVector(0.f, 0.f, H + 6.f), FRotator::ZeroRotator, FVector(7.f, 7.f, 14.f), TGunmetal, 0.8f, 0.4f);
 	};
 
 	switch (Style)
@@ -95,12 +95,12 @@ void ACBTurret::Build()
 	{
 		Tripod(58.f, 42.f, 2.2f);
 		Head->SetRelativeLocation(FVector(0.f, 0.f, 72.f));
-		Part(Head, Cube, FVector(4.f, 0.f, 6.f), FRotator::ZeroRotator, FVector(46.f, 13.f, 15.f), Gunmetal, 0.75f, 0.45f);    // receiver
-		Part(Head, Cube, FVector(-2.f, 0.f, 15.f), FRotator::ZeroRotator, FVector(14.f, 6.f, 5.f), Polymer, 0.2f, 0.6f);      // optic / camera
+		Part(Head, Cube, FVector(4.f, 0.f, 6.f), FRotator::ZeroRotator, FVector(46.f, 13.f, 15.f), TGunmetal, 0.75f, 0.45f);    // receiver
+		Part(Head, Cube, FVector(-2.f, 0.f, 15.f), FRotator::ZeroRotator, FVector(14.f, 6.f, 5.f), TPolymer, 0.2f, 0.6f);      // optic / camera
 		Part(Head, Sph, FVector(5.f, 0.f, 15.5f), FRotator::ZeroRotator, FVector(4.f), FLinearColor(0.01f, 0.01f, 0.015f), 0.9f, 0.05f);
-		Part(Head, Cyl, FVector(40.f, 0.f, 6.f), FRotator(-90.f, 0.f, 0.f), FVector(6.f, 6.f, 22.f), Steel, 0.85f, 0.35f);    // shroud
-		Part(Head, Cyl, FVector(60.f, 0.f, 6.f), FRotator(-90.f, 0.f, 0.f), FVector(2.8f, 2.8f, 22.f), Gunmetal, 0.9f, 0.3f); // barrel
-		Part(Head, Cube, FVector(2.f, -13.f, 2.f), FRotator::ZeroRotator, FVector(22.f, 10.f, 16.f), Olive, 0.5f, 0.6f);       // ammo can
+		Part(Head, Cyl, FVector(40.f, 0.f, 6.f), FRotator(-90.f, 0.f, 0.f), FVector(6.f, 6.f, 22.f), TSteel, 0.85f, 0.35f);    // shroud
+		Part(Head, Cyl, FVector(60.f, 0.f, 6.f), FRotator(-90.f, 0.f, 0.f), FVector(2.8f, 2.8f, 22.f), TGunmetal, 0.9f, 0.3f); // barrel
+		Part(Head, Cube, FVector(2.f, -13.f, 2.f), FRotator::ZeroRotator, FVector(22.f, 10.f, 16.f), TOlive, 0.5f, 0.6f);       // ammo can
 		MuzzleLocal = FVector(72.f, 0.f, 6.f);
 		Glow->SetRelativeLocation(FVector(-10.f, 0.f, 15.f));
 		Glow->SetLightColor(FLinearColor(1.f, 0.1f, 0.05f));
@@ -117,12 +117,12 @@ void ACBTurret::Build()
 		// M2 .50 on a low tripod: long perforated barrel jacket, spade grips, ammo can on the left
 		Tripod(42.f, 55.f, 2.6f);
 		Head->SetRelativeLocation(FVector(0.f, 0.f, 56.f));
-		Part(Head, Cube, FVector(0.f, 0.f, 6.f), FRotator::ZeroRotator, FVector(62.f, 15.f, 18.f), Gunmetal, 0.75f, 0.5f);
-		Part(Head, Cyl, FVector(46.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(8.f, 8.f, 32.f), Steel, 0.8f, 0.45f);
-		Part(Head, Cyl, FVector(82.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(3.6f, 3.6f, 50.f), Gunmetal, 0.9f, 0.3f);
-		Part(Head, Cyl, FVector(110.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(6.f, 6.f, 7.f), Gunmetal, 0.9f, 0.3f);   // flash hider
-		for (int32 s = -1; s <= 1; s += 2) Part(Head, Cyl, FVector(-36.f, s * 7.f, 6.f), FRotator::ZeroRotator, FVector(3.5f, 3.5f, 14.f), Polymer, 0.1f, 0.8f);
-		Part(Head, Cube, FVector(-4.f, 0.f, 17.f), FRotator::ZeroRotator, FVector(14.f, 4.f, 6.f), Gunmetal, 0.7f, 0.5f);     // rear sight
+		Part(Head, Cube, FVector(0.f, 0.f, 6.f), FRotator::ZeroRotator, FVector(62.f, 15.f, 18.f), TGunmetal, 0.75f, 0.5f);
+		Part(Head, Cyl, FVector(46.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(8.f, 8.f, 32.f), TSteel, 0.8f, 0.45f);
+		Part(Head, Cyl, FVector(82.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(3.6f, 3.6f, 50.f), TGunmetal, 0.9f, 0.3f);
+		Part(Head, Cyl, FVector(110.f, 0.f, 8.f), FRotator(-90.f, 0.f, 0.f), FVector(6.f, 6.f, 7.f), TGunmetal, 0.9f, 0.3f);   // flash hider
+		for (int32 s = -1; s <= 1; s += 2) Part(Head, Cyl, FVector(-36.f, s * 7.f, 6.f), FRotator::ZeroRotator, FVector(3.5f, 3.5f, 14.f), TPolymer, 0.1f, 0.8f);
+		Part(Head, Cube, FVector(-4.f, 0.f, 17.f), FRotator::ZeroRotator, FVector(14.f, 4.f, 6.f), TGunmetal, 0.7f, 0.5f);     // rear sight
 		MuzzleLocal = FVector(115.f, 0.f, 8.f);
 		if (UStaticMesh* Box = CBProps::Load(TEXT("ammo_box")))
 		{
@@ -149,8 +149,8 @@ void ACBTurret::Build()
 		else Part(Root, Cube, FVector(0.f, 0.f, 9.f), FRotator::ZeroRotator, FVector(30.f, 22.f, 18.f), FLinearColor(0.35f, 0.33f, 0.1f), 0.3f, 0.6f);
 		for (int32 s = -1; s <= 1; s += 2)
 		{
-			Part(Root, Cyl, FVector(0.f, s * 8.f, 30.f), FRotator::ZeroRotator, FVector(1.2f, 1.2f, 18.f), Steel, 0.9f, 0.25f);
-			Part(Root, Sph, FVector(0.f, s * 8.f, 40.f), FRotator::ZeroRotator, FVector(2.4f), Steel, 0.9f, 0.2f);
+			Part(Root, Cyl, FVector(0.f, s * 8.f, 30.f), FRotator::ZeroRotator, FVector(1.2f, 1.2f, 18.f), TSteel, 0.9f, 0.25f);
+			Part(Root, Sph, FVector(0.f, s * 8.f, 40.f), FRotator::ZeroRotator, FVector(2.4f), TSteel, 0.9f, 0.2f);
 		}
 		Head->SetRelativeLocation(FVector(0.f, 0.f, 40.f));
 		MuzzleLocal = FVector::ZeroVector;
@@ -162,19 +162,38 @@ void ACBTurret::Build()
 	case ECBTurretStyle::Drone:
 	case ECBTurretStyle::Escort:
 	{
+		if (UStaticMesh* RD = CBProps::Load(TEXT("sf_recon_drone")))
+		{
+			// real quadcopter model (Sketchfab, CC BY) fitted to ~55 cm
+			UStaticMeshComponent* Q = Part(Head, RD, FVector::ZeroVector, FRotator::ZeroRotator, FVector(100.f), FLinearColor::White, 0.f, 0.f);
+			if (Q)
+			{
+				Q->EmptyOverrideMaterials();
+				const FBox BB = RD->GetBoundingBox();
+				const float S = 55.f / FMath::Max(1.f, BB.GetSize().GetMax());
+				Q->SetRelativeScale3D(FVector(S));
+				Q->SetRelativeLocation(-BB.GetCenter() * S);
+			}
+			MuzzleLocal = FVector(12.f, 0.f, -8.f);
+			Glow->SetRelativeLocation(FVector(-11.f, 0.f, 0.f));
+			Glow->SetLightColor(Style == ECBTurretStyle::Escort ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(1.f, 0.1f, 0.05f));
+			Glow->SetIntensity(4.f);
+			Glow->SetAttenuationRadius(80.f);
+			break;
+		}
 		// quadcopter: flat body, four arms on the diagonals, spinning props, camera gimbal underneath
-		Part(Head, Cube, FVector::ZeroVector, FRotator::ZeroRotator, FVector(22.f, 14.f, 7.f), Polymer, 0.2f, 0.5f);
+		Part(Head, Cube, FVector::ZeroVector, FRotator::ZeroRotator, FVector(22.f, 14.f, 7.f), TPolymer, 0.2f, 0.5f);
 		Part(Head, Cube, FVector(0.f, 0.f, 5.f), FRotator::ZeroRotator, FVector(12.f, 9.f, 4.f), FLinearColor(0.06f, 0.06f, 0.065f), 0.3f, 0.4f);
 		for (int32 i = 0; i < 4; ++i)
 		{
 			const float Yaw = 45.f + 90.f * i;
 			const FVector Dir = FRotator(0.f, Yaw, 0.f).Vector();
-			Part(Head, Cyl, Dir * 14.f, FRotator(90.f, Yaw, 0.f), FVector(2.2f, 2.2f, 22.f), Polymer, 0.2f, 0.5f);
-			Part(Head, Cyl, Dir * 25.f + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 5.f), Gunmetal, 0.8f, 0.4f); // motor
+			Part(Head, Cyl, Dir * 14.f, FRotator(90.f, Yaw, 0.f), FVector(2.2f, 2.2f, 22.f), TPolymer, 0.2f, 0.5f);
+			Part(Head, Cyl, Dir * 25.f + FVector(0.f, 0.f, 2.f), FRotator::ZeroRotator, FVector(4.f, 4.f, 5.f), TGunmetal, 0.8f, 0.4f); // motor
 			if (UStaticMeshComponent* P = Part(Head, Cube, Dir * 25.f + FVector(0.f, 0.f, 5.f), FRotator::ZeroRotator, FVector(26.f, 2.2f, 0.4f), FLinearColor(0.05f, 0.05f, 0.05f), 0.1f, 0.5f))
 				Rotors.Add(P);
 		}
-		Part(Head, Sph, FVector(8.f, 0.f, -6.f), FRotator::ZeroRotator, FVector(6.f), Polymer, 0.2f, 0.3f);
+		Part(Head, Sph, FVector(8.f, 0.f, -6.f), FRotator::ZeroRotator, FVector(6.f), TPolymer, 0.2f, 0.3f);
 		Part(Head, Sph, FVector(10.5f, 0.f, -6.f), FRotator::ZeroRotator, FVector(2.5f), FLinearColor(0.01f, 0.01f, 0.02f), 0.9f, 0.05f);
 		MuzzleLocal = FVector(12.f, 0.f, -8.f);
 		Glow->SetRelativeLocation(FVector(-11.f, 0.f, 0.f));

@@ -31,10 +31,16 @@ public:
 	void AddSpot(const FVector& LocalPos, const FRotator& LocalRot, float Candelas, float OuterAngle, float Radius, const FLinearColor& Color);
 	/** small point light (status LED, burning) */
 	void AddGlow(const FVector& LocalPos, float Candelas, float Radius, const FLinearColor& Color);
+	/** move from A to B over Duration (drones, helicopter pass), facing the direction of travel; Bank rolls into it */
+	void FlyTo(const FVector& From, const FVector& To, float Duration, float Bank = 0.f);
+	virtual void Tick(float DeltaSeconds) override;
 	/** top of the fitted mesh in world space */
 	FVector Top() const;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
 	UPROPERTY() TObjectPtr<USpotLightComponent> Spot;
 	UPROPERTY() TObjectPtr<UPointLightComponent> Glow;
+private:
+	FVector FlyA = FVector::ZeroVector, FlyB = FVector::ZeroVector;
+	float FlyT = -1.f, FlyDur = 1.f, FlyBank = 0.f;
 };

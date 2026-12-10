@@ -31,6 +31,8 @@ public:
 	int32 GetAimSlot() const { return AimSlot; }
 	/** what the area around a point does ("Zehir gazı · 52 hasar/sn"), empty if none */
 	FString GetZoneHint(const FVector& At) const;
+	/** a gas cloud that rides with the hero is up (Tox mask on): HUD draws the mask frame */
+	bool IsWearingGasMask() const;
 	void ConfirmAim();
 	void CancelAim();
 	void GrantInvulnerability(float Seconds);
@@ -61,7 +63,7 @@ public:
 	friend class ACBSupport;
 private:
 	struct FTimedBuff { float End; float Damage; float Fire; float Move; float Armor; float Crit; FString Name; FLinearColor Color; };
-	struct FActiveZone { FVector Loc; float Radius; float Dps; float End; ECBZoneKind Kind; bool bFollow; bool bHeal; float NextTick; TWeakObjectPtr<ACBFx> Fx; };
+	struct FActiveZone { FVector Loc; float Radius; float Dps; float End; ECBZoneKind Kind; bool bFollow; bool bHeal; float NextTick; TWeakObjectPtr<ACBFx> Fx; bool bCone = false; };
 	struct FPendingBlast { float At; FVector Loc; float Radius; float Damage; ECBStatus Status; float StatusPower; ECBZoneKind Zone; float ZoneRadius; float ZoneDps; float ZoneDur; FLinearColor Color; float Knock; int32 Cluster; };
 	struct FChannel
 	{

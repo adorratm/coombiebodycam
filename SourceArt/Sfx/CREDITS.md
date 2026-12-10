@@ -42,3 +42,6 @@ Samples were converted to mono Ogg Vorbis (44.1 kHz) and loudness-normalized wit
 - Voice dataset: DFKI MaryTTS Turkish (https://github.com/marytts/dfki-ot-data/), licensed **CC BY-NC-SA 4.0**
 - Radio processing (band-pass, compression, static) with ffmpeg
 - Note: non-commercial licence — re-record or replace these lines before any paid release.
+
+- `weapons/mag_out|mag_in|slide.wav`: cut from "Handgun Reload Sound Effect" by zer0_sol (opengameart.org/content/handgun-reload-sound-effect), CC0.
+- `weapons/rifle_mag_out|rifle_mag_in|rifle_bolt.wav`: cut from "Gun reload sounds" by SpringySpringo (opengameart.org/content/gun-reload-sounds), CC0.

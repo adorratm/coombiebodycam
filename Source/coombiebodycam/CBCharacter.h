@@ -124,6 +124,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> FPProp;
 	/** magazine split off the web gun model (SourceArt/Weapons/Parts): leaves the gun on reload */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> MagMesh;
+	/** ability gear held in view for a while (riot shield, flamethrower, chainsaw, taser, gas mask) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> HeldGear;
+	/** Mode 0: held forward instead of the gun, 1: shield on the left arm (gun stays), 2: mask raised to the face */
+	void ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, float SizeCm);
 	/** camera-space point the shoulder line sits at (cm) */
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FVector FPShoulderOffset = FVector(-2.f, 0.f, -32.f);
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float FPArmsScale = 1.24f;
@@ -311,6 +315,8 @@ private:
 	UPROPERTY() TObjectPtr<UCBAnimInstance> BodyAnim;
 	bool bKitBody = false;
 	UPROPERTY() TObjectPtr<UAnimSequence> ShoveAnim;
+	/** full-body melee clips by MeleeStyle (stab, slash, bat, chop) + heavy, Mixamo when retargeted */
+	UPROPERTY() TObjectPtr<UAnimSequence> MeleeStyleAnims[5];
 	UPROPERTY() TObjectPtr<UCBAnimInstance> FPAnim;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Support;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Interact;
@@ -396,6 +402,11 @@ private:
 	float AimAlpha = 0.f;
 	float SprintAlpha = 0.f;
 	float WallAlpha = 0.f;
+	float HeldGearStart = -10.f;
+	float HeldGearEnd = -10.f;
+	int32 HeldGearMode = 0;
+	FTransform HeldGearRest;
+	void UpdateHeldGear(float Now);
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;
 	bool bKitActive = false;

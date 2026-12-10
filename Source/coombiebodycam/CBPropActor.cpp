@@ -37,7 +37,8 @@ namespace CBProps
 
 ACBPropActor::ACBPropActor()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	SetRootComponent(Mesh);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -49,10 +50,13 @@ ACBPropActor* ACBPropActor::Place(UWorld* World, const TCHAR* Name, const FVecto
 	if (!World) return nullptr;
 	UStaticMesh* M = CBProps::Load(Name);
 	if (!M) return nullptr;
+	// negative size: airborne prop (no ground snap, centred on Loc)
+	const bool bAir = SizeCm < 0.f;
+	SizeCm = FMath::Abs(SizeCm);
 	FVector Ground = Loc;
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBPropGround), false);
-	if (World->LineTraceSingleByChannel(Hit, Loc + FVector(0.f, 0.f, 150.f), Loc - FVector(0.f, 0.f, 600.f), ECC_WorldStatic, Q)) Ground = Hit.ImpactPoint;
+	if (!bAir && World->LineTraceSingleByChannel(Hit, Loc + FVector(0.f, 0.f, 150.f), Loc - FVector(0.f, 0.f, 600.f), ECC_WorldStatic, Q)) Ground = Hit.ImpactPoint;
 
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -62,7 +66,7 @@ ACBPropActor* ACBPropActor::Place(UWorld* World, const TCHAR* Name, const FVecto
 	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
 	A->Mesh->SetStaticMesh(M);
 	A->Mesh->SetWorldScale3D(FVector(S));
-	A->SetActorLocation(Ground - FVector(0.f, 0.f, B.Min.Z * S));
+	A->SetActorLocation(bAir ? Ground - B.GetCenter() * S : Ground - FVector(0.f, 0.f, B.Min.Z * S));
 	if (bBlock)
 	{
 		A->Mesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
@@ -102,6 +106,24 @@ void ACBPropActor::AddGlow(const FVector& LocalPos, float Candelas, float Radius
 	Glow->SetAttenuationRadius(Radius);
 	Glow->SetLightColor(Color);
 	Glow->SetCastShadows(false);
+}
+
+void ACBPropActor::FlyTo(const FVector& From, const FVector& To, float Duration, float Bank)
+{
+	FlyA = From; FlyB = To; FlyDur = FMath::Max(0.05f, Duration); FlyT = 0.f; FlyBank = Bank;
+	SetActorLocationAndRotation(From, FRotator(0.f, (To - From).Rotation().Yaw, 0.f));
+	SetActorTickEnabled(true);
+}
+
+void ACBPropActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (FlyT < 0.f) return;
+	FlyT += DeltaSeconds / FlyDur;
+	const float A = FMath::Clamp(FlyT, 0.f, 1.f);
+	const FVector Dir = (FlyB - FlyA).GetSafeNormal();
+	SetActorLocationAndRotation(FMath::Lerp(FlyA, FlyB, A), FRotator(Dir.Rotation().Pitch, Dir.Rotation().Yaw, FlyBank * FMath::Sin(A * PI)));
+	if (FlyT >= 1.f) { FlyT = -1.f; SetActorTickEnabled(false); }
 }
 
 FVector ACBPropActor::Top() const

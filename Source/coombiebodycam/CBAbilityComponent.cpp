@@ -371,6 +371,7 @@ FString UCBAbilityComponent::GetZoneHint(const FVector& At) const
 {
 	for (const FActiveZone& Z : Zones)
 	{
+		if (Z.bCone) continue;
 		const FVector C = Z.bFollow && GetOwner() ? GetOwner()->GetActorLocation() : Z.Loc;
 		if (FVector::Dist2D(C, At) > Z.Radius) continue;
 		switch (Z.Kind)
@@ -384,6 +385,12 @@ FString UCBAbilityComponent::GetZoneHint(const FVector& At) const
 		}
 	}
 	return FString();
+}
+
+bool UCBAbilityComponent::IsWearingGasMask() const
+{
+	for (const FActiveZone& Z : Zones) if (Z.bFollow && Z.Kind == ECBZoneKind::Toxin) return true;
+	return false;
 }
 
 void UCBAbilityComponent::PlaceGear(const FCBAbilityDef& D, const FVector& Self, const FVector& Aim, float When)
@@ -435,6 +442,10 @@ void UCBAbilityComponent::PlaceGear(const FCBAbilityDef& D, const FVector& Self,
 		const FVector Side = Fwd.RotateAngleAxis(90.f, FVector::UpVector);
 		for (int32 i = -1; i <= 1; ++i)
 			ACBPropActor::Place(W, TEXT("modular_chainlink_fence"), Aim + Side * (i * 230.f) + Fwd * (FMath::Abs(i) * -40.f), FacingYaw + 90.f + i * 12.f, 240.f, Life);
+	}
+	else if (Id == TEXT("breach_charge"))
+	{
+		Later([W, Aim]() { ACBPropActor::Place(W, TEXT("sf_c4"), Aim, FMath::FRandRange(0.f, 360.f), 28.f, 0.6f); });
 	}
 	else if (Id == TEXT("liquid_nitrogen"))
 	{
@@ -567,6 +578,13 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 	const FVector SelfGround = GroundAt(Self);
 	const FVector Aim = bHasAimPoint ? AimPoint : ClampedAim(D.AimRange > 0.f ? D.AimRange : 1600.f);
 
+	// gear that shows up in the hands while the ability runs
+	if (D.Id == TEXT("taser_gun") || D.Id == TEXT("tranq_darts")) H->ShowHeldGear(TEXT("sf_taser"), 1.1f, 0, 20.f);
+	else if (D.Id == TEXT("flamethrower")) H->ShowHeldGear(TEXT("sf_flamethrower"), D.ZoneDur, 0, 95.f);
+	else if (D.Id == TEXT("chainsaw")) H->ShowHeldGear(TEXT("sf_chainsaw"), D.Count * D.Delay + 0.3f, 0, 80.f);
+	else if (D.Id == TEXT("bulwark")) H->ShowHeldGear(TEXT("sf_riot_shield"), D.Duration, 1, 115.f);
+	else if (D.Id == TEXT("gas_mask")) H->ShowHeldGear(TEXT("sf_gas_mask"), 0.9f, 2, 26.f);
+
 	switch (D.Effect)
 	{
 	case ECBAbilityEffect::Grenade:
@@ -601,7 +619,9 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 	{
 		// gear-driven areas: the floodlight / wire is the visual, not a frost cloud
 		const bool bGear = D.Id == TEXT("floodlight") || D.Id == TEXT("razor_wire") || D.Id == TEXT("suppression");
-		AddZone(D.bZoneAtSelf ? SelfGround : Aim, D.ZoneKind, D.ZoneRadius, D.ZoneDps, D.ZoneDur, D.bZoneFollow, D.Color, !bGear);
+		const bool bCone = D.Id == TEXT("flamethrower");
+		AddZone(D.bZoneAtSelf ? SelfGround : Aim, D.ZoneKind, D.ZoneRadius, D.ZoneDps, D.ZoneDur, D.bZoneFollow, D.Color, !bGear && !bCone);
+		if (bCone && Zones.Num() > 0) Zones.Last().bCone = true;
 		PlaceGear(D, SelfGround, GroundAt(Aim), Now);
 		break;
 	}
@@ -640,6 +660,18 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 		break;
 
 	case ECBAbilityEffect::Dash:
+		if (D.Id == TEXT("grapple") && H->Camera)
+		{
+			// hook flies out on a rope: dark line from the hand to the anchor point, metal clank where it bites
+			const FVector Hand = H->Camera->GetComponentLocation() + H->Camera->GetRightVector() * 15.f - FVector(0.f, 0.f, 18.f);
+			FHitResult RopeHit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(CBGrapple), false, H);
+			FVector Anchor = Hand + H->Camera->GetForwardVector() * FMath::Max(D.Range, 600.f);
+			if (W->LineTraceSingleByChannel(RopeHit, Hand, Anchor, ECC_Visibility, Q)) Anchor = RopeHit.ImpactPoint;
+			ACBFx::SpawnBeam(W, Hand, Anchor, 0.45f, FLinearColor(0.08f, 0.07f, 0.05f), 0.55f, 0.f);
+			ACBVfx::Burst(this, Anchor, ECBVfxKind::Dust, 25.f, 4);
+			UCBAudio::Play(this, TEXT("weapons/switch"), Anchor, 0.8f, 0.6f);
+		}
 		DoDash(D.Range, D.Damage, D.Invuln, D.Color);
 		break;
 
@@ -685,6 +717,19 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 		Dir = Dir.GetSafeNormal2D();
 		const FVector StartAt = Self + Dir * 300.f;
 		UCBAudio::Play(this, TEXT("support/whistle"), StartAt, 0.8f);
+		if (D.Id == TEXT("h_sahin"))
+		{
+			// UH-1 passes low along the aim line
+			const FVector A0 = SelfGround - Dir * 3500.f + FVector(0.f, 0.f, 1500.f);
+			const FVector A1 = SelfGround + Dir * (D.Count * D.Spacing + 4500.f) + FVector(0.f, 0.f, 1700.f);
+			const float Pass = D.Delay + D.Count * 0.12f + 2.5f;
+			if (ACBPropActor* Heli = ACBPropActor::Place(W, TEXT("sf_huey"), A0, 0.f, -1750.f, Pass + 0.1f))
+			{
+				Heli->FlyTo(A0, A1, Pass, 10.f);
+				Heli->AddGlow(FVector(0.f, 0.f, -150.f), 300.f, 1200.f, FLinearColor(1.f, 0.3f, 0.2f));
+			}
+			UCBAudio::Play(this, TEXT("support/heli"), SelfGround, 1.f);
+		}
 		for (int32 i = 0; i < D.Count; ++i)
 		{
 			const FVector L = GroundAt(StartAt + Dir * (i * D.Spacing) + FVector(FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-60.f, 60.f), 0.f));
@@ -705,7 +750,20 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 			}
 			// missile / bomb streaking in from the sky behind the hero
 			const FVector Sky = L - Dir * 2200.f + FVector(FMath::FRandRange(-300.f, 300.f), FMath::FRandRange(-300.f, 300.f), 3000.f);
-			ACBVfx::Projectile(this, Sky, B.Loc, FMath::Max(0.2f, B.At - Now), 0.f, ECBProjKind::Missile);
+			if (D.Id == TEXT("fpv_drones"))
+			{
+				// a real FPV quad diving onto the target, not a missile
+				const FVector From = L - Dir * 1600.f + FVector(FMath::FRandRange(-400.f, 400.f), FMath::FRandRange(-400.f, 400.f), 900.f);
+				if (ACBPropActor* Q = ACBPropActor::Place(W, TEXT("sf_fpv_drone"), From, 0.f, -35.f, FMath::Max(0.2f, B.At - Now) + 0.05f))
+					Q->FlyTo(From, B.Loc, FMath::Max(0.2f, B.At - Now), 25.f);
+				else ACBVfx::Projectile(this, Sky, B.Loc, FMath::Max(0.2f, B.At - Now), 0.f, ECBProjKind::Missile);
+			}
+			else if (D.Id == TEXT("h_sahin"))
+			{
+				// door gunner: tracers from the helicopter's flight line
+				ACBVfx::Projectile(this, L - Dir * 600.f + FVector(0.f, 0.f, 1400.f), B.Loc, FMath::Max(0.2f, B.At - Now), 0.f, ECBProjKind::Bolt);
+			}
+			else ACBVfx::Projectile(this, Sky, B.Loc, FMath::Max(0.2f, B.At - Now), 0.f, ECBProjKind::Missile);
 		}
 		break;
 	}
@@ -962,6 +1020,28 @@ void UCBAbilityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			continue;
 		}
 		if (Z.bFollow && H) Z.Loc = GroundAt(H->GetActorLocation());
+		if (Z.bCone && H)
+		{
+			// flamethrower: a jet in front of the nozzle, not a ring around the hero
+			const FVector ConeFwd = (H->Camera ? H->Camera->GetForwardVector() : H->GetActorForwardVector()).GetSafeNormal2D();
+			const FVector Nozzle = H->GetActorLocation() + ConeFwd * 60.f;
+			if (Now >= Z.NextTick)
+			{
+				Z.NextTick = Now + 0.12f;
+				for (int32 k = 1; k <= 4; ++k)
+					ACBVfx::Burst(this, Nozzle + ConeFwd * (Z.Radius * 0.22f * k) + FVector(0.f, 0.f, 10.f * k), ECBVfxKind::Fire, 25.f + 18.f * k, 3);
+				ACBVfx::Flash(this, Nozzle + ConeFwd * Z.Radius * 0.4f, FLinearColor(1.f, 0.5f, 0.15f), 2500.f, 900.f, 0.15f);
+				TArray<ACBZombie*> Burnt;
+				GetZombiesInRadius(Nozzle + ConeFwd * Z.Radius * 0.5f, Z.Radius * 0.6f, Burnt);
+				for (ACBZombie* Zm : Burnt)
+				{
+					const FVector To = (Zm->GetActorLocation() - Nozzle).GetSafeNormal2D();
+					if (FVector::DotProduct(To, ConeFwd) > 0.55f) DamageZombie(Zm, Z.Dps * 0.12f, ECBStatus::Burn, 1.5f);
+				}
+				if (FMath::FRand() < 0.4f) ACBVfx::Scorch(this, GroundAt(Nozzle + ConeFwd * Z.Radius * FMath::FRandRange(0.3f, 0.9f)), 60.f, 12.f);
+			}
+			continue;
+		}
 		if (Now < Z.NextTick) continue;
 		Z.NextTick = Now + 0.25f;
 

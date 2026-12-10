@@ -532,7 +532,7 @@ namespace
 	};
 
 	/** frosted glass panel: blurred scene behind, dark tint, hairline border */
-	TSharedRef<SWidget> Glass(const TSharedRef<SWidget>& Content, float Blur = 10.f)
+	TSharedRef<SWidget> GlassPanel(const TSharedRef<SWidget>& Content, float Blur = 10.f)
 	{
 		return SNew(SBackgroundBlur).BlurStrength(Blur).Padding(0.f)
 		[
@@ -593,14 +593,14 @@ TSharedRef<SWidget> ACBPlayerController::BuildMain()
 	// modern layout: the operator fills the screen (drag to turn), roster and loadout float on glass panels
 	return SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SCBTurntable).Stage(Stage.Get())]
-		+ SOverlay::Slot().VAlign(VAlign_Top)[SNew(SBox).HeightOverride(56.f)[Glass(Top, 6.f)]]
+		+ SOverlay::Slot().VAlign(VAlign_Top)[SNew(SBox).HeightOverride(56.f)[GlassPanel(Top, 6.f)]]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(FMargin(16.f, 72.f, 0.f, 92.f))
 		[
-			SNew(SBox).WidthOverride(244.f)[Glass(BuildHeroList())]
+			SNew(SBox).WidthOverride(244.f)[GlassPanel(BuildHeroList())]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Fill).Padding(FMargin(0.f, 72.f, 16.f, 92.f))
 		[
-			SNew(SBox).WidthOverride(560.f)[Glass(BuildStep())]
+			SNew(SBox).WidthOverride(560.f)[GlassPanel(BuildStep())]
 		]
 		+ SOverlay::Slot().Padding(FMargin(276.f, 72.f, 592.f, 92.f))
 		[
@@ -613,7 +613,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildMain()
 				T(TEXT("\u25C0   S\u00DCR\u00DCKLE: D\u00D6ND\u00DCR   \u00B7   TEKERLEK: YAKINLA\u015E   \u25B6"), Disp(11.f), PCHex(0xffffff, 0.35f))
 			]
 		]
-		+ SOverlay::Slot().VAlign(VAlign_Bottom)[SNew(SBox).HeightOverride(76.f)[Glass(Bottom, 6.f)]];
+		+ SOverlay::Slot().VAlign(VAlign_Bottom)[SNew(SBox).HeightOverride(76.f)[GlassPanel(Bottom, 6.f)]];
 }
 
 TSharedRef<SWidget> ACBPlayerController::BuildHeroList()
@@ -1124,6 +1124,11 @@ TSharedRef<SWidget> ACBPlayerController::BuildPause()
 	}
 	V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)[T(TEXT("GRAF\u0130K"), Disp(12.f), CDim)];
 	V->AddSlot().AutoHeight()[BuildGraphics()];
+	// CC BY 4.0 credits (Sketchfab models, SourceArt/Sketchfab/CREDITS.md)
+	V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 0.f)
+	[
+		T(TEXT("Modeller (CC BY 4.0, Sketchfab): Riot Shield \u2013 FoxxAssets \u00B7 Chainsaw \u2013 thesidekick \u00B7 Flamethrower \u2013 ZachWilkins1997 \u00B7 Taser \u2013 richardsp8.2 \u00B7 FPV drone \u2013 Viktor.Zhuravlev \u00B7 Drone \u2013 PolytricityLtd \u00B7 C4 \u2013 Maha_Knox \u00B7 GP-5 gas mask \u2013 frankthefish \u00B7 Ka-Bar \u2013 vitvitskyi. Poly Haven, OpenGameArt, Free Firearm Library: CC0."), Body(10.5f), PCHex(0x9aa3ad, 0.7f), true)
+	];
 	return SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.55f)))]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)

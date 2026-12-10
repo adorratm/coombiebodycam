@@ -22,7 +22,8 @@ REBUILD_MAPS = False    # True = delete and rebuild (set True after building/gla
 DEFAULT_MAP = "city"
 LAYOUT = 1.55           # spreads the web layout: positions and big structures x1.55, props stay real size
 OUTSKIRTS = 70.0        # metres of filler terrain around the playable area, closed by an invisible wall
-EXTRA_BARREL_CHANCE = 0.45  # share of plain barrel props that become shootable explosive barrels
+EXTRA_BARREL_CHANCE = 0.45
+REIMPORT_SKETCHFAB = False  # True = delete /Game/CB/Env/Props/sf_* and import again  # share of plain barrel props that become shootable explosive barrels
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 PH = os.path.join(PROJECT, "SourceArt", "PolyHaven")
@@ -495,6 +496,68 @@ def gltf_extent(name):
         return mx[0] - mn[0], mx[2] - mn[2]
     except Exception:  # noqa
         return None
+
+
+def import_combined(path, dest):
+    """Interchange import with all static meshes of the file combined into one (multi-part Sketchfab props)."""
+    try:
+        pipe = unreal.InterchangeGenericAssetsPipeline()
+        mp = pipe.get_editor_property("mesh_pipeline")
+        # UE 5.8: CombineStaticMeshesBehavior (enum) replaced bCombineStaticMeshes; pick its "combine all" value
+        try:
+            cur = mp.get_editor_property("combine_static_meshes_behavior")
+            enum_t = type(cur)
+            best = None
+            for nm in dir(enum_t):
+                up = nm.upper()
+                if up.startswith("_"):
+                    continue
+                if "COMBINE" in up and "NOT" not in up and "NONE" not in up and "MATERIAL" not in up:
+                    best = getattr(enum_t, nm)
+                    if "ALL" in up:
+                        break
+            if best is not None:
+                mp.set_editor_property("combine_static_meshes_behavior", best)
+                log("combine behaviour: %s" % best)
+        except Exception as ex:  # noqa
+            log("combine behaviour not set: %s" % ex)
+        # rigged / animated Sketchfab files (gas mask, drone) come in as static props
+        try:
+            mp.set_editor_property("force_all_mesh_as_type", unreal.InterchangeForceMeshType.IFMT_STATIC_MESH)
+        except Exception as ex:  # noqa
+            log("force static not set: %s" % ex)
+        params = unreal.ImportAssetParameters()
+        params.is_automated = True
+        params.replace_existing = True
+        params.override_pipelines.append(unreal.SoftObjectPath(pipe.get_path_name()))
+        mgr = unreal.InterchangeManager.get_interchange_manager_scripted()
+        src = unreal.InterchangeManager.create_source_data(path)
+        mgr.import_asset(dest, src, params)
+    except Exception as ex:  # noqa
+        log("combined import failed (%s), plain import: %s" % (ex, path))
+        import_files([path], dest)
+
+
+def import_sketchfab():
+    """SourceArt/Sketchfab/*.glb (CC BY / CC0, see CREDITS.md) -> /Game/CB/Env/Props/sf_<name>, one combined mesh each."""
+    folder = os.path.join(PROJECT, "SourceArt", "Sketchfab")
+    if not os.path.isdir(folder):
+        return
+    for f in sorted(os.listdir(folder)):
+        if not f.lower().endswith(".glb"):
+            continue
+        dest = ROOT + "/Env/Props/sf_" + safe_name(os.path.splitext(f)[0])
+        statics = assets_in(dest, unreal.StaticMesh)
+        if REIMPORT_SKETCHFAB or len(statics) != 1:
+            # one combined static mesh per prop: clear split / skeletal leftovers of an older import
+            if eal.does_directory_exist(dest):
+                eal.delete_directory(dest)
+            statics = []
+        if not statics:
+            import_combined(os.path.join(folder, f), dest)
+        for m in assets_in(dest, unreal.StaticMesh):
+            eal.save_loaded_asset(m)
+    log("sketchfab props ready")
 
 
 def import_hdris():
@@ -1069,6 +1132,10 @@ PROPS = {
     "streetseat": ("modular_street_seating", 1.0, True),
     "plastic_crate2": ("plastic_crate_02", 1.0, False),
     "jerrycan_green": ("metal_jerrycan_green", 1.0, False),
+    "ac_unit": ("exterior_aircon_unit", 1.0, False),
+    "shutter": ("rollershutter_window_01", 1.0, False),
+    "wall_lamp": ("industrial_wall_lamp", 1.0, False),
+    "sec_cam": ("security_camera_01", 1.0, False),
 }
 WORLD = 1.15  # web world scale applied to props
 
@@ -1194,11 +1261,14 @@ class Level(object):
     def box(self, x, y, z, w, h, d, rot, mat, collide=True, folder="Geo", rx=0.0, rz=0.0):
         return self.shape("box", (x, y, z), (w, h, d), euler(rx, rot, rz, "XYZ"), mat, collide, folder)
 
-    def prop(self, pid, x, y, z, rot, scale, tilt=0.0, collide=True, folder="Props"):
+    def prop(self, pid, x, y, z, rot, scale, tilt=0.0, collide=True, folder="Props", only=None):
         info = PROPS.get(pid)
         if not info:
             return
         meshes = MODELS.get(info[0]) or []
+        if only is not None and meshes:
+            # kits that ship variants side by side (shutter open / closed ...): take one piece
+            meshes = [sorted(meshes, key=lambda m: m.get_name())[min(only, len(meshes) - 1)]]
         if not meshes:
             self.box(x, y + 0.5, z, 0.8, 1.0, 0.8, rot, self.mats.color(0x555555), collide, folder)
             return
@@ -1459,6 +1529,16 @@ class Level(object):
                     return cx + u, cz + sign * out
                 return cx + sign * out, cz + u
 
+            def FP(u, y, out, pid, scale=1.0):
+                """real facade prop on this face, facing outward; False if the model is not imported"""
+                if not MODELS.get(PROPS[pid][0]):
+                    return False
+                lx, lz = F(u, out)
+                wx, wz = P(lx, lz)
+                nx, nz = (0.0, sign) if along_x else (sign, 0.0)
+                self.prop(pid, wx, y, wz, rot + math.atan2(nx, nz), scale, 0.0, False, "Buildings", only=0)
+                return True
+
             def FB(u, y, out, bw, bh, bd, mat, collide=False, group="windows"):
                 lx, lz = F(u, out)
                 if along_x:
@@ -1492,12 +1572,16 @@ class Level(object):
                             FB(u, 2.42, 0.05, 1.5, 0.14, 0.1, frame)
                             FB(u, 2.75, 0.55, 2.0, 0.1, 1.1, metal)
                             FB(u, 0.08, 0.45, 1.8, 0.16, 0.9, ledge, True, "buildings")
+                            FP(u, 2.95, 0.05, "wall_lamp")
+                            if rng.random() < 0.5:
+                                FP(u + 1.3, 3.1, 0.05, "sec_cam")
                             continue
                         if shop and along_x:
-                            # roll-down shutter shopfront with a sign band
-                            FB(u, 1.45, 0.04, bay_w - 0.35, 2.6, 0.05, rust if rng.random() < 0.4 else metal)
-                            for k in range(6):
-                                FB(u, 0.35 + k * 0.42, 0.075, bay_w - 0.35, 0.04, 0.03, frame)
+                            # roll-down shutter shopfront with a sign band (real shutter model when imported)
+                            if not FP(u, 0.0, 0.02, "shutter", max(0.8, (bay_w - 0.35) / 2.1)):
+                                FB(u, 1.45, 0.04, bay_w - 0.35, 2.6, 0.05, rust if rng.random() < 0.4 else metal)
+                                for k in range(6):
+                                    FB(u, 0.35 + k * 0.42, 0.075, bay_w - 0.35, 0.04, 0.03, frame)
                             FB(u, 3.0, 0.1, bay_w - 0.1, 0.55, 0.12, self.mats.color(rng.choice([0x8a1c14, 0x1d3f6e, 0x2c5a2a, 0x9a7a10]), rough=0.6))
                             continue
                     if rng.random() < 0.08:
@@ -1520,9 +1604,10 @@ class Level(object):
                         for e in (-1, 1):
                             FB(u + e * (ww + 0.9) / 2, y0 + 1.1, 0.55, 0.05, 0.05, 1.1, metal)
                     elif fl > 0 and rng.random() < 0.3:
-                        # split AC unit under the sill
-                        FB(u + 0.35, wy - wh / 2 - 0.5, 0.2, 0.8, 0.55, 0.3, self.mats.color(0xd8d6cf, rough=0.6))
-                        FB(u + 0.35, wy - wh / 2 - 0.5, 0.36, 0.5, 0.4, 0.02, frame)
+                        # split AC unit under the sill (real outdoor unit when imported)
+                        if not FP(u + 0.35, wy - wh / 2 - 0.95, 0.02, "ac_unit"):
+                            FB(u + 0.35, wy - wh / 2 - 0.5, 0.2, 0.8, 0.55, 0.3, self.mats.color(0xd8d6cf, rough=0.6))
+                            FB(u + 0.35, wy - wh / 2 - 0.5, 0.36, 0.5, 0.4, 0.02, frame)
                     elif rng.random() < 0.15:
                         # security bars
                         for k in range(5):
@@ -1924,6 +2009,7 @@ def main():
     import_ui()
     build_vfx_materials()
     import_weapons()
+    import_sketchfab()
     write_game_config(MODELS, zombies, body)
 
     files = sorted(f for f in os.listdir(MAPS_JSON) if f.endswith(".json") and f != "index.json")

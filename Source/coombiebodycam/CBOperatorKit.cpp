@@ -26,7 +26,10 @@ namespace CBOperatorKit
 		TEXT("turnLeft"), TEXT("turnRight"), TEXT("knockdown"), TEXT("impactBig"), TEXT("electrocuted"), TEXT("deathD"), TEXT("deathE"),
 		// Lyra (Epic) weapon clips retargeted onto every operator by SourceArt/cb_retarget_lyra.py
 		TEXT("lyra_rifle_idle"), TEXT("lyra_rifle_scan"), TEXT("lyra_rifle_fidget"), TEXT("lyra_rifle_ads"), TEXT("lyra_rifle_reload"),
-		TEXT("lyra_rifle_equip"), TEXT("lyra_pistol_idle"), TEXT("lyra_pistol_scan"), TEXT("lyra_pistol_reload"), TEXT("lyra_pistol_equip") };
+		TEXT("lyra_rifle_equip"), TEXT("lyra_pistol_idle"), TEXT("lyra_pistol_scan"), TEXT("lyra_pistol_reload"), TEXT("lyra_pistol_equip"),
+		// Mixamo clips retargeted onto every operator by SourceArt/cb_mixamo_myretarget.py
+		TEXT("mx_elbow"), TEXT("mx_stab"), TEXT("mx_slash"), TEXT("mx_power_slash"), TEXT("mx_down_slash"), TEXT("mx_bat_swing"),
+		TEXT("mx_throw"), TEXT("mx_reload_rifle"), TEXT("mx_kneel"), TEXT("mx_rifle_idle"), TEXT("mx_pistol_idle"), TEXT("mx_dying") };
 
 	const FCBOperatorKit& Get(const FString& OperatorId)
 	{

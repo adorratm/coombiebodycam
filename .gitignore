@@ -22,3 +22,6 @@ SourceArt/Mixamo/
 # third-party source packs (CC0 originals are large; Fab content may not be redistributed)
 SourceArt/Audio/FreeFirearm/
 SourceArt/FPKits/M4/
+
+# Sketchfab models (CC BY, ~80 MB): re-download, see SourceArt/Sketchfab/CREDITS.md
+SourceArt/Sketchfab/*.glb
