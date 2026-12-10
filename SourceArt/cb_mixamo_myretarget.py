@@ -55,10 +55,37 @@ def q_arc(a, b):
 def T(t): r = t.rotation; return (r.x, r.y, r.z, r.w)
 def V(t): v = t.translation; return (v.x, v.y, v.z)
 
+# ---------- source: SourceArt/Mixamo/Player/*.fbx (exported "without skin") imported onto a Mixamo skeleton
+import os
+PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+PLAYER = os.path.join(PROJECT, 'SourceArt', 'Mixamo', 'Player')
+SRC_DIR = '/Game/CB/Mixamo/Player'
+
+def mixamo_skeleton():
+    """a Mixamo-rigged zombie skeleton; returns (mesh, skeleton, bone prefix) - prefix is 'mixamorig:', 'mixamorig_' or ''"""
+    for root in ('/Game/CB/Zombies', '/Game/CB'):
+        for p in eal.list_assets(root, recursive=True, include_folder=False):
+            a = eal.load_asset(p)
+            if isinstance(a, unreal.Skeleton):
+                sk = a
+            elif isinstance(a, unreal.SkeletalMesh):
+                sk = a.get_editor_property('skeleton')
+            else:
+                continue
+            names = [str(n) for n in P.get_bone_names(P.get_reference_pose(sk))]
+            for n in names:
+                if n.endswith('Hips') and (n[:-4] + 'LeftUpLeg') in names and (n[:-4] + 'Spine2') in names:
+                    return a, sk, n[:-4]
+    return None, None, None
+
+SRC_MESH, SRC_SKEL, X = mixamo_skeleton()
+if SRC_SKEL is None:
+    raise RuntimeError('no Mixamo skeleton under /Game/CB/Zombies (run cb_build_world.py first)')
+SRC_REF = P.get_reference_pose(SRC_SKEL)
+log('mixamo source skeleton %s prefix %r' % (SRC_SKEL.get_name(), X))
 # ---------- bone map: Rocketbox target <- Mixamo source (mixamorig:*)
 M = {}
 def add(t, s, ct=None, cs=None, rt=None, rs=None, parent=None): M[t] = (s, ct, cs, rt, rs, parent)
-X = 'mixamorig:'
 add('hips', X+'Hips', 'spine', X+'Spine', 'rightUpperLeg', X+'RightUpLeg', None)
 add('spine', X+'Spine', 'chest', X+'Spine1', 'rightShoulder', X+'RightShoulder', 'hips')
 add('chest', X+'Spine1', 'upperChest', X+'Spine2', 'rightShoulder', X+'RightShoulder', 'spine')
@@ -82,26 +109,7 @@ for S, s in (('left', 'Left'), ('right', 'Right')):
     add(S+'Foot', X+s+'Foot', S+'Toes', X+s+'ToeBase', None, None, S+'LowerLeg')
     add(S+'Toes', X+s+'ToeBase', None, None, None, None, S+'Foot')
 
-# ---------- source: SourceArt/Mixamo/Player/*.fbx (exported "without skin") imported onto a Mixamo skeleton
-import os
-PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-PLAYER = os.path.join(PROJECT, 'SourceArt', 'Mixamo', 'Player')
-SRC_DIR = '/Game/CB/Mixamo/Player'
 
-def mixamo_skeleton():
-    for p in eal.list_assets('/Game/CB/Zombies', recursive=True, include_folder=False):
-        a = eal.load_asset(p)
-        if isinstance(a, unreal.SkeletalMesh):
-            sk = a.get_editor_property('skeleton')
-            names = [str(n) for n in P.get_bone_names(P.get_reference_pose(sk))]
-            if 'mixamorig:Hips' in names:
-                return a, sk
-    return None, None
-
-SRC_MESH, SRC_SKEL = mixamo_skeleton()
-if SRC_SKEL is None:
-    raise RuntimeError('no Mixamo skeleton under /Game/CB/Zombies (run cb_build_world.py first)')
-SRC_REF = P.get_reference_pose(SRC_SKEL)
 
 def import_player_clips():
     ui = unreal.FbxImportUI()
