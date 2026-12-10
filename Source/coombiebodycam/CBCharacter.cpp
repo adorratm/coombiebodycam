@@ -580,6 +580,14 @@ void ACBCharacter::ApplyWeaponMesh()
 	{
 		UStaticMesh* Body = CBWeaponModels::LoadPart(Model->File, TEXT("_body"));
 		UStaticMesh* MagPart = CBWeaponModels::LoadPart(Model->File, TEXT("_mag"));
+		// A22.5: broken splits — borrow a family mag so drop/reload still reads as a mag
+		if (Body && MagPart)
+		{
+			const FString F = Model->File;
+			if (F.Equals(TEXT("rifle_battle_west"))) MagPart = CBWeaponModels::LoadPart(TEXT("rifle_assault_west"), TEXT("_mag"));
+			else if (F.Equals(TEXT("smg_compact_east"))) MagPart = CBWeaponModels::LoadPart(TEXT("smg_full_east"), TEXT("_mag"));
+			else if (F.Equals(TEXT("sniper_rifle_east"))) MagPart = CBWeaponModels::LoadPart(TEXT("sniper_material_east"), TEXT("_mag"));
+		}
 		if (Body && MagPart)
 		{
 			WeaponMesh->SetStaticMesh(Body);
@@ -2058,8 +2066,31 @@ void ACBCharacter::UpdateFootsteps(float Dt)
 	if (FootstepDistance >= Stride)
 	{
 		FootstepDistance = 0.f;
-		const float Vol = bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f);
-		const float Pitch = LimpAlpha > 0.05f ? FMath::FRandRange(0.82f, 1.12f) : 1.f;
+		float Vol = bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f);
+		float Pitch = LimpAlpha > 0.05f ? FMath::FRandRange(0.82f, 1.12f) : 1.f;
+		// A22.8: surface from floor hit (material / physmat name → pitch/vol)
+		FHitResult FloorHit;
+		const FVector TraceStart = GetActorLocation();
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBFootstep), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(FloorHit, TraceStart, TraceStart - FVector(0.f, 0.f, 120.f), ECC_Visibility, Q))
+		{
+			FString Surf;
+			if (FloorHit.PhysMaterial.IsValid()) Surf = FloorHit.PhysMaterial->GetName().ToLower();
+			if (Surf.IsEmpty() && FloorHit.Component.IsValid())
+			{
+				if (UMaterialInterface* Mat = FloorHit.Component->GetMaterial(0)) Surf = Mat->GetName().ToLower();
+			}
+			if (Surf.IsEmpty() && FloorHit.GetActor()) Surf = FloorHit.GetActor()->GetName().ToLower();
+			if (Surf.Contains(TEXT("metal")) || Surf.Contains(TEXT("steel")) || Surf.Contains(TEXT("grate")))
+			{ Pitch *= 1.18f; Vol *= 1.05f; }
+			else if (Surf.Contains(TEXT("water")) || Surf.Contains(TEXT("mud")) || Surf.Contains(TEXT("wet")))
+			{ Pitch *= 0.72f; Vol *= 0.7f; }
+			else if (Surf.Contains(TEXT("dirt")) || Surf.Contains(TEXT("grass")) || Surf.Contains(TEXT("soil")) || Surf.Contains(TEXT("sand")) || Surf.Contains(TEXT("ground")))
+			{ Pitch *= 0.88f; Vol *= 0.85f; }
+			else if (Surf.Contains(TEXT("wood")) || Surf.Contains(TEXT("plank")))
+			{ Pitch *= 1.05f; Vol *= 0.9f; }
+			// concrete / asphalt / default: leave as-is
+		}
 		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation() - FVector(0.f, 0.f, 85.f), Vol * (1.f + LimpAlpha * 0.15f), Pitch);
 	}
 }

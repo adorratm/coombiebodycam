@@ -17,6 +17,16 @@ void UCBAudio::Initialize(FSubsystemCollectionBase& Collection)
 	S.AttenuationShapeExtents = FVector(300.f, 0.f, 0.f);
 	S.FalloffDistance = 4500.f;
 	S.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+	// A22.7: wall occlusion — muffled + quieter behind cover
+	S.bEnableOcclusion = true;
+	S.bUseComplexCollisionForOcclusion = true;
+	S.OcclusionTraceChannel = ECC_Visibility;
+	S.OcclusionLowPassFilterFrequency = 900.f;
+	S.OcclusionVolumeAttenuation = 0.45f;
+	S.OcclusionInterpolationTime = 0.2f;
+	S.bAttenuateWithLPF = true;
+	S.LPFRadiusMin = 1200.f;
+	S.LPFRadiusMax = 4500.f;
 }
 
 UCBAudio* UCBAudio::From(const UObject* WorldContext)

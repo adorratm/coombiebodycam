@@ -241,6 +241,29 @@ def finish(mat):
     return mat
 
 
+_NANITE_DONE = set()
+
+
+def ensure_nanite(mesh):
+    """A22.1: turn Nanite on heavy Poly Haven trees once (avoids 7M-tri draw cost)."""
+    if not mesh:
+        return
+    key = str(mesh.get_path_name())
+    if key in _NANITE_DONE:
+        return
+    _NANITE_DONE.add(key)
+    try:
+        ns = mesh.get_editor_property("nanite_settings")
+        if ns.get_editor_property("enabled"):
+            return
+        ns.set_editor_property("enabled", True)
+        mesh.set_editor_property("nanite_settings", ns)
+        eal.save_loaded_asset(mesh)
+        log("nanite enabled %s" % mesh.get_name())
+    except Exception as ex:  # noqa
+        log("nanite fail %s: %s" % (mesh.get_name(), ex))
+
+
 def build_surface_master(defaults):
     mat, new = get_or_create("M_CB_WorldSurface", ROOT + "/Materials", unreal.Material, unreal.MaterialFactoryNew())
     if not new:
@@ -1280,6 +1303,8 @@ class Level(object):
         min_z = min(m.get_bounding_box().min.z for m in meshes)
         group = []
         for m in meshes:
+            if pid in ("pine", "fir", "deadtree", "log", "log2", "stump", "shrub", "shrub_low"):
+                ensure_nanite(m)
             loc = to_ue(x, y, z)
             loc.z = loc.z - min_z * s
             a = eas.spawn_actor_from_object(m, loc, ue_rotation(r, fwd))
