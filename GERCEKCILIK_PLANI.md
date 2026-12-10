@@ -291,7 +291,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 19 | A19.4 grab/bite QTE; 19.5 limb speed/dmg. Derlendi 🧪; Mixamo 19.1 👤 | Cursor |
 | 2026-12-11 | 20 | A20.1–20.3 lobi idle/fidget/intro (mevcut Lyra); 20.4 limp; 20.5 cinsiyet hurt+nefes+kalp. Derlendi 🧪; 20.6/20.7 ⏳ | Cursor |
 | 2026-12-11 | 21 | A21.3 M4Reload atlandı+cant+mag drop; 21.4 melee_kabar.glb; 21.5 HeldGear kit eli. Derlendi 🧪; nomaps import 👤; 21.1/21.2 👤 | Cursor |
-| 2026-12-11 | 22 | A22.7 occlusion; 22.8 footstep yüzey; 22.13 IncludeOrder 5.8; 22.14 ince aim ring; 22.5 mag fallback; 22.1 Nanite pine. Derlendi 🧪 | Cursor |
+| 2026-12-11 | 22 | A22.7 occlusion; 22.8 footstep; 22.13 IncludeOrder; 22.14 aim; 22.5 mag; 22.1 Nanite; 22.9 pause kontroller+tekerlek; 22.15 yetenek ikon. Derlendi 🧪 | Cursor |
 
 
 ---
@@ -316,7 +316,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma** — 19.4/19.5 🧪; 19.1 Mixamo 👤
 11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri** — 20.1–20.5 🧪; 20.6/20.7 ⏳
 12. **A21 Yeni silah modelleri (M4 kalitesinde)** — 21.3–21.5 🧪; 21.1/21.2 👤
-13. **A22 Benim tespitlerim (teknik borç)** — 22.1/5/7/8/13/14 🧪; 22.3/9/10/12/15 👤
+13. **A22 Benim tespitlerim (teknik borç)** — çoğu 🧪; 22.3/10/12 👤
 
 ---
 
@@ -494,13 +494,13 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 22.6 | 🔎 LMG arketipinin kendi modeli yok (tüfek modelini kullanıyor) | ⏭️ | `rifle_battle_west`+scale; gerçek LMG → 21.1 |
 | 22.7 | 🔎 Ses tıkanması (occlusion) yok: duvar arkasındaki zombi de aynı yükseklikte duyuluyor | 🧪 | `bEnableOcclusion` + LPF 900Hz / vol 0.45 |
 | 22.8 | 🔎 Ayak sesleri zemine göre değişmiyor (beton, toprak, metal, su) | 🧪 | floor trace → pitch/vol (metal/dirt/water/wood) |
-| 22.9 | 🔎 Tuş atama / kontroller menüsü yok (Tab çarkı ve tekerlek tercihi için gerekli) | ⏳ | A17.4 |
+| 22.9 | 🔎 Tuş atama / kontroller menüsü yok (Tab çarkı ve tekerlek tercihi için gerekli) | 🧪 | Pause: kontrol özeti + `bWheelScrollSwitch` toggle |
 | 22.10 | 🔎 Co-op'ta yeni sistemler (şarjör düşmesi, elde ekipman, araçlar) ağ üzerinden eşitlenmiyor | ⏳ | |
 | 22.11 | 🔎 Bilgisayardaki git deposu GitHub ile aynı içerikte ama commit kimlikleri farklı (GitHub Desktop'ta "Reset to origin/main" ile düzelir) | 👤 | |
 | 22.12 | 🔎 Önce/sonra karşılaştırma ekran görüntüleri hiç alınmadı (Aşama 0.4 / 9.3) | 👤 | |
 | 22.13 | 🔎 UE uyarısı: `IncludeOrderVersion` eski (Unreal5_6) → 5.8'e geçirilmeli | 🧪 | her iki Target.cs → Unreal5_8; derlendi |
 | 22.14 | 🔎 Yetenek nişan halkası (renkli disk) hâlâ duruyor — sadece nişan alırken, kabul edilebilir ama daha ince/gerçekçi bir işaretleyici (lazer nokta / tebeşir halkası) olabilir | 🧪 | ince disc 1.2cm + soft pillar |
-| 22.15 | 🔎 HUD'da yetenek ikonları yok (sadece isim); Tab çarkıyla birlikte ikon seti | ⏳ | |
+| 22.15 | 🔎 HUD'da yetenek ikonları yok (sadece isim); Tab çarkıyla birlikte ikon seti | 🧪 | geometrik ikon (heal/shield/flame/drone/shock/gas) |
 
 ## Çalışma notu (kota sıfırlanınca)
 - Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` içine `city` / `nomaps` / `mixamo` / `py:<script>` yaz → editör 3 sn içinde çalıştırır, sonuç `Saved/cb_run_build.log`.
