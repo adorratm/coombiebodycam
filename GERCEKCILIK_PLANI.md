@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — A20.1–20.5 lobi fidget + limp + vital SFX derlendi 🧪. Sıradaki: A21.
+> Son güncelleme: 2026-12-11 — A21.3 M4 reload + 21.4 Ka-Bar + 21.5 gear kit eli 🧪; 21.1/21.2 Sketchfab 👤. Sıradaki: A22.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -290,6 +290,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 18 | A18 melee/V: hit-stop, kan, stagger, shove reach+chain. Derlendi 🧪 | Cursor |
 | 2026-12-11 | 19 | A19.4 grab/bite QTE; 19.5 limb speed/dmg. Derlendi 🧪; Mixamo 19.1 👤 | Cursor |
 | 2026-12-11 | 20 | A20.1–20.3 lobi idle/fidget/intro (mevcut Lyra); 20.4 limp; 20.5 cinsiyet hurt+nefes+kalp. Derlendi 🧪; 20.6/20.7 ⏳ | Cursor |
+| 2026-12-11 | 21 | A21.3 M4Reload atlandı+cant+mag drop; 21.4 melee_kabar.glb; 21.5 HeldGear kit eli. Derlendi 🧪; nomaps import 👤; 21.1/21.2 👤 | Cursor |
 
 
 ---
@@ -313,7 +314,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 9. **A18 Melee + V vuruş hissi** — 18.1–18.4 🧪; 18.5 ⏳
 10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma** — 19.4/19.5 🧪; 19.1 Mixamo 👤
 11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri** — 20.1–20.5 🧪; 20.6/20.7 ⏳
-12. **A21 Yeni silah modelleri (M4 kalitesinde)**
+12. **A21 Yeni silah modelleri (M4 kalitesinde)** — 21.3–21.5 🧪; 21.1/21.2 👤
 13. **A22 Benim tespitlerim (teknik borç)**
 
 ---
