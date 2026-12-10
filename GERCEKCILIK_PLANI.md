@@ -242,7 +242,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 9.2 | 3 yetenek aynı anda + 40 zombi: Kalite ayarında 60+ FPS | ⏳ | |
 | 9.3 | Önce/sonra ekran görüntüleri `design/screens/after/` | ⏳ | |
 | 9.4 | README ve kontroller güncellenir | ✅ | README kontrol satırı güncellendi |
-| 9.5 | Son commit + push | ⏳ | |
+| 9.5 | Son commit + push | ✅ | `f12ea48` main'e gönderildi (adorratm/coombiebodycam) |
 
 ---
 
