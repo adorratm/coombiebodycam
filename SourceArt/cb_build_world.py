@@ -1736,12 +1736,20 @@ class Level(object):
             a.set_folder_path("Props/Explosive")
 
     def op_lamp(self, o):
+        # A12.5: real street lamp mesh + brighter pool so night is readable without the flashlight
         real = bool(o.get("real"))
-        self.light(o["x"], 4.5, o["z"], o.get("color", 0xffc98a), 220.0 if real else 90.0, 16.0, shadows=real)
+        cd = 420.0 if real else 180.0
+        radius = 20.0 if real else 14.0
+        self.light(o["x"], 4.5, o["z"], o.get("color", 0xffc98a), cd, radius, shadows=real)
+        if MODELS.get("lamp"):
+            try:
+                self.prop("lamp", o["x"], 0.0, o["z"], o.get("rot", 0.0), 1.0, 0.0, True, "Props/Lamp")
+            except Exception as ex:  # noqa
+                log("lamp prop failed: %s" % ex)
 
     def op_fire(self, o):
-        if o.get("light"):
-            self.light(o["x"], 1.8, o["z"], 0xff7a2a, 160.0, 12.0)
+        # fire always glows at night (A12.5)
+        self.light(o["x"], 1.8, o["z"], 0xff7a2a, 220.0 if o.get("light", True) else 120.0, 14.0)
         if MODELS.get("stone_fire_pit"):
             # a real fire pit (the burning itself is runtime VFX), not a glowing ball
             self.prop("firepit", o["x"], 0.0, o["z"], 0.0, 1.0, 0.0, True, "Props/Fire")
@@ -1749,7 +1757,7 @@ class Level(object):
         self.shape("sphere", (o["x"], 1.15, o["z"]), (0.5, 0.25, 0.5), euler(0, 0, 0), self.mats.color(0x220800, 0xff6a20, 3.0), False, "Props/Fire")
 
     def op_light(self, o):
-        self.light(o["x"], o["y"], o["z"], o["color"], 30.0 * o.get("intensity", 8), o.get("range", 16) * 1.2)
+        self.light(o["x"], o["y"], o["z"], o["color"], 45.0 * o.get("intensity", 8), o.get("range", 16) * 1.35)
 
     def op_water(self, o):
         self.box(o["x"], 0.05, o["z"], sc(o["w"]), 0.02, sc(o["d"]), o["rot"], self.mats.color(0x1d3a44, 0x06141a, 0.4, 0.55, 0.08), False, "Water")

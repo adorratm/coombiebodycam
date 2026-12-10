@@ -18,6 +18,8 @@ namespace CBGraphics
 	COOMBIEBODYCAM_API int32 Current();
 	/** true when the preset turns volumetric fog on (fog components should then enable it) */
 	COOMBIEBODYCAM_API bool VolumetricFog();
+	/** Ultra/Cinematic: allow hardware ray tracing for Lumen when the GPU supports it (A12.3). */
+	COOMBIEBODYCAM_API bool HardwareRayTracing();
 	/** The lobby forces GI/reflections off (studio lighting); runs get the preset's Lumen setting. */
 	COOMBIEBODYCAM_API void SetInMenu(bool bMenu);
 }

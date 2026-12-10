@@ -26,8 +26,8 @@ namespace
 		{ TEXT("PERFORMANS"), TEXT("En yüksek FPS: %50 çözünürlükten TSR, sis ışını kapalı"), 1, 50.f, 64, 0, 16, 64, 2, 100 },
 		{ TEXT("DENGELİ"),   TEXT("Yüksek FPS, fener ışını ve hacimsel sis açık"),                 2, 62.f, 32, 1, 16, 64, 1, 100 },
 		{ TEXT("KALİTE"),    TEXT("Önerilen: Epic ayarlar, %77 TSR (yerel çözünürlüğe yakın)"), 3, 77.f, 16, 1, 12, 96, 1, 200 },
-		{ TEXT("ULTRA"),     TEXT("Yerel çözünürlük, keskin gölgeler ve GI"),                                  3, 100.f, 16, 1, 8, 128, 0, 200 },
-		{ TEXT("SİNEMATİK"), TEXT("Maksimum kalite, FPS'i önemseme"),                                                   4, 100.f, 8, 1, 4, 128, 0, 200 },
+		{ TEXT("ULTRA"),     TEXT("Yerel çözünürlük, Lumen GI; RTX'te donanımsal ışın izleme"),                                  3, 100.f, 16, 1, 8, 128, 0, 200 },
+		{ TEXT("SİNEMATİK"), TEXT("Maksimum kalite + HRT (RTX); FPS'i önemseme"),                                                   4, 100.f, 8, 1, 4, 128, 0, 200 },
 	};
 
 	void Set(const TCHAR* Name, const FString& Value)
@@ -62,6 +62,7 @@ namespace CBGraphics
 	}
 
 	bool VolumetricFog() { return !GInMenu && GPresets[Current()].VolFog != 0; }
+	bool HardwareRayTracing() { return !GInMenu && Current() >= Ultra; }
 	void SetInMenu(bool bMenu) { GInMenu = bMenu; }
 
 	void Apply(int32 Preset)
@@ -97,6 +98,10 @@ namespace CBGraphics
 			SetI(TEXT("r.ReflectionMethod"), bLumen ? 1 : 2);
 			SetI(TEXT("r.Lumen.DiffuseIndirect.Allow"), bLumen ? 1 : 0);
 			SetI(TEXT("r.Lumen.Reflections.Allow"), bLumen ? 1 : 0);
+			// A12.3: Ultra/Cinematic ask for hardware RT; GameMode budget will honour when not in menu
+			const bool bHrt = Preset >= Ultra;
+			SetI(TEXT("r.Lumen.HardwareRayTracing"), bHrt ? 1 : 0);
+			SetI(TEXT("r.RayTracing.ForceAllRayTracingEffects"), 0);
 			SetI(TEXT("r.ShadowQuality"), Preset == Performance ? 3 : 5);
 			SetI(TEXT("r.BloomQuality"), Preset == Performance ? 3 : 5);
 			SetI(TEXT("r.EyeAdaptationQuality"), 2);

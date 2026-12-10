@@ -768,7 +768,8 @@ void ACBGameMode::ApplyRenderBudget()
 	SetCVar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), 8192.f);
 	SetCVar(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"), 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.Stats.Visible"), 0.f);
-	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), 0.f);
+	// A12.3: Ultra/Cinematic may enable Lumen HRT; cheaper presets keep software path
+	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), CBGraphics::HardwareRayTracing() ? 1.f : 0.f);
 	SetCVar(TEXT("r.RayTracing.ForceAllRayTracingEffects"), 0.f);
 	SetCVar(TEXT("r.DefaultFeature.MotionBlur"), 0.f);
 	if (GEngine) GEngine->bEnableOnScreenDebugMessages = false;

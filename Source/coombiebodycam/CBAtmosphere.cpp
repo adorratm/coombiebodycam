@@ -172,8 +172,8 @@ void ACBAtmosphere::BindScene()
 
 void ACBAtmosphere::CaptureBases()
 {
-	if (Sun.IsValid()) SunBaseIntensity = FMath::Max(4.f, Sun->Intensity);
-	if (Sky.IsValid()) SkyBaseIntensity = FMath::Max(0.6f, Sky->Intensity);
+	if (Sun.IsValid()) SunBaseIntensity = FMath::Max(6.f, Sun->Intensity);
+	if (Sky.IsValid()) SkyBaseIntensity = FMath::Max(1.0f, Sky->Intensity);
 	if (Fog.IsValid())
 	{
 		FogBaseDensity = FMath::Max(0.006f, Fog->FogDensity);
@@ -184,7 +184,8 @@ void ACBAtmosphere::CaptureBases()
 	{
 		APointLight* L = StreetLights[i].Get();
 		UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr;
-		StreetBase[i] = C ? FMath::Max(8.f, C->Intensity) : 40.f;
+		// weak web lamps still get a usable night pool after StreetMul (A12.5)
+		StreetBase[i] = C ? FMath::Max(C->Intensity > 1.f ? C->Intensity : 160.f, 80.f) : 160.f;
 	}
 	bBasesCaptured = Sun.IsValid() || Sky.IsValid() || Fog.IsValid();
 }
@@ -222,12 +223,13 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 	Weight(WeatherTo, Alpha);
 
 	const float Dark = FMath::Clamp(NightBias, 0.f, 1.f);
-	const float SunMul = FMath::Clamp(DayAmt * (1.f - Cloud * 0.55f) * (1.f - Dark * 0.92f), 0.02f, 1.2f);
-	const float SkyMul = FMath::Clamp((0.22f + DayAmt * 0.9f) * (1.f - Cloud * 0.35f) * (1.f - Dark * 0.9f), 0.05f, 1.3f);
+	// A12.1: readable blue-grey night — floor was ~0.02 and made the map pitch black
+	const float SunMul = FMath::Clamp(FMath::Max(0.14f * NightAmt, DayAmt) * (1.f - Cloud * 0.55f) * (1.f - Dark * 0.75f), 0.1f, 1.2f);
+	const float SkyMul = FMath::Clamp((0.28f + DayAmt * 0.85f) * (1.f - Cloud * 0.35f) * (1.f - Dark * 0.7f), 0.18f, 1.3f);
 
 	const FLinearColor NoonSun(1.f, 0.96f, 0.88f);
 	const FLinearColor DuskSun(1.f, 0.48f, 0.22f);
-	const FLinearColor NightSun(0.45f, 0.55f, 0.95f);
+	const FLinearColor NightSun(0.55f, 0.65f, 1.f);
 	FLinearColor SunCol = LerpColor(LerpColor(NightSun, NoonSun, DayAmt), DuskSun, DuskAmt);
 	if (WeatherTo == ECBWeatherState::Ash || WeatherFrom == ECBWeatherState::Ash)
 	{
@@ -245,7 +247,8 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 	{
 		if (SunActor.IsValid()) SunActor->SetActorRotation(FRotator(Pitch, Yaw, 0.f));
 		else Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
-		Sun->SetIntensity(SunBaseIntensity * SunMul * (Elev < 0.f ? 0.35f : 1.f));
+		// night: keep a usable moon fill instead of crushing the directional to near-zero
+		Sun->SetIntensity(SunBaseIntensity * SunMul * (Elev < 0.f ? 0.85f : 1.f));
 		Sun->SetLightColor(SunCol);
 		Sun->SetVisibility(true);
 	}
@@ -253,7 +256,7 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 	if (Sky.IsValid())
 	{
 		Sky->SetIntensity(SkyBaseIntensity * SkyMul);
-		const FLinearColor SkyTint = LerpColor(FLinearColor(0.08f, 0.1f, 0.18f), FLinearColor(0.55f, 0.65f, 0.85f), DayAmt);
+		const FLinearColor SkyTint = LerpColor(FLinearColor(0.12f, 0.15f, 0.26f), FLinearColor(0.55f, 0.65f, 0.85f), DayAmt);
 		Sky->SetLightColor(LerpColor(SkyTint, FLinearColor(0.35f, 0.32f, 0.3f), Cloud * 0.5f));
 		const float Now = GetWorld()->GetTimeSeconds();
 		if (Now >= SkyRecaptureAt)
@@ -266,11 +269,12 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 	if (Fog.IsValid())
 	{
 		const float WeatherFog = 1.f + FogW * 1.8f + RainW * 0.9f + Cloud * 0.35f;
-		const float NightFog = 1.f + NightAmt * 0.55f + Dark * 1.1f;
-		const float Dens = FMath::Clamp(FogBaseDensity * WeatherFog * NightFog, 0.004f, 0.055f);
+		// night fog used to double the blackout — keep some haze for beams, not a wall
+		const float NightFog = 1.f + NightAmt * 0.25f + Dark * 0.55f;
+		const float Dens = FMath::Clamp(FogBaseDensity * WeatherFog * NightFog, 0.004f, 0.045f);
 		Fog->SetFogDensity(Dens);
-		Fog->SetFogMaxOpacity(FMath::Clamp(0.55f + FogW * 0.25f + NightAmt * 0.15f, 0.4f, 0.92f));
-		FLinearColor FogCol = LerpColor(FogBaseColor, FLinearColor(0.05f, 0.06f, 0.09f), NightAmt * 0.7f);
+		Fog->SetFogMaxOpacity(FMath::Clamp(0.48f + FogW * 0.25f + NightAmt * 0.08f, 0.35f, 0.85f));
+		FLinearColor FogCol = LerpColor(FogBaseColor, FLinearColor(0.08f, 0.1f, 0.14f), NightAmt * 0.55f);
 		FogCol = LerpColor(FogCol, FLinearColor(0.18f, 0.2f, 0.22f), Cloud * 0.4f);
 		if (WeatherTo == ECBWeatherState::Dust || WeatherFrom == ECBWeatherState::Dust)
 			FogCol = LerpColor(FogCol, FLinearColor(0.28f, 0.2f, 0.1f), 0.55f);
@@ -291,15 +295,24 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 		}
 	}
 
-	// Street / local lights wake up as the sun dies.
-	const float StreetMul = FMath::Clamp(NightAmt * 1.35f + Dark * 0.8f + (1.f - DayAmt) * 0.25f, 0.08f, 1.6f);
+	// Street / local lights wake up as the sun dies (A12.5: brighter pools + occasional flicker).
+	const float StreetMul = FMath::Clamp(NightAmt * 1.7f + Dark * 0.9f + (1.f - DayAmt) * 0.3f, 0.12f, 2.1f);
+	const float NowSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 	for (int32 i = 0; i < StreetLights.Num(); ++i)
 	{
 		APointLight* L = StreetLights[i].Get();
 		UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr;
 		if (!C) continue;
 		const float Base = StreetBase.IsValidIndex(i) ? StreetBase[i] : 40.f;
-		C->SetIntensity(Base * StreetMul);
+		float Flicker = 1.f;
+		// ~1 in 4 lamps stutter like failing sodium / emergency lights (deterministic)
+		if (NightAmt > 0.45f && (i % 4) == 1)
+		{
+			const float Pulse = FMath::Abs(FMath::Sin(NowSec * (3.1f + (i % 5) * 0.37f) + i * 1.7f));
+			Flicker = 0.55f + 0.45f * Pulse;
+			if (FMath::Sin(NowSec * 0.65f + i * 2.1f) > 0.93f) Flicker *= 0.18f;
+		}
+		C->SetIntensity(Base * StreetMul * Flicker);
 	}
 }
 

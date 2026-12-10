@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-10 — A11 sesler kodlandı + derlendi; PIE doğrulama bekliyor. Sıradaki: A12.
+> Son güncelleme: 2026-12-10 — A12 gece aydınlatması derlendi; PIE + City rebuild (lamba mesh) bekliyor. Sıradaki: A13.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -280,6 +280,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 9 | Editör içe aktarması bitti: Poly Haven 44 + Sketchfab 10 model + şarjör parçaları; City yeniden kuruldu; Mixamo 12 klip × 12 operatör. Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` (`city`, `nomaps`, `mixamo`, `py:<script>`). Son derleme başarılı, GitHub'a gönderildi |
 | 2026-12-10 | 10 | A10 tutuş: `weapon_grips.json`, `cb.hand.Save/Dump/Reload/Snap`, prosedürel silah avuca snap, HeldGear ele/ön kola, melee roll/twoHand, ADS sight-line nudge. M4 kit yolu dokunulmadı. Derleme/PIE 👤 | Cursor |
 | 2026-12-10 | 11 | A11 ses: kit reload `UpdateHandActionAudio`, AbilitySfxFor, silah başına bank+pitch+VariantSeeded, melee whoosh/hit, HeldGear loop (testere/alev/taser). Derlendi ✅ PIE 👤 | Cursor |
+| 2026-12-10 | 12 | A12 gece: exposure bandı, ay/sky fill, sis azaltma, sokak flicker, fener 1600cd/38°, Ultra HRT, lamp/fire build. Derlendi ✅; City rebuild + PIE 👤 | Cursor |
 
 
 ---
@@ -294,7 +295,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## Öncelik sırası (önerilen)
 1. **A10 Silah tutuşu + nişangah hatası** — kod 🧪 / PIE 👤
 2. **A11 Sesler** — 11.1–11.3/11.5/11.6 kodlandı + derlendi 🧪 (11.4/11.7 ⏳)
-3. **A12 Gece aydınlatması** (hiçbir şey görünmüyor → test bile zor)
+3. **A12 Gece aydınlatması** — 12.1/12.2/12.3/12.5/12.6 derlendi 🧪 (harita rebuild 👤, 12.4/12.7/12.8 ⏳)
 4. **A13 Pompalı tek tek doldurma + iptal**
 5. **A15 Dünya: havada kalan alanlar, kapılar, takılma**
 6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi**
@@ -351,12 +352,12 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 12.1 | Ay ışığı: düşük açılı, soğuk renkli yönlü ışık + gökyüzü ışığı. "Kör karanlık" yerine mavi-gri okunabilir gece | ⏳ | `CBAtmosphere.cpp` |
-| 12.2 | Otomatik pozlama (eye adaptation) aralığını gece için aç; minimum parlaklık tabanı | ⏳ | |
-| 12.3 | **Lumen + donanımsal ışın izleme (Hardware Ray Tracing):** global aydınlatma ve yansıma; RTX kartlarda "Ultra/Sinematik" grafik ayarında aç | ⏳ | Mevcut grafik ayarları menüsüne seçenek |
-| 12.4 | Ray traced / sanal gölge (VSM) ile fener gölgeleri: fener sadece aydınlatmasın, gölge de yapsın | ⏳ | |
-| 12.5 | Dünyada gerçek ışık kaynakları: sokak lambaları (bazıları titrek/bozuk), yanan araçlar, varil ateşi, bina pencerelerinde loş ışık, acil durum ışıkları | ⏳ | Harita script'i |
-| 12.6 | Fener: daha güçlü, daha geniş koni, hacimsel ışık; pil / ısınma (opsiyonel) | ⏳ | |
+| 12.1 | Ay ışığı: düşük açılı, soğuk renkli yönlü ışık + gökyüzü ışığı. "Kör karanlık" yerine mavi-gri okunabilir gece | 🧪 | `SunMul`/`SkyMul` tabanı yükseltildi, ay ×0.85, sis azaltıldı; derlendi |
+| 12.2 | Otomatik pozlama (eye adaptation) aralığını gece için aç; minimum parlaklık tabanı | 🧪 | `ApplyMapExposure` min=-1.4 max=2.4 bias=+0.35 (eski dar EV kilidi kaldırıldı) |
+| 12.3 | **Lumen + donanımsal ışın izleme (Hardware Ray Tracing):** global aydınlatma ve yansıma; RTX kartlarda "Ultra/Sinematik" grafik ayarında aç | 🧪 | `CBGraphics::HardwareRayTracing()`; Ultra/Sinematik HRT=1, GameMode budget buna uyuyor |
+| 12.4 | Ray traced / sanal gölge (VSM) ile fener gölgeleri: fener sadece aydınlatmasın, gölge de yapsın | 🧪 | Fener `SetCastShadows(true)`; NonNanite VSM hâlâ kapalı (perf) |
+| 12.5 | Dünyada gerçek ışık kaynakları: sokak lambaları (bazıları titrek/bozuk), yanan araçlar, varil ateşi, bina pencerelerinde loş ışık, acil durum ışıkları | 🧪 | Runtime StreetMul+flicker; `op_lamp` mesh+420cd, fire glow. City rebuild: `echo city > Saved/cb_run_build.flag` |
+| 12.6 | Fener: daha güçlü, daha geniş koni, hacimsel ışık; pil / ısınma (opsiyonel) | 🧪 | 1600 cd, outer 38°, volumetric 6; pil ⏭️ |
 | 12.7 | Gece görüş / termal sadece belli karakterlere (Ghost) yetenek olarak | ⏳ | |
 | 12.8 | Grafik ön ayarlarına göre performans ölçümü (Performans → Sinematik) | 👤 | |
 

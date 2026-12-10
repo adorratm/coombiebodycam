@@ -199,13 +199,15 @@ ACBCharacter::ACBCharacter()
 	Flashlight->SetupAttachment(WeaponRoot);
 	Flashlight->SetRelativeLocation(FVector(30.f, 4.f, -3.f));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Flashlight->SetIntensity(900.f);
-	Flashlight->SetAttenuationRadius(3500.f);
-	Flashlight->SetInnerConeAngle(10.f);
-	Flashlight->SetOuterConeAngle(26.f);
+	// A12.6: stronger / wider cone so night is playable when the key is pressed
+	Flashlight->SetIntensity(1600.f);
+	Flashlight->SetAttenuationRadius(4200.f);
+	Flashlight->SetInnerConeAngle(14.f);
+	Flashlight->SetOuterConeAngle(38.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
 	// visible beam when volumetric fog is on (graphics preset Dengeli and up)
-	Flashlight->SetVolumetricScatteringIntensity(4.f);
+	Flashlight->SetVolumetricScatteringIntensity(6.f);
+	Flashlight->SetCastShadows(true);
 
 	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));
 	NavInvoker->SetGenerationRadii(6000.f, 7500.f);
@@ -247,19 +249,26 @@ void ACBCharacter::BeginPlay()
 
 void ACBCharacter::ApplyMapExposure()
 {
-	// The COOMBIE maps are lit like the web game: moonlight / dusk around 1-2 lux. Free auto exposure turns
-	// that into flat daylight, so lock exposure to a night range derived from the map's sun.
+	// A12.2: night maps used to lock EV to a tiny bright band so the eye could never open — pitch black.
+	// Keep a night-ish ceiling so moonlight does not blow out to flat day, but allow the eye to open into
+	// shadows (silhouettes / street lamps readable without the flashlight).
 	float Sun = -1.f;
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
 		if (const ULightComponent* L = It->GetLightComponent()) Sun = FMath::Max(Sun, L->Intensity);
 	}
 	if (Sun < 0.f || Sun > 4.f) return; // test arena / bright custom level: keep the wide range
-	const float EV = FMath::Clamp(1.8f + (1.5f - Sun) * 0.8f, 1.2f, 2.6f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
-	PP.AutoExposureMinBrightness = EV - 0.6f;
-	PP.AutoExposureMaxBrightness = EV + 0.2f;
-	PP.AutoExposureBias = 0.f;
+	PP.bOverride_AutoExposureMinBrightness = true;
+	PP.bOverride_AutoExposureMaxBrightness = true;
+	PP.bOverride_AutoExposureBias = true;
+	PP.AutoExposureMinBrightness = -1.4f;
+	PP.AutoExposureMaxBrightness = 2.4f;
+	PP.AutoExposureBias = 0.35f;
+	PP.bOverride_AutoExposureSpeedUp = true;
+	PP.bOverride_AutoExposureSpeedDown = true;
+	PP.AutoExposureSpeedUp = 2.8f;
+	PP.AutoExposureSpeedDown = 1.4f;
 }
 
 bool ACBCharacter::HasBody() const
