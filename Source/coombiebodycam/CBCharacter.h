@@ -338,6 +338,10 @@ private:
 	void UpdateFPArms(float Dt);
 	void StartHandAction(ECBHandAct Act, float Duration);
 	FCBGunGrips Grips;
+public:
+	/** Live grip table for cb.hand.Dump / cb.hand.Save. */
+	const FCBGunGrips& GetGripsForHandTune() const { return Grips; }
+private:
 	ECBHandAct HandAct = ECBHandAct::None;
 	float HandActStart = 0.f;
 	float HandActDur = 1.f;
@@ -406,6 +410,9 @@ private:
 	float HeldGearEnd = -10.f;
 	int32 HeldGearMode = 0;
 	FTransform HeldGearRest;
+	/** Bone the gear follows (rightHand / leftLowerArm); NAME_None = camera-relative (mask). */
+	FName HeldGearBone;
+	FString HeldGearKey;
 	void UpdateHeldGear(float Now);
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;

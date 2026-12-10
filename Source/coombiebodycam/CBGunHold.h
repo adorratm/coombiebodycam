@@ -16,11 +16,29 @@ struct FCBGunGrips
 	FVector Support = FVector(25.f, 0.f, 2.f);
 	FVector Magwell = FVector(7.f, 0.f, -5.f);
 	FVector Charge = FVector(-3.f, -2.f, 9.f);
+	/** Optional wrist / finger overrides in gun space (from weapon_grips.json). Empty Weight flags unused. */
+	FVector RWrist = FVector::ZeroVector;
+	FVector RFinger = FVector::ZeroVector;
+	FVector RThumb = FVector::ZeroVector;
+	FVector LWrist = FVector::ZeroVector;
+	FVector LFinger = FVector::ZeroVector;
+	FVector LThumb = FVector::ZeroVector;
+	bool bRWrist = false;
+	bool bRFinger = false;
+	bool bRThumb = false;
+	bool bLWrist = false;
+	bool bLFinger = false;
+	bool bLThumb = false;
 	bool bPistol = false;
 	bool bMelee = false;
 	bool bShotgun = false;
 	bool bPump = false;
 	bool bBolt = false;
+	bool bTwoHandMelee = false;
+	float MeleeRoll = 90.f;
+	float GripFromEnd = 9.f;
+	/** Lookup key in weapon_grips.json (mesh file or melee prop id). */
+	FString Key;
 };
 
 /** Override for the left hand (reload, radio, throw ...). World space. */
@@ -34,7 +52,7 @@ struct FCBHandPose
 
 namespace CBGunHold
 {
-	COOMBIEBODYCAM_API FCBGunGrips Make(const FCBGunModel* Model, const FCBWeaponStats& W, float MeshScale);
+	COOMBIEBODYCAM_API FCBGunGrips Make(const FCBGunModel* Model, const FCBWeaponStats& W, float MeshScale, const TCHAR* OverrideKey = nullptr);
 	/** Left hand resting on the gun (support / cup) in world space. */
 	COOMBIEBODYCAM_API FCBHandPose LeftOnGun(const FTransform& GunWorld, const FCBGunGrips& G);
 	/** Right wrist on the grip in world space. */
@@ -44,4 +62,15 @@ namespace CBGunHold
 		float RightWeight, float LeftWeight, const FVector& DownWorld, const FVector& RightWorld, const FVector& LeftPoleBias = FVector::ZeroVector, const FVector& RightPoleBias = FVector::ZeroVector);
 	/** smooth blend between two hand poses */
 	COOMBIEBODYCAM_API FCBHandPose Lerp(const FCBHandPose& A, const FCBHandPose& B, float T);
+
+	/** Load / reload SourceArt/Weapons/Parts/weapon_grips.json (also Saved/weapon_grips.json). */
+	COOMBIEBODYCAM_API void ReloadTable();
+	/** Effective grip key for the equipped mesh / melee prop. */
+	COOMBIEBODYCAM_API FString ActiveKey(const FCBGunGrips& G);
+	/** Merge live cb.hand.* (and optional Args key) into weapon_grips.json. */
+	COOMBIEBODYCAM_API bool SaveActive(const FCBGunGrips& G, const FString& OverrideKey = FString());
+	/** Log the effective grip points for the given table. */
+	COOMBIEBODYCAM_API void Dump(const FCBGunGrips& G);
+	/** cb.hand.Snap: after IK, pull the procedural gun into the actual right palm. */
+	COOMBIEBODYCAM_API bool SnapEnabled();
 }

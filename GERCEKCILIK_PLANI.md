@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-10 — 🧪 işaretli her şey kod olarak yazıldı ama henüz derlenip oyunda denenmedi.
+> Son güncelleme: 2026-12-10 — A10 tutuş (weapon_grips + snap + HeldGear) kodlandı; derleme/PIE bekliyor.
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -278,6 +278,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 6 | Elde tutulan ekipman (kalkan, alev makinesi, testere, taser, maske), uçan FPV dron ve helikopter, gerçek keşif dronu, C4, alev konisi, gaz maskesi ekranı, kanca ipi |
 | 2026-12-10 | 7 | Bina cephelerinde gerçek kepenk, klima, lamba, kamera |
 | 2026-12-10 | 9 | Editör içe aktarması bitti: Poly Haven 44 + Sketchfab 10 model + şarjör parçaları; City yeniden kuruldu; Mixamo 12 klip × 12 operatör. Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` (`city`, `nomaps`, `mixamo`, `py:<script>`). Son derleme başarılı, GitHub'a gönderildi |
+| 2026-12-10 | 10 | A10 tutuş: `weapon_grips.json`, `cb.hand.Save/Dump/Reload/Snap`, prosedürel silah avuca snap, HeldGear ele/ön kola, melee roll/twoHand, ADS sight-line nudge. M4 kit yolu dokunulmadı. Derleme/PIE 👤 | Cursor |
 
 
 ---
@@ -290,7 +291,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 > Durum işaretleri yukarıdaki tabloyla aynı. Kota sıfırlanınca buradan devam edilecek.
 
 ## Öncelik sırası (önerilen)
-1. **A10 Silah tutuşu + nişangah hatası** (her saniye görünüyor)
+1. **A10 Silah tutuşu + nişangah hatası** (her saniye görünüyor) — 10.1/10.2/10.4/10.5/10.6/10B.1 kodlandı 🧪
 2. **A11 Sesler** (reload / yetenek / hasar sesi gelmiyor, silahlar aynı sesi paylaşıyor)
 3. **A12 Gece aydınlatması** (hiçbir şey görünmüyor → test bile zor)
 4. **A13 Pompalı tek tek doldurma + iptal**
@@ -312,12 +313,12 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Dosya | Durum | Not |
 |---|---|---|---|---|
-| 10.1 | Her silah modeli için gerçek tutuş noktaları: kabza (sağ el), el koruması/şarjör yuvası (sol el), tetik parmağı. Silah başına elle ayarlı tablo (`weapon_grips.json`) | `SourceArt/Weapons/Parts/`, `CBGunHold.cpp` | ⏳ | Parçalara ayırma script'i bu noktaları otomatik önerip görselle doğrulayacak |
-| 10.2 | Silahı ele bağla, eli silaha değil: silah sağ el kemiğine soketlenir, kol IK'sı kameradan değil omuzdan çözülür (M4 kiti gibi) | `CBCharacter.cpp` (`UpdateFPArms`) | ⏳ | En büyük değişiklik; M4 davranışı referans |
+| 10.1 | Her silah modeli için gerçek tutuş noktaları: kabza (sağ el), el koruması/şarjör yuvası (sol el), tetik parmağı. Silah başına elle ayarlı tablo (`weapon_grips.json`) | `SourceArt/Weapons/Parts/`, `CBGunHold.cpp` | 🧪 | `weapon_grips.json` + `CBGunHold::Make` JSON override; 18 silah + melee/gear anahtarları |
+| 10.2 | Silahı ele bağla, eli silaha değil: silah sağ el kemiğine soketlenir, kol IK'sı kameradan değil omuzdan çözülür (M4 kiti gibi) | `CBCharacter.cpp` (`UpdateFPArms`) | 🧪 | Lobideki gibi `cb.hand.Snap`: IK sonrası kabza sağ avuca yapışır (M4 kit yolu dokunulmadı). Tam omuzdan IK ⏳ |
 | 10.3 | Parmak pozu: kabzayı saran el pozu (tabanca / tüfek / melee / iki elli alet için 4 poz) — Mixamo "Rifle Idle"/"Pistol Idle"den parmak kemikleri alınacak | `CBAnimInstance.cpp` | ⏳ | Mixamo klipleri zaten indi |
-| 10.4 | Yetenek ekipmanı (`HeldGear`) da ele bağlansın: testere/alev makinesi iki elle, taser tek elle, kalkan sol ön kolda | `CBCharacter.cpp` | ⏳ | Model yönleri tek tek doğrulanacak |
-| 10.5 | Melee modelleri (sopa, pala, balta, balyoz, katana, satır) ele oturt + `MeleeRoll` ayarı | `CBCharacter.cpp` | ⏳ | |
-| 10.6 | Canlı ayar aracı: `cb.hand.*` konsol komutlarıyla bulunan değerleri JSON'a kaydeden `cb.hand.Save` | `CBGunHold.cpp` | ⏳ | Hızlı ince ayar için |
+| 10.4 | Yetenek ekipmanı (`HeldGear`) da ele bağlansın: testere/alev makinesi iki elle, taser tek elle, kalkan sol ön kolda | `CBCharacter.cpp` | 🧪 | Mode0→`rightHand`, Mode1→`leftLowerArm`, Mode2 maske kamera; yönler PIE'de doğrulanacak |
+| 10.5 | Melee modelleri (sopa, pala, balta, balyoz, katana, satır) ele oturt + `MeleeRoll` ayarı | `CBCharacter.cpp` | 🧪 | JSON `meleeRoll`/`gripFromEnd`/`twoHand`; iki elli melee sol el sapta |
+| 10.6 | Canlı ayar aracı: `cb.hand.*` konsol komutlarıyla bulunan değerleri JSON'a kaydeden `cb.hand.Save` | `CBGunHold.cpp` | 🧪 | `cb.hand.Save` / `Dump` / `Reload` / `Snap` |
 | 10.7 | PIE kontrol listesi: 24 silah + 5 yetenek ekipmanı × (hip, ADS, koşu, reload) ekran görüntüsü | 👤 ekran slotu | ⏳ | |
 
 **Kabul:** Her silahta sağ elin parmakları kabzayı, sol el el korumasını görünür şekilde sarıyor; silah elden ayrık "uçmuyor".
@@ -328,7 +329,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 10B.1 | ADS geçişini senkronla: FOV yakınlaşması silahın göze gelmesiyle aynı eğride (şu an farklı hızlarda) | ⏳ | `AimSpeed` / FOV interp |
+| 10B.1 | ADS geçişini senkronla: FOV yakınlaşması silahın göze gelmesiyle aynı eğride (şu an farklı hızlarda) | 🧪 | Prosedürel silahlarda kit'teki gibi sight-line nudge (`AdsSightHeight` → kamera ekseni); FOV zaten `AimAlpha` |
 | 10B.2 | Nişangah görünürlüğünü silah gözde **değilken** gizle, gözdeyken anında göster (fade 50 ms) | ⏳ | |
 | 10B.3 | Gez/arpacık veya optik olmayan modellere basit gerçek kırmızı nokta (red dot) optiği tak | ⏳ | Poly Haven/Sketchfab'dan red dot modeli |
 | 10B.4 | Hangi silahlarda olduğunu listele (PIE'de 24 silah) | 👤 | |

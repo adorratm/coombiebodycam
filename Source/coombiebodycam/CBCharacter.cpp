@@ -675,13 +675,14 @@ void ACBCharacter::ApplyWeaponMesh()
 		{
 			const FBox B = RM->GetBoundingBox();
 			const float S = 1.05f;
-			const float GripFromEnd = V.Contains(TEXT("katana")) || V.Contains(TEXT("balyoz")) ? 14.f : 9.f;
+			Grips = CBGunHold::Make(nullptr, Weapon, 1.f, Prop);
+			const float GripFromEnd = Grips.GripFromEnd;
+			const float Roll = Grips.MeleeRoll != 0.f || Prop ? Grips.MeleeRoll : MeleeRoll;
 			WeaponMesh->SetStaticMesh(RM);
 			WeaponMesh->EmptyOverrideMaterials();
 			WeaponMesh->SetRelativeScale3D(FVector(S));
-			WeaponMesh->SetRelativeRotation(FRotator(-90.f, 0.f, MeleeRoll));
+			WeaponMesh->SetRelativeRotation(FRotator(-90.f, 0.f, Roll));
 			WeaponMesh->SetRelativeLocation(FVector(-(B.Min.Z + GripFromEnd) * S, 0.f, 0.f));
-			Grips = CBGunHold::Make(nullptr, Weapon, 1.f);
 			AdsSightHeight = 0.f;
 			bHasMagPart = false;
 			MagMesh->SetVisibility(false);
@@ -1594,7 +1595,6 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	if (bReloading && Now >= ReloadEndTime) FinishReload();
 	if (bTriggerHeld && Weapon.bAutomatic && !Weapon.bMelee && CanFire()) FireOnce();
 	if (Now >= StaminaRegenAt) Stamina = FMath::Min(100.f, Stamina + 24.f * DeltaSeconds);
-	UpdateHeldGear(Now);
 	if (MuzzleFlash->IsVisible() && Now >= MuzzleFlashEndTime) MuzzleFlash->SetVisibility(false);
 	if (SlowMultiplier < 1.f && Now >= SlowEndTime) SlowMultiplier = 1.f;
 	// Sprint follows the real key state. The Started/Completed events could drop (focus change, a
@@ -1621,6 +1621,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		HandAct = ECBHandAct::None;
 	}
 	UpdateFPArms(DeltaSeconds);
+	UpdateHeldGear(Now); // after arm IK so gear seats on the current hand pose
 	UpdateInteract(DeltaSeconds);
 	UpdateKit(DeltaSeconds);
 }
@@ -1892,6 +1893,19 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		WLoc += HandGunOffset;
 		WRot += HandGunRot;
 		WeaponRoot->SetRelativeLocationAndRotation(WLoc, WRot);
+		// A10B: procedural ADS sight line — same AimAlpha curve as FOV, nudge sight onto the camera axis
+		if (!bKitActive && AimAlpha > 0.01f && AdsSightHeight > 1.f && Camera
+			&& !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee))
+		{
+			const FTransform CamT = Camera->GetComponentTransform();
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				const FVector CS = CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(FVector(8.f, 0.f, AdsSightHeight)));
+				WLoc.Y -= CS.Y * AimAlpha;
+				WLoc.Z -= CS.Z * AimAlpha;
+				WeaponRoot->SetRelativeLocation(WLoc);
+			}
+		}
 		// procedural part only (sway, kick, lag, sprint) for the authored kit
 		ViewDeltaLoc = WLoc - FMath::Lerp(HipLoc, AdsLoc, AimAlpha) - HandGunOffset;
 		ViewDeltaRot = WRot - FMath::Lerp(HipRot, AdsRot, AimAlpha) - HandGunRot;
@@ -1899,6 +1913,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 
 	const float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
 		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? FMath::Lerp(BaseFOV, AimFOV, 0.65f) : AimFOV);
+	// AimAlpha already drives both gun pose and FOV — keep them on the same interp curve (A10B.1)
 	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f - ShotPunch * (Weapon.Archetype == ECBWeaponArchetype::Shotgun ? 2.2f : 1.1f));
 
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
@@ -2087,7 +2102,8 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	FCBHandPose R = CBGunHold::RightOnGun(Gun, Grips);
 	const FCBHandPose LGun = CBGunHold::LeftOnGun(Gun, Grips);
 	FCBHandPose L = LGun;
-	if (Grips.bMelee) L = Pose(CP(12.f, -26.f, -44.f), CD(0.6f, 0.f, 0.8f), CD(0.f, 1.f, 0.f));
+	// one-hand blades: left hand idle at the chest; two-hand melee keeps LeftOnGun on the handle
+	if (Grips.bMelee && !Grips.bTwoHandMelee) L = Pose(CP(12.f, -26.f, -44.f), CD(0.6f, 0.f, 0.8f), CD(0.f, 1.f, 0.f));
 
 	FVector GunOff = FVector::ZeroVector;
 	FRotator GunRot = FRotator::ZeroRotator;
@@ -2312,15 +2328,33 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	HandGunRot = FMath::RInterpTo(HandGunRot, GunRot, Dt, HandRate);
 
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
+
+	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).
+	// Skipped while the right hand leaves the grip (bolt / heavy melee wind-up) or when M4 kit owns the gun.
+	if (CBGunHold::SnapEnabled() && WeaponRoot && HandAct != ECBHandAct::Bolt
+		&& FPArms->GetBoneIndex(TEXT("rightHand")) != INDEX_NONE)
+	{
+		FPArms->RefreshBoneTransforms();
+		const FVector Actual = FPArms->GetBoneLocation(TEXT("rightHand"), EBoneSpaces::WorldSpace);
+		FVector Delta = Actual - R.Wrist;
+		if (Delta.Size() > 30.f) Delta = Delta.GetSafeNormal() * 30.f;
+		if (!Delta.IsNearlyZero(0.05f))
+		{
+			WeaponRoot->AddWorldOffset(Delta, false);
+			R.Wrist += Delta;
+			L.Wrist += Delta;
+		}
+	}
+
 	if (CVarFPDebug.GetValueOnGameThread() != 0)
 	{
-		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: root loc=%s rot=%s act=%d t=%.2f vis=%d rl=%.2f sw=%.2f kick=%.2f"),
-			*WeaponRoot->GetRelativeLocation().ToCompactString(), *WeaponRoot->GetRelativeRotation().ToCompactString(),
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: key=%s root loc=%s rot=%s act=%d t=%.2f vis=%d rl=%.2f sw=%.2f kick=%.2f"),
+			*Grips.Key, *WeaponRoot->GetRelativeLocation().ToCompactString(), *WeaponRoot->GetRelativeRotation().ToCompactString(),
 			(int32)HandAct, HandAct != ECBHandAct::None ? (Now - HandActStart) / HandActDur : 0.f, FPArms->IsVisible() ? 1 : 0, ReloadAlpha, SwitchAlpha, WeaponKick);
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE FP: armsScale=%s rel=%s | R wrist(cam)=%s  L wrist(cam)=%s | grip(cam)=%s support(gun)=%s"),
 			*FPArms->GetRelativeScale3D().ToCompactString(), *FPArms->GetRelativeLocation().ToCompactString(),
 			*Cam.InverseTransformPosition(R.Wrist).ToCompactString(), *Cam.InverseTransformPosition(L.Wrist).ToCompactString(),
-			*Cam.InverseTransformPosition(Gun.GetLocation()).ToCompactString(), *Grips.Support.ToCompactString());
+			*Cam.InverseTransformPosition(WeaponRoot->GetComponentLocation()).ToCompactString(), *Grips.Support.ToCompactString());
 		for (const FName B : { FName(TEXT("rightHand")), FName(TEXT("leftHand")), FName(TEXT("rightUpperArm")), FName(TEXT("leftUpperArm")) })
 			UE_LOG(LogTemp, Log, TEXT("COOMBIE FP:   %s at cam %s"), *B.ToString(), *Cam.InverseTransformPosition(FPArms->GetBoneLocation(B)).ToCompactString());
 	}
@@ -2397,12 +2431,27 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	FQuat Q = FQuat::FindBetweenNormals(Local, Want);
 	if (Mode == 2) Q = FQuat::FindBetweenNormals(Local, FVector::RightVector);
 	const float S = SizeCm / FMath::Max(1.f, Size.GetMax());
-	const FVector Hold = Mode == 0 ? FVector(40.f, 9.f, -21.f) : (Mode == 1 ? FVector(42.f, -24.f, -14.f) : FVector(10.f, 0.f, -2.f));
-	HeldGearRest = FTransform(Q, Hold - Q.RotateVector(B.GetCenter() * S), FVector(S));
+	HeldGearKey = Prop;
 	HeldGearMode = Mode;
+	// Mode 0/1 ride a hand bone; Mode 2 (gas mask) stays camera-relative on the face
+	HeldGearBone = Mode == 0 ? FName(TEXT("rightHand")) : (Mode == 1 ? FName(TEXT("leftLowerArm")) : NAME_None);
+	if (HeldGearBone != NAME_None)
+	{
+		// bone-local seat: palm / forearm offsets tuned for each gear type
+		FVector BoneHold = Mode == 0 ? FVector(6.f, 2.f, -3.f) : FVector(18.f, -2.f, 4.f);
+		if (HeldGearKey.Contains(TEXT("flamethrower"))) BoneHold = FVector(10.f, 3.f, -6.f);
+		else if (HeldGearKey.Contains(TEXT("chainsaw"))) BoneHold = FVector(8.f, 2.f, -5.f);
+		else if (HeldGearKey.Contains(TEXT("taser"))) BoneHold = FVector(5.f, 1.5f, -4.f);
+		else if (HeldGearKey.Contains(TEXT("shield"))) BoneHold = FVector(22.f, -4.f, 6.f);
+		HeldGearRest = FTransform(Q, BoneHold - Q.RotateVector(B.GetCenter() * S), FVector(S));
+	}
+	else
+	{
+		const FVector Hold = FVector(10.f, 0.f, -2.f);
+		HeldGearRest = FTransform(Q, Hold - Q.RotateVector(B.GetCenter() * S), FVector(S));
+	}
 	HeldGearStart = GetWorld()->GetTimeSeconds();
 	HeldGearEnd = HeldGearStart + Duration;
-	HeldGear->SetRelativeTransform(HeldGearRest);
 	HeldGear->SetVisibility(true, true);
 	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, Mode == 0 ? 0.7f : 0.9f);
 }
@@ -2418,6 +2467,7 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	if (bOver)
 	{
 		HeldGear->SetVisibility(false, true);
+		HeldGearBone = NAME_None;
 		return;
 	}
 	// raise in, lower out, a little sway / engine shake
@@ -2425,11 +2475,21 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	const float Out = FMath::Clamp((HeldGearEnd - Now) / 0.25f, 0.f, 1.f);
 	const float A = FMath::Min(In, Out);
 	FTransform T = HeldGearRest;
-	FVector Off = FVector(0.f, 0.f, -25.f) * (1.f - A);
+	FVector Off = FVector(0.f, 0.f, -12.f) * (1.f - A);
 	if (HeldGearMode == 2) Off = FVector(20.f, 0.f, -35.f) * (1.f - A);
-	Off += FVector(0.f, FMath::Sin(Now * 1.3f) * 0.4f, FMath::Cos(Now * 1.7f) * 0.3f) + FVector(FMath::FRandRange(-0.15f, 0.15f), 0.f, 0.f);
+	Off += FVector(0.f, FMath::Sin(Now * 1.3f) * 0.4f, FMath::Cos(Now * 1.7f) * 0.3f);
 	T.AddToTranslation(Off);
-	HeldGear->SetRelativeTransform(T);
+
+	if (HeldGearBone != NAME_None && FPArms && FPArms->IsVisible() && FPArms->GetBoneIndex(HeldGearBone) != INDEX_NONE)
+	{
+		FPArms->RefreshBoneTransforms();
+		const FTransform Hand = FPArms->GetSocketTransform(HeldGearBone, RTS_World);
+		HeldGear->SetWorldTransform(T * Hand);
+	}
+	else
+	{
+		HeldGear->SetRelativeTransform(T);
+	}
 }
 
 // ------------------------------------------------------------------ map interactables (hold F)
