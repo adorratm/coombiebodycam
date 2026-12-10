@@ -37,11 +37,13 @@ def run_job():
             if t.startswith("py:"):
                 _run_file(t[3:])
                 _log("ran %s" % t[3:])
-        maps = [t for t in tokens if t not in ("mixamo", "nomaps") and not t.startswith("py:")]
-        if maps or "nomaps" in tokens:
+        maps = [t for t in tokens if t not in ("mixamo", "nomaps", "sfreimport") and not t.startswith("py:")]
+        if maps or "nomaps" in tokens or "sfreimport" in tokens:
             src = open(os.path.join(P, "SourceArt", "cb_build_world.py"), encoding="utf-8").read()
             src = src.replace("ONLY_MAPS = []", "ONLY_MAPS = %r" % (maps or ["__none__"]), 1)
             src = src.replace("REBUILD_MAPS = False", "REBUILD_MAPS = True", 1)
+            if "sfreimport" in tokens:
+                src = src.replace("REIMPORT_SKETCHFAB = False", "REIMPORT_SKETCHFAB = True", 1)
             exec(compile(src, "cb_build_world.py", "exec"), {"__name__": "cb_build_world"})
             if maps:
                 fix = os.path.join(P, "SourceArt", "cb_fix_materials.py")

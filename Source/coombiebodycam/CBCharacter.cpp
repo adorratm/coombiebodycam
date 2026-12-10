@@ -2376,12 +2376,20 @@ void ACBCharacter::SetPropMesh(bool bMag)
 
 void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, float SizeCm)
 {
-	UStaticMesh* M = CBProps::Load(Prop);
-	if (!M || !HeldGear || !GetWorld()) return;
-	HeldGear->SetStaticMesh(M);
+	const TArray<UStaticMesh*>& Parts = CBProps::LoadAll(Prop);
+	if (Parts.Num() == 0 || !HeldGear || !GetWorld()) return;
+	HeldGear->SetStaticMesh(Parts[0]);
 	HeldGear->EmptyOverrideMaterials();
+	// extra parts of multi-part props ride along as children
+	TArray<USceneComponent*> Old;
+	HeldGear->GetChildrenComponents(false, Old);
+	for (USceneComponent* C : Old) if (C) C->DestroyComponent();
+	CBProps::AddParts(HeldGear, Prop);
+	TArray<USceneComponent*> Kids;
+	HeldGear->GetChildrenComponents(false, Kids);
+	for (USceneComponent* C : Kids) if (UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(C)) { PC->SetCastShadow(false); PC->SetVisibility(true); }
 	// longest side of the model -> forward (held tools) or up (shield); centre of the bounds on the hold point
-	const FBox B = M->GetBoundingBox();
+	const FBox B = CBProps::Bounds(Prop);
 	const FVector Size = B.GetSize();
 	const int32 Ax = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : (Size.Y >= Size.Z ? 1 : 2);
 	FVector Local = FVector::ZeroVector; Local[Ax] = 1.f;
@@ -2395,7 +2403,7 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	HeldGearStart = GetWorld()->GetTimeSeconds();
 	HeldGearEnd = HeldGearStart + Duration;
 	HeldGear->SetRelativeTransform(HeldGearRest);
-	HeldGear->SetVisibility(true);
+	HeldGear->SetVisibility(true, true);
 	UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, Mode == 0 ? 0.7f : 0.9f);
 }
 
@@ -2409,7 +2417,7 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	if (MagMesh) MagMesh->SetHiddenInGame(bHideGun);
 	if (bOver)
 	{
-		HeldGear->SetVisibility(false);
+		HeldGear->SetVisibility(false, true);
 		return;
 	}
 	// raise in, lower out, a little sway / engine shake

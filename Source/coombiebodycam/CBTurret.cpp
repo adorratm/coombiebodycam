@@ -162,14 +162,15 @@ void ACBTurret::Build()
 	case ECBTurretStyle::Drone:
 	case ECBTurretStyle::Escort:
 	{
-		if (UStaticMesh* RD = CBProps::Load(TEXT("sf_recon_drone")))
+		if (UStaticMesh* RD = CBProps::LoadAll(TEXT("sf_recon_drone")).Num() > 0 ? CBProps::LoadAll(TEXT("sf_recon_drone"))[0] : nullptr)
 		{
 			// real quadcopter model (Sketchfab, CC BY) fitted to ~55 cm
 			UStaticMeshComponent* Q = Part(Head, RD, FVector::ZeroVector, FRotator::ZeroRotator, FVector(100.f), FLinearColor::White, 0.f, 0.f);
 			if (Q)
 			{
 				Q->EmptyOverrideMaterials();
-				const FBox BB = RD->GetBoundingBox();
+				CBProps::AddParts(Q, TEXT("sf_recon_drone"));
+				const FBox BB = CBProps::Bounds(TEXT("sf_recon_drone"));
 				const float S = 55.f / FMath::Max(1.f, BB.GetSize().GetMax());
 				Q->SetRelativeScale3D(FVector(S));
 				Q->SetRelativeLocation(-BB.GetCenter() * S);

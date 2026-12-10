@@ -15,6 +15,12 @@ namespace CBProps
 {
 	/** /Game/CB/Env/Props/<Name> (imported from SourceArt/PolyHaven/models/<Name>), null if missing. */
 	COOMBIEBODYCAM_API UStaticMesh* Load(const TCHAR* Name);
+	/** every static mesh of the prop folder (multi-part props share one origin), biggest first */
+	COOMBIEBODYCAM_API const TArray<UStaticMesh*>& LoadAll(const TCHAR* Name);
+	/** union bounds of all parts */
+	COOMBIEBODYCAM_API FBox Bounds(const TCHAR* Name);
+	/** put the other parts of Name on Main as child components (same transform) */
+	COOMBIEBODYCAM_API void AddParts(UStaticMeshComponent* Main, const TCHAR* Name);
 }
 
 UCLASS(NotPlaceable)

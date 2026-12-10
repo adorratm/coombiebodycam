@@ -10,6 +10,43 @@
 
 namespace CBProps
 {
+	const TArray<UStaticMesh*>& LoadAll(const TCHAR* Name)
+	{
+		static TMap<FString, TArray<UStaticMesh*>> Cache;
+		if (const TArray<UStaticMesh*>* C = Cache.Find(Name)) return *C;
+		TArray<UStaticMesh*> All;
+		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Assets;
+		AR.GetAssetsByPath(FName(*FString::Printf(TEXT("/Game/CB/Env/Props/%s"), Name)), Assets, true);
+		for (const FAssetData& D : Assets)
+			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset())) { M->AddToRoot(); All.Add(M); }
+		All.Sort([](const UStaticMesh& A, const UStaticMesh& B) { return A.GetBoundingBox().GetSize().Size() > B.GetBoundingBox().GetSize().Size(); });
+		return Cache.Add(Name, All);
+	}
+
+	FBox Bounds(const TCHAR* Name)
+	{
+		FBox B(ForceInit);
+		for (UStaticMesh* M : LoadAll(Name)) B += M->GetBoundingBox();
+		return B;
+	}
+
+	void AddParts(UStaticMeshComponent* Main, const TCHAR* Name)
+	{
+		if (!Main || !Main->GetOwner()) return;
+		const TArray<UStaticMesh*>& All = LoadAll(Name);
+		for (int32 i = 1; i < All.Num(); ++i)
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Main->GetOwner());
+			C->SetStaticMesh(All[i]);
+			C->SetupAttachment(Main);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(Main->CastShadow);
+			C->LightingChannels = Main->LightingChannels;
+			C->RegisterComponent();
+		}
+	}
+
 	UStaticMesh* Load(const TCHAR* Name)
 	{
 		static TMap<FString, UStaticMesh*> Cache;
@@ -62,9 +99,10 @@ ACBPropActor* ACBPropActor::Place(UWorld* World, const TCHAR* Name, const FVecto
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ACBPropActor* A = World->SpawnActor<ACBPropActor>(ACBPropActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), Ground), P);
 	if (!A) return nullptr;
-	const FBox B = M->GetBoundingBox();
+	const FBox B = CBProps::Bounds(Name).IsValid ? CBProps::Bounds(Name) : M->GetBoundingBox();
 	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
-	A->Mesh->SetStaticMesh(M);
+	A->Mesh->SetStaticMesh(CBProps::LoadAll(Name).Num() > 0 ? CBProps::LoadAll(Name)[0] : M);
+	CBProps::AddParts(A->Mesh, Name);
 	A->Mesh->SetWorldScale3D(FVector(S));
 	A->SetActorLocation(bAir ? Ground - B.GetCenter() * S : Ground - FVector(0.f, 0.f, B.Min.Z * S));
 	if (bBlock)
