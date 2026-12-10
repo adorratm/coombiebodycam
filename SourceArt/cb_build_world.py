@@ -548,13 +548,14 @@ def import_sketchfab():
             continue
         dest = ROOT + "/Env/Props/sf_" + safe_name(os.path.splitext(f)[0])
         statics = assets_in(dest, unreal.StaticMesh)
-        if REIMPORT_SKETCHFAB or len(statics) != 1:
-            # one combined static mesh per prop: clear split / skeletal leftovers of an older import
+        if REIMPORT_SKETCHFAB or assets_in(dest, unreal.SkeletalMesh):
+            # files are pre-baked static glTFs (transforms applied, skins dropped): clear older imports
             if eal.does_directory_exist(dest):
                 eal.delete_directory(dest)
             statics = []
         if not statics:
-            import_combined(os.path.join(folder, f), dest)
+            # parts share one origin; the game draws every static mesh of the folder together (CBProps)
+            import_files([os.path.join(folder, f)], dest)
         for m in assets_in(dest, unreal.StaticMesh):
             eal.save_loaded_asset(m)
     log("sketchfab props ready")
