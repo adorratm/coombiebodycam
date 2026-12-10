@@ -276,3 +276,218 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-10 | 6 | Elde tutulan ekipman (kalkan, alev makinesi, testere, taser, maske), uçan FPV dron ve helikopter, gerçek keşif dronu, C4, alev konisi, gaz maskesi ekranı, kanca ipi |
 | 2026-12-10 | 7 | Bina cephelerinde gerçek kepenk, klima, lamba, kamera |
 | 2026-12-10 | 9 | Editör içe aktarması bitti: Poly Haven 44 + Sketchfab 10 model + şarjör parçaları; City yeniden kuruldu; Mixamo 12 klip × 12 operatör. Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` (`city`, `nomaps`, `mixamo`, `py:<script>`). Son derleme başarılı, GitHub'a gönderildi |
+
+
+---
+---
+
+# TUR 2 — Oyun testi geri bildirimi (2026-12-10 akşam)
+
+> Kaynak: kullanıcının oyun testi + benim tespitlerim (🔎 ile işaretli).
+> Sıra: önce oynanışı bozanlar (B), sonra his/kalite (H), sonra içerik (İ).
+> Durum işaretleri yukarıdaki tabloyla aynı. Kota sıfırlanınca buradan devam edilecek.
+
+## Öncelik sırası (önerilen)
+1. **A10 Silah tutuşu + nişangah hatası** (her saniye görünüyor)
+2. **A11 Sesler** (reload / yetenek / hasar sesi gelmiyor, silahlar aynı sesi paylaşıyor)
+3. **A12 Gece aydınlatması** (hiçbir şey görünmüyor → test bile zor)
+4. **A13 Pompalı tek tek doldurma + iptal**
+5. **A15 Dünya: havada kalan alanlar, kapılar, takılma**
+6. **A14 Yetenek dengesi + atılma (dash) düzeltmesi**
+7. **A16 Araçlı yardımcılar (her karaktere özel, pasif + aktif)**
+8. **A17 Silah seçme çarkı (Tab)**
+9. **A18 Melee + V vuruş hissi**
+10. **A19 Zombi çeşitliliği, ısırma/tutma, hasar ve parçalanma**
+11. **A20 Karakter canlılığı: lobi pozları, topallama, acı sesleri**
+12. **A21 Yeni silah modelleri (M4 kalitesinde)**
+13. **A22 Benim tespitlerim (teknik borç)**
+
+---
+
+## AŞAMA 10 — Silah tutuşu: eller silahı kavramıyor
+**Sorun:** M4 kiti dışındaki her şeyde (tabanca, melee, yetenek silahları: testere, alev makinesi, taser, kalkan, ayrıca diğer tüfekler) silah elin üstünde/önünde duruyor, parmaklar kabzayı sarmıyor.
+**Kök neden (koddan):** M4'te silah ve kollar aynı yazılmış animasyonla geliyor (FP kit). Diğerlerinde silah kameraya göre konumlanıyor, eller ise IK ile "yaklaşık" bir noktaya çekiliyor. Kabza/el koruması noktaları (`CBGunHold::Make`) web modelinin kaba ölçülerinden tahmin ediliyor. Yetenek ekipmanı (`HeldGear`) ise elden tamamen bağımsız, kameraya yapıştırılmış.
+
+| # | İş | Dosya | Durum | Not |
+|---|---|---|---|---|
+| 10.1 | Her silah modeli için gerçek tutuş noktaları: kabza (sağ el), el koruması/şarjör yuvası (sol el), tetik parmağı. Silah başına elle ayarlı tablo (`weapon_grips.json`) | `SourceArt/Weapons/Parts/`, `CBGunHold.cpp` | ⏳ | Parçalara ayırma script'i bu noktaları otomatik önerip görselle doğrulayacak |
+| 10.2 | Silahı ele bağla, eli silaha değil: silah sağ el kemiğine soketlenir, kol IK'sı kameradan değil omuzdan çözülür (M4 kiti gibi) | `CBCharacter.cpp` (`UpdateFPArms`) | ⏳ | En büyük değişiklik; M4 davranışı referans |
+| 10.3 | Parmak pozu: kabzayı saran el pozu (tabanca / tüfek / melee / iki elli alet için 4 poz) — Mixamo "Rifle Idle"/"Pistol Idle"den parmak kemikleri alınacak | `CBAnimInstance.cpp` | ⏳ | Mixamo klipleri zaten indi |
+| 10.4 | Yetenek ekipmanı (`HeldGear`) da ele bağlansın: testere/alev makinesi iki elle, taser tek elle, kalkan sol ön kolda | `CBCharacter.cpp` | ⏳ | Model yönleri tek tek doğrulanacak |
+| 10.5 | Melee modelleri (sopa, pala, balta, balyoz, katana, satır) ele oturt + `MeleeRoll` ayarı | `CBCharacter.cpp` | ⏳ | |
+| 10.6 | Canlı ayar aracı: `cb.hand.*` konsol komutlarıyla bulunan değerleri JSON'a kaydeden `cb.hand.Save` | `CBGunHold.cpp` | ⏳ | Hızlı ince ayar için |
+| 10.7 | PIE kontrol listesi: 24 silah + 5 yetenek ekipmanı × (hip, ADS, koşu, reload) ekran görüntüsü | 👤 ekran slotu | ⏳ | |
+
+**Kabul:** Her silahta sağ elin parmakları kabzayı, sol el el korumasını görünür şekilde sarıyor; silah elden ayrık "uçmuyor".
+
+## AŞAMA 10B — Nişangah (ADS) geç beliriyor
+**Sorun:** M4 dışındaki bazı silahlarda sağ tık basılı tutunca önce kamera yakınlaşıyor, nişangah sonradan namlu ucuna doğru çiziliyor.
+**Olası kök neden:** ADS'de silah göz hizasına `AdsSightHeight` ile kayıyor ama FOV yakınlaşması silahtan hızlı; ayrıca bazı modellerde gez/arpacık yok, nişangah HUD'da çiziliyor ve geç görünür oluyor.
+
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 10B.1 | ADS geçişini senkronla: FOV yakınlaşması silahın göze gelmesiyle aynı eğride (şu an farklı hızlarda) | ⏳ | `AimSpeed` / FOV interp |
+| 10B.2 | Nişangah görünürlüğünü silah gözde **değilken** gizle, gözdeyken anında göster (fade 50 ms) | ⏳ | |
+| 10B.3 | Gez/arpacık veya optik olmayan modellere basit gerçek kırmızı nokta (red dot) optiği tak | ⏳ | Poly Haven/Sketchfab'dan red dot modeli |
+| 10B.4 | Hangi silahlarda olduğunu listele (PIE'de 24 silah) | 👤 | |
+
+## AŞAMA 11 — Sesler
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 11.1 | **Reload sesleri bazen gelmiyor:** M4 kitinde ses kendi animasyonuna bağlı, prosedürel yolda `Sound(stage)` sadece belirli zaman dilimlerinde çalıyor → anim notify / zaman tabanlı sağlam tetik | ⏳ | M4 dahil |
+| 11.2 | **Yetenek sesleri bazen gelmiyor:** her yeteneğe başlangıç + etki + bitiş sesi tablosu (`AbilitySounds`) | ⏳ | |
+| 11.3 | **Silah sesleri aynı:** veri tablosunda pompalının ses sınıfı bile `rifle`. Her silaha kendi atış sesi (yakın + uzak + kuyruk) + kendi kovan/fişek düşme sesi | ⏳ | Free Firearm Library'de 20+ farklı silah kaydı var; eşleşme tablosu |
+| 11.4 | Kovan düşme: zemine göre (beton, toprak, metal) + kalibre (9 mm, 5.56, 7.62, 12 cal fişek) | ⏳ | |
+| 11.5 | Yetenek silahlarına özgü sesler: testere (çalıştırma, rölanti, kesme döngüsü), alev makinesi (ateşleme, akış döngüsü), taser (tık-tık ark), dron pervanesi, helikopter rotoru, jet geçişi | ⏳ | CC0 kaynaklar: OpenGameArt, Freesound CC0 (👤 hesap gerekebilir) |
+| 11.6 | Melee: her silaha savurma (whoosh) + et / kemik / metal isabet sesi; balyoz ve sopa için tok ses | ⏳ | |
+| 11.7 | Oyuncu sesleri: hasar alma inlemesi (operatör cinsiyetine göre), az canda ağır nefes + kalp atışı, ölüm sesi | ⏳ | A20 ile ortak |
+
+## AŞAMA 12 — Gece aydınlatması ve görünürlük
+**Sorun:** Oyun gece geçiyor, etraf çok karanlık, hiçbir şey görünmüyor.
+
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 12.1 | Ay ışığı: düşük açılı, soğuk renkli yönlü ışık + gökyüzü ışığı. "Kör karanlık" yerine mavi-gri okunabilir gece | ⏳ | `CBAtmosphere.cpp` |
+| 12.2 | Otomatik pozlama (eye adaptation) aralığını gece için aç; minimum parlaklık tabanı | ⏳ | |
+| 12.3 | **Lumen + donanımsal ışın izleme (Hardware Ray Tracing):** global aydınlatma ve yansıma; RTX kartlarda "Ultra/Sinematik" grafik ayarında aç | ⏳ | Mevcut grafik ayarları menüsüne seçenek |
+| 12.4 | Ray traced / sanal gölge (VSM) ile fener gölgeleri: fener sadece aydınlatmasın, gölge de yapsın | ⏳ | |
+| 12.5 | Dünyada gerçek ışık kaynakları: sokak lambaları (bazıları titrek/bozuk), yanan araçlar, varil ateşi, bina pencerelerinde loş ışık, acil durum ışıkları | ⏳ | Harita script'i |
+| 12.6 | Fener: daha güçlü, daha geniş koni, hacimsel ışık; pil / ısınma (opsiyonel) | ⏳ | |
+| 12.7 | Gece görüş / termal sadece belli karakterlere (Ghost) yetenek olarak | ⏳ | |
+| 12.8 | Grafik ön ayarlarına göre performans ölçümü (Performans → Sinematik) | 👤 | |
+
+## AŞAMA 13 — Pompalı: tek tek doldurma ve iptal
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 13.1 | Her fişek takıldığı anda mermi sayısı +1 (şu an reload sonunda toplu ekleniyor) | ⏳ | `FinishReload` yerine fişek başına |
+| 13.2 | Doldururken ateş tuşu → doldurma kesilir, pompa çekilir (gerekirse), elde ne varsa atış | ⏳ | |
+| 13.3 | Otomatik pompalı (kutu şarjör) bundan etkilenmez | ⏳ | |
+| 13.4 | Keskin nişancı (sürgülü) için de aynı mantık opsiyonel: şarjörü olmayan modellerde tek tek | ⏳ | |
+
+## AŞAMA 14 — Yetenek dengesi + atılma (dash)
+**Sorun:** "Gerçekçi" yapınca bazı karakterlerin yetenekleri fazla pasif kaldı. Atılma (dash) olan yetenekler bozuk çalışıyor.
+
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 14.1 | **Dash yeniden yazımı:** şu an konum ışınlanıyor gibi (`DoDash`). Yerine: kısa süreli güçlü hız + yerçekimi kapalı süpürme, duvara çarpınca durma, yolundaki zombileri savurma, kamera eğimi + FOV darbesi | ⏳ | Breaker, Kasap, Şahin (kanca) |
+| 14.2 | Yetenek başına "his" puanı tablosu: hasar, kontrol, görsel şiddet, süre. Pasif kalanları (Avcı İşareti, Siper Al, Kan Hırsı, Adrenalin, Görmedin Beni gibi buff'lar) **görünür bir aksiyonla** güçlendir | ⏳ | Örn. Kan Hırsı: her vuruşta kan sıçraması + vuruş başına can çalma; Siper Al: ekibin önüne gerçek kalkan duvarı |
+| 14.3 | Seviye 1 ve 5 arasındaki farkı görünür yap (yarıçap, süre, ek efekt) | ⏳ | |
+| 14.4 | Bekleme süreleri yeniden: güçlü ama sık kullanılabilir yetenekler | ⏳ | `CBAbilityData.cpp` |
+| 14.5 | Her karakterin 3 yeteneğinde en az 1 "ekranı dolduran" an olsun (patlama, araç, büyük alan) | ⏳ | A16 ile birlikte |
+
+## AŞAMA 15 — Dünya: havada kalan alanlar, kapılar, takılma
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 15.1 | **Havada kalan zemin/objeler:** her harita için zemin sondası — altında zemin olmayan parçaları bul, ya indir ya sil (`cb_ground_probe.py` genişletilecek) | ⏳ | City dışındaki 19 harita yeniden kurulmalı |
+| 15.2 | **Bina içleri:** binalar şu an içi boş kabuk ve çarpışmasız/delik — giriş kapısı olan binalara gerçek iç hacim (en azından zemin katı), duvar çarpışması | ⏳ | `op_building` |
+| 15.3 | **Açılır kapılar:** F ile aç/kapat (menteşeli, animasyonlu), kilitli olanlar kırılabilir | ⏳ | Yeni `ACBDoor` sınıfı |
+| 15.4 | Zombiler kapı açamaz ama **kırabilir** (kapının canı var, vurma sesi + kapı sallanması), açık bırakılan kapıdan girer. Navmesh kapıya göre dinamik | ⏳ | NavMesh dinamik modifier |
+| 15.5 | Oyuncu ve zombi duvarlardan geçemesin (çarpışma denetimi script'i) | ⏳ | |
+| 15.6 | **Takılma:** üzerinden atlanabilecek yükseklikteki (≤ 45 cm) eşyalar: "step up" yüksekliği + otomatik tırmanma (vault) — alçak engelin önünde Space = üstünden geç | ⏳ | CharacterMovement `MaxStepHeight` + vault |
+| 15.7 | Küçük eşyalarda (çöp, teneke, kasa) çarpışmayı kapat veya basit kutuya çevir (karmaşık çarpışma takılmaya yol açıyor) | ⏳ | `ensure_collision` |
+| 15.8 | Her harita için kabul turu: havada obje yok, içinden geçilen duvar yok, takılan eşya yok | 👤 | 20 harita |
+
+## AŞAMA 16 — Araçlı yardımcılar: her karaktere özel, hem pasif hem aktif
+**Sorun:** B tuşu destekleri (jet, helikopter, SİHA, ilaçlama uçağı, dolmuş, trafo, topçu) birçok karakterde tekrar ediyor; araçlar gökyüzünde görünmüyor (jet gelip bombalayıp gitmiyor); dolmuş kötü çalışıyor.
+**Hedef:** Her karakterin **kendine özgü bir aracı / ekibi** var. **Pasif:** araç belli aralıklarla kendiliğinden yardım eder (devriye, tarama, ikmal). **Aktif (B):** araç gelir, büyük ve görünür bir iş yapar, gider. Hepsi gerçek model + hareket animasyonu (tekerlek dönmesi, rotor, kapı açılması) + kendi sesi.
+
+| Karakter | Pasif (sürekli) | Aktif (B) | Model ihtiyacı | Durum |
+|---|---|---|---|---|
+| **Warden** (gunner) | 2 saldırı helikopteri tepesinde devriye atar, arada bir yakın zombileri kısa tarar | 2 helikopter işaretlenen alanın **çift şeridini** tarayarak geçer (web COOMBIE'deki gibi) | Saldırı helikopteri ×2 (UH-1 var, AH-1 tipi aranacak) | ⏳ |
+| **Ironclad** (assault) | Her ~60 sn zırhlı araç yakındaki yoldan geçip yolundakileri ezer | **Zırhlı araç (MRAP)** gelir, 25–30 sn yanında durur; tepesindeki makineli nişancı yardımcı ateş eder, sonra gider | MRAP / zırhlı personel taşıyıcı | ⏳ |
+| **Reis** (commander) | Pikap çevrede devriye gezer, kornasıyla zombileri kendine çeker | **Kasalı pikap (technical)** gelir; kasadaki ağır makineli ile 1–2 dk yanında kalır, sonra gider | Toyota tipi pikap + kasa üstü makineli | ⏳ |
+| **Kasap** (butcher) | Ezilen/öldürülen zombilerden "et" toplayıp ara sıra can verir | **Biçerdöver** gelir, önündeki zombileri biçerek/ezerek alanı süpürür, gider | Biçerdöver (tamburu dönen) | ⏳ |
+| **Breaker** (breacher) | Dolmuş arada bir kornayla geçip zombileri dağıtır | **Dolmuş** (Türk minibüsü) yeniden yazılır: sürgülü kapı açılır, içindeki ekip ateş eder, sonra zombileri ezerek gider | Minibüs | ⏳ |
+| **Şahin** (pilot) | İHA sürekli tepede, zombileri işaretler (işaretliye ek hasar) | **SİHA** gelir, işaretli 4 hedefe füze atar | Silahlı İHA (marka olmadan) | ⏳ |
+| **Ghost** (marksman) | Termal dron arada bir yakındaki gizli zombileri (Stalker) görünür yapar | **Çatıya keskin nişancı ekibi** iner (helikopterden ip), 30 sn kafa avlar | Nişancı + çatı işareti | ⏳ |
+| **Spark** (engineer) | Seyyar jeneratörlü sokak lambaları yakar (gece görünürlüğü, A12 ile) | **Elektrik arıza aracı** (sepetli kamyon) gelir, yüksek gerilim hattı çeker → alan elektriklenir | Sepetli kamyon | ⏳ |
+| **Tox** (chemical) | İlaçlama kamyoneti çevrede sis yayar, içindeki zombiler yavaşlar | **İlaçlama uçağı** alçaktan geçip zehir şeridi bırakır (şu an görünmüyor → görünür olacak) | Tarım uçağı | ⏳ |
+| **Cadı** (field doctor) | Ambulans siren çalarak geçerken ekibi biraz iyileştirir | **Ambulans** gelir, arka kapılar açılır, ekibi iyileştirir, düşenleri kaldırır, sağlık çantası bırakır | Ambulans | ⏳ |
+| **Havoc** (demolisher) | Yanan zombilerin ateşi yayılır, itfaiye merdiveninden gözcü işaret eder | **İtfaiye aracı** gelir, tazyikli su topuyla zombileri iter/düşürür (ya da alev topu) | İtfaiye kamyonu | ⏳ |
+| **Valkyrie** (medic) | İkmal dronu arada bir yanına sağlık kiti bırakır | **Tıbbi tahliye helikopteri** iner, düşenleri kaldırır, ikmal kasası bırakır | Sağlık helikopteri | ⏳ |
+
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 16.1 | `ACBVehicleAssist` sınıfı: rota (spline) üzerinde gelme → bekleme/çalışma → gitme; tekerlek/rotor dönmesi; kapı açılma; sürücü/nişancı; hasar kutusu (ezme) | ⏳ | `CBSupport` yerine |
+| 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | ⏳ | |
+| 16.3 | Jet / topçu gibi gökyüzü destekleri **görünür** olsun: jet gerçek modelle alçaktan girer, bombalar, çıkar; ses Doppler | ⏳ | Mevcut destekler korunur, karaktere özel olanlar eklenir |
+| 16.4 | Modeller: Sketchfab CC0/CC BY araçlar (MRAP, pikap, biçerdöver, minibüs, sepetli kamyon, tarım uçağı, ambulans, itfaiye, saldırı helikopteri, İHA). Parçalı (tekerlek, rotor ayrı) olanlar tercih | ⏳ | 👤 Sketchfab oturumu açık olmalı |
+| 16.5 | Araç sesleri: motor, rotor, korna, siren, frenler | ⏳ | |
+| 16.6 | Co-op: araç çağrısı herkes için aynı yerde/zamanda (sunucu yetkili) | ⏳ | |
+
+## AŞAMA 17 — Silah seçme çarkı (Tab)
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | ⏳ | Slate, `CBHUD` |
+| 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | ⏳ | |
+| 17.3 | Menü açıkken oyun yavaşlar (tek oyunculuda), co-op'ta yavaşlamaz | ⏳ | |
+| 17.4 | Tekerlek tek başına silah değiştirmesin (ayarlardan açılabilir), 1-2-3 kısayolları kalsın mı? (1/2/3 şu an yetenek) | ⏳ | Kontroller menüsünde seçenek |
+| 17.5 | Gamepad: sağ omuz tuşu basılı + sağ çubuk | ⏳ | |
+
+## AŞAMA 18 — Melee ve V vuruşu: his ve etki
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 18.1 | Vuruşta **hit-stop** (vuran tarafta 60–90 ms yavaşlama, sadece yerel) + kamera sarsıntısı + silahın zombide "takılması" | ⏳ | |
+| 18.2 | Zombi tepkisi: vuruş yönüne göre sendeleme animasyonu (soldan/sağdan/önden), ağır vuruşta yere düşme, sopa/balyozda geri savrulma | ⏳ | A19 ile ortak |
+| 18.3 | Efekt: kan sıçraması yönlü, kesici silahta yara izi (decal), kafaya ağır vuruşta parçalanma şansı | ⏳ | |
+| 18.4 | V: dirsek/dipçik FP animasyonu yeniden — kol gerçekten ileri çıksın, temas anında ekran darbesi; zombi 1–2 m geri itilsin ve 0,8 sn sersemlesin; arkadakileri de devirsin | ⏳ | Şu an "çok kötü ve işlevsiz" |
+| 18.5 | Mixamo tam vücut klipleri FP kollara da uygulansın (sadece üst gövde) | ⏳ | |
+
+## AŞAMA 19 — Zombiler: çeşitlilik, tutma/ısırma, hasar, parçalanma
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 19.1 | Model çeşitliliği: şu an 3 Mixamo karakteri var → en az 10 farklı görünüm (polis, asker, sivil, işçi, doktor, itfaiyeci, kadın/erkek, şişman/zayıf) + renk/kir/kan varyasyonu | ⏳ | Mixamo karakterleri 👤 (oturum açık) |
+| 19.2 | Tipe özgü hareket: Runner koşar, Crawler sürünür, Tank ağır yürür, Stalker eğilerek gizlenir, Screamer çığlık atar | ⏳ | Mixamo zombi klipleri (Running Crawl, Mutant Run vb. zaten var) |
+| 19.3 | Saldırı çeşitliliği: tırmalama, ısırma, itme, atılma, tekmeleme (en az 4 klip, rastgele) | ⏳ | |
+| 19.4 | **Tutup ısırma:** yakındaki zombilerden yalnızca biri, düşük ve şansa bağlı bir olasılıkla oyuncuyu yakalar. Ekran sarsılır, kamera zombiye döner. Oyuncu tuşa art arda basarak kurtulur (QTE). Bu sırada diğer zombiler saldıramaz. Kurtulamazsa ağır hasar; Kasap/Ironclad gibi güçlü karakterler daha hızlı kurtulur | ⏳ | Mixamo "Zombie Biting", "Zombie Neck Bite" klipleri var |
+| 19.5 | Hasar tepkileri: vurulan bölgeye göre (kafa, gövde, bacak) — bacaktan vurulan topallar/düşer, kol kopunca tek kolla saldırır | ⏳ | |
+| 19.6 | Parçalanma: kol/bacak/kafa kopması + kesik yerde kan/et dokusu, sürünen gövde; ağır silahlarda (pompalı, balyoz) daha sık | ⏳ | Mevcut kopma sistemi var, görsel kalitesi artırılacak |
+| 19.7 | Yeni yetenekler: kapı kıran Tank, duvardan tırmanan Runner, ölüleri kaldıran Screamer, oyuncuyu tutup sürükleyen Hooker (web'deki gibi) | ⏳ | |
+| 19.8 | Ses çeşitliliği: tipe göre hırıltı, saldırı çığlığı, ölüm sesi | ⏳ | |
+
+## AŞAMA 20 — Karakter canlılığı ve animasyon (ciddi animasyon çalışması)
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 20.1 | **Lobi pozları:** her operatöre kişiliğine uygun bekleme pozu ve silah tutuşu — biri tüfeği tek elle yukarı kaldırır, biri iki eliyle omzunun üstünde/başının arkasında tutar, biri yere dayar, biri tabancayı kılıfa sokup çıkarır | ⏳ | Mixamo: "Rifle Idle Looking Around", "Standing Taunt", "Military Salute" vb. |
+| 20.2 | Lobide boşta küçük hareketler: etrafa bakma, silahı kontrol etme, ayak değiştirme, esneme (rastgele sırayla) | ⏳ | |
+| 20.3 | Seçimde karakter tanıtım animasyonu (operatör değişince kısa giriş hareketi) | ⏳ | |
+| 20.4 | **Az canda topallama:** can %35'in altında → yavaşlama + kamera sallanması + topallama ritmi (adım sesleri düzensiz) | ⏳ | |
+| 20.5 | Hasar alınca ses (cinsiyete göre inleme), az canda ağır nefes, kalp atışı | ⏳ | A11.7 |
+| 20.6 | Co-op'ta diğer oyuncular tam vücut: koşma, nişan, reload, yetenek animasyonları | ⏳ | |
+| 20.7 | FP vücut: aşağı bakınca bacaklar/ayaklar görünsün (bodycam) | ⏳ | |
+
+## AŞAMA 21 — Silah modelleri (M4 kalitesinde)
+**Sorun:** M4 harika (gerçek FP kiti: kendi kolları + animasyonları). Diğer silahlar düşük poligonlu "flat gun" seti — yetersiz.
+
+| # | İş | Durum | Not |
+|---|---|---|---|
+| 21.1 | Her silah sınıfı için M4 kalitesinde model: tabanca (Glock/Beretta tipi), SMG (MP5 tipi), pompalı (Remington 870 tipi), otomatik pompalı, keskin nişancı (sürgülü), LMG, AK tipi tüfek | ⏳ | Sketchfab CC BY / Fab ücretsiz paketler; ayrı şarjör ve sürgülü olanlar tercih |
+| 21.2 | Mümkünse FP kollu kitler (M4 gibi kendi animasyonlarıyla) | ⏳ | |
+| 21.3 | **M4 reload animasyonu kötü** → M4 kitinin reload'u yerine Mixamo/kendi prosedürel reload'umuzu (şarjör düşme dahil) kullan veya iyileştir | ⏳ | |
+| 21.4 | Melee modelleri: kaliteli bıçak (Ka-Bar indirildi ama paket çoklu bıçak içeriyor → tekini ayır), satır | ⏳ | |
+| 21.5 | Yetenek silahları: testere/alev makinesi FP tutuşa uygun konumlandırılsın (A10.4) | ⏳ | |
+
+## AŞAMA 22 — 🔎 Benim tespitlerim (teknik borç ve riskler)
+| # | Tespit | Durum | Not |
+|---|---|---|---|
+| 22.1 | 🔎 Çam ağaçları çok detaylı (ağaç başına ~7 milyon üçgen) → FPS düşüşü riski; Nanite foliage ayarı veya daha düşük çözünürlüklü varyant | ⏳ | |
+| 22.2 | 🔎 City haritasında ~53.000 ayrı aktör var (her pencere, bant, direk ayrı) → birleştirme (merge/HISM) ile çizim çağrısı azaltılmalı | ⏳ | Performans |
+| 22.3 | 🔎 City dışındaki 19 harita yeni gerçekçilik geçişiyle yeniden kurulmadı (ağaç, çuval, cephe detayları) | ⏳ | `echo <harita> > Saved/cb_run_build.flag` (editör açıkken) |
+| 22.4 | 🔎 Elde tutulan yetenek ekipmanlarının (kalkan, alev makinesi, testere, taser, maske) yönü otomatik hesaplanıyor, oyunda doğrulanmadı | ⏳ | A10.4 |
+| 22.5 | 🔎 3 silahın şarjör ayrımı kusurlu (`rifle_battle_west`, `smg_compact_east`, `sniper_rifle_east`) | ⏳ | A21 ile yeni modeller gelince çözülür |
+| 22.6 | 🔎 LMG arketipinin kendi modeli yok (tüfek modelini kullanıyor) | ⏳ | A21 |
+| 22.7 | 🔎 Ses tıkanması (occlusion) yok: duvar arkasındaki zombi de aynı yükseklikte duyuluyor | ⏳ | |
+| 22.8 | 🔎 Ayak sesleri zemine göre değişmiyor (beton, toprak, metal, su) | ⏳ | |
+| 22.9 | 🔎 Tuş atama / kontroller menüsü yok (Tab çarkı ve tekerlek tercihi için gerekli) | ⏳ | A17.4 |
+| 22.10 | 🔎 Co-op'ta yeni sistemler (şarjör düşmesi, elde ekipman, araçlar) ağ üzerinden eşitlenmiyor | ⏳ | |
+| 22.11 | 🔎 Bilgisayardaki git deposu GitHub ile aynı içerikte ama commit kimlikleri farklı (GitHub Desktop'ta "Reset to origin/main" ile düzelir) | 👤 | |
+| 22.12 | 🔎 Önce/sonra karşılaştırma ekran görüntüleri hiç alınmadı (Aşama 0.4 / 9.3) | ⏳ | |
+| 22.13 | 🔎 UE uyarısı: `IncludeOrderVersion` eski (Unreal5_6) → 5.8'e geçirilmeli | ⏳ | `coombiebodycamEditor.Target.cs` |
+| 22.14 | 🔎 Yetenek nişan halkası (renkli disk) hâlâ duruyor — sadece nişan alırken, kabul edilebilir ama daha ince/gerçekçi bir işaretleyici (lazer nokta / tebeşir halkası) olabilir | ⏳ | |
+| 22.15 | 🔎 HUD'da yetenek ikonları yok (sadece isim); Tab çarkıyla birlikte ikon seti | ⏳ | |
+
+## Çalışma notu (kota sıfırlanınca)
+- Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` içine `city` / `nomaps` / `mixamo` / `py:<script>` yaz → editör 3 sn içinde çalıştırır, sonuç `Saved/cb_run_build.log`.
+- C++ değişikliği → editör kapalıyken VS'de "Start Without Debugging" (derler + açar).
+- Sketchfab / Mixamo indirmeleri built-in browser oturumuyla yapılıyor (oturumlar açık kalıyor).
+- Her aşama bitince bu dosyada durum + değişiklik günlüğü güncellenir, sonra GitHub'a gönderilir.
