@@ -28,7 +28,12 @@ public:
 	/** one-shot gesture (cast / shout / reload) when something is picked */
 	void PlayGesture(const TCHAR* ClipId);
 	/** mouse drag in the stage area turns the model */
-	void AddSpin(float Degrees) { SpinVel += Degrees; }
+	void AddSpin(float Degrees) { SpinVel += Degrees; MarkUserInput(); }
+	/** mouse drag (pixels): turns 1:1 while held, keeps the fling speed on release */
+	void DragSpin(float DeltaPx);
+	/** mouse wheel: closer / wider framing */
+	void AddZoom(float Steps);
+	void MarkUserInput();
 	void FrameCamera();
 	/** Runtime studio walls \u2014 survives Live Coding (no new UPROPERTY layout). */
 	void EnsureStudioBooth();
@@ -49,6 +54,9 @@ private:
 	FString CurrentGun;
 	float Yaw = 0.f;
 	float SpinVel = 0.f;
+	float LastUserInput = -100.f;
+	float AutoSpin = 0.f;
+	float ZoomFov = 40.f;
 	float GestureEnd = 0.f;
 	int32 ReframeLeft = 0;
 	bool bFaceLocked = false;

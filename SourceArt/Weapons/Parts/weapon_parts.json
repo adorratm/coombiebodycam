@@ -1,0 +1,262 @@
+{
+ "pistol_compact_east": {
+  "reload": "pistol_mag",
+  "magFaces": 44,
+  "magMinM": [
+   -0.011,
+   -0.0379,
+   -0.0203
+  ],
+  "magMaxM": [
+   0.011,
+   0.055,
+   0.022
+  ]
+ },
+ "pistol_compact_west": {
+  "reload": "pistol_mag",
+  "magFaces": 16,
+  "magMinM": [
+   -0.0116,
+   -0.0407,
+   -0.0221
+  ],
+  "magMaxM": [
+   0.0116,
+   0.0503,
+   0.0273
+  ]
+ },
+ "pistol_full_east": {
+  "reload": "pistol_mag",
+  "magFaces": 14,
+  "magMinM": [
+   -0.0107,
+   -0.0449,
+   -0.0127
+  ],
+  "magMaxM": [
+   0.0113,
+   0.0445,
+   0.0244
+  ]
+ },
+ "pistol_full_west": {
+  "reload": "pistol_mag",
+  "magFaces": 22,
+  "magMinM": [
+   -0.0108,
+   -0.0456,
+   -0.0211
+  ],
+  "magMaxM": [
+   0.0112,
+   0.0469,
+   0.0302
+  ]
+ },
+ "rifle_assault_east": {
+  "reload": "box_mag",
+  "magFaces": 163,
+  "magMinM": [
+   -0.017,
+   -0.1006,
+   0.0844
+  ],
+  "magMaxM": [
+   0.0166,
+   0.0916,
+   0.2141
+  ]
+ },
+ "rifle_assault_west": {
+  "reload": "box_mag",
+  "magFaces": 192,
+  "magMinM": [
+   -0.014,
+   -0.0765,
+   0.0284
+  ],
+  "magMaxM": [
+   0.014,
+   0.0624,
+   0.1093
+  ]
+ },
+ "rifle_battle_east": {
+  "reload": "box_mag",
+  "magFaces": 154,
+  "magMinM": [
+   -0.016,
+   -0.0917,
+   0.0655
+  ],
+  "magMaxM": [
+   0.0148,
+   0.0736,
+   0.1918
+  ]
+ },
+ "rifle_battle_west": {
+  "reload": "box_mag",
+  "magFaces": 141,
+  "magMinM": [
+   -0.0198,
+   -0.0776,
+   0.0293
+  ],
+  "magMaxM": [
+   0.0193,
+   0.079,
+   0.1163
+  ]
+ },
+ "shotgun_auto_east": {
+  "reload": "box_mag",
+  "magFaces": 552,
+  "magMinM": [
+   -0.0286,
+   -0.1069,
+   0.1033
+  ],
+  "magMaxM": [
+   0.0296,
+   0.0964,
+   0.2265
+  ]
+ },
+ "shotgun_auto_west": {
+  "reload": "box_mag",
+  "magFaces": 211,
+  "magMinM": [
+   -0.093,
+   -0.0967,
+   0.0635
+  ],
+  "magMaxM": [
+   0.0943,
+   0.1003,
+   0.1566
+  ]
+ },
+ "shotgun_pump_east": {
+  "reload": "tube_shells",
+  "magFaces": 0
+ },
+ "shotgun_pump_west": {
+  "reload": "tube_shells",
+  "magFaces": 0
+ },
+ "smg_compact_east": {
+  "reload": "box_mag",
+  "magFaces": 74,
+  "magMinM": [
+   -0.0123,
+   -0.0744,
+   0.1135
+  ],
+  "magMaxM": [
+   0.0131,
+   0.0995,
+   0.1536
+  ]
+ },
+ "smg_compact_west": {
+  "reload": "box_mag",
+  "magFaces": 56,
+  "magMinM": [
+   -0.0147,
+   -0.064,
+   -0.0042
+  ],
+  "magMaxM": [
+   0.0145,
+   0.0852,
+   0.0417
+  ]
+ },
+ "smg_full_east": {
+  "reload": "box_mag",
+  "magFaces": 118,
+  "magMinM": [
+   -0.0144,
+   -0.1008,
+   0.1055
+  ],
+  "magMaxM": [
+   0.0144,
+   0.0659,
+   0.189
+  ]
+ },
+ "smg_full_west": {
+  "reload": "box_mag",
+  "magFaces": 75,
+  "magMinM": [
+   -0.0139,
+   -0.093,
+   0.0986
+  ],
+  "magMaxM": [
+   0.0138,
+   0.0917,
+   0.1572
+  ]
+ },
+ "sniper_material_east": {
+  "reload": "box_mag",
+  "magFaces": 95,
+  "magMinM": [
+   -0.0254,
+   -0.0625,
+   -0.2153
+  ],
+  "magMaxM": [
+   0.0252,
+   0.0489,
+   -0.0549
+  ]
+ },
+ "sniper_material_west": {
+  "reload": "box_mag",
+  "magFaces": 126,
+  "magMinM": [
+   -0.0273,
+   -0.08,
+   -0.0081
+  ],
+  "magMaxM": [
+   0.029,
+   0.0802,
+   0.1606
+  ]
+ },
+ "sniper_rifle_east": {
+  "reload": "box_mag_bolt",
+  "magFaces": 46,
+  "magMinM": [
+   -0.018,
+   -0.0522,
+   0.0438
+  ],
+  "magMaxM": [
+   0.0181,
+   0.0673,
+   0.1415
+  ]
+ },
+ "sniper_rifle_west": {
+  "reload": "box_mag_bolt",
+  "magFaces": 82,
+  "magMinM": [
+   -0.0202,
+   -0.0336,
+   0.0039
+  ],
+  "magMaxM": [
+   0.0206,
+   0.0134,
+   0.111
+  ]
+ }
+}

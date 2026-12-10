@@ -1,4 +1,5 @@
 #include "CBInteractable.h"
+#include "CBPropActor.h"
 
 #include "CBAudio.h"
 #include "CBCharacter.h"
@@ -72,8 +73,106 @@ UStaticMeshComponent* ACBInteractable::Part(UStaticMesh* M, const FVector& Loc, 
 	return C;
 }
 
+UStaticMeshComponent* ACBInteractable::Real(const TCHAR* Name, const FVector& Loc, float Yaw, float SizeCm, bool bCollide)
+{
+	UStaticMesh* M = CBProps::Load(Name);
+	if (!M) return nullptr;
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(M);
+	C->SetupAttachment(Root);
+	const FBox B = M->GetBoundingBox();
+	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
+	C->SetRelativeScale3D(FVector(S));
+	C->SetRelativeRotation(FRotator(0.f, Yaw, 0.f));
+	C->SetRelativeLocation(Loc - FVector(0.f, 0.f, B.Min.Z * S));
+	C->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	C->SetCollisionResponseToAllChannels(ECR_Block);
+	C->SetCanEverAffectNavigation(false);
+	C->RegisterComponent();
+	return C;
+}
+
 void ACBInteractable::Build()
 {
+	// real props first (SourceArt/PolyHaven); the old primitive builds below stay as a fallback when they are not imported
+	{
+		bool bReal = false;
+		FLinearColor RealGlow(1.f, 0.85f, 0.5f);
+		switch (Kind)
+		{
+		case ECBInteractKind::Crate:
+			bReal = Real(TEXT("wooden_military_crate"), FVector::ZeroVector, 0.f, 110.f) != nullptr;
+			break;
+		case ECBInteractKind::Ammo:
+			if (Real(TEXT("old_military_crate"), FVector::ZeroVector, 0.f, 120.f))
+			{
+				bReal = true;
+				const float Top = 46.f;
+				for (int32 i = 0; i < 3; ++i) Real(TEXT("ammo_box"), FVector(-35.f + i * 35.f, FMath::FRandRange(-6.f, 6.f), Top), FMath::FRandRange(-8.f, 8.f), 42.f, false);
+			}
+			RealGlow = FLinearColor(1.f, 0.7f, 0.25f);
+			break;
+		case ECBInteractKind::Medic:
+			if (Real(TEXT("wooden_crate_01"), FVector::ZeroVector, 0.f, 75.f))
+			{
+				bReal = true;
+				Real(TEXT("medical_box"), FVector(0.f, 0.f, 62.f), 15.f, 48.f, false);
+			}
+			RealGlow = FLinearColor(0.6f, 1.f, 0.7f);
+			break;
+		case ECBInteractKind::Weapon:
+			bReal = Real(TEXT("old_military_crate"), FVector::ZeroVector, 90.f, 140.f) != nullptr;
+			RealGlow = FLinearColor(0.6f, 0.75f, 1.f);
+			break;
+		case ECBInteractKind::Generator:
+			if (Real(TEXT("portable_generator"), FVector::ZeroVector, 0.f, 120.f))
+			{
+				bReal = true;
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const float A = i * 2.1f;
+					const FVector P(FMath::Cos(A) * 420.f, FMath::Sin(A) * 420.f, 0.f);
+					Real(TEXT("flood_lights"), P, FMath::RadiansToDegrees(A) + 180.f, 320.f);
+					UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+					L->SetupAttachment(Root);
+					L->SetRelativeLocation(P + FVector(0, 0, 290));
+					L->SetIntensityUnits(ELightUnits::Candelas);
+					L->SetIntensity(0.f);
+					L->SetAttenuationRadius(1400.f);
+					L->SetLightColor(FLinearColor(1.f, 0.9f, 0.75f));
+					L->SetCastShadows(false);
+					L->RegisterComponent();
+					Lamps.Add(L);
+				}
+			}
+			RealGlow = FLinearColor(1.f, 0.6f, 0.15f);
+			break;
+		case ECBInteractKind::Radio:
+			if (Real(TEXT("wooden_military_crate"), FVector::ZeroVector, 0.f, 75.f))
+			{
+				bReal = true;
+				Real(TEXT("vintage_radio_transceiver"), FVector(0.f, 0.f, 44.f), 10.f, 45.f, false);
+				Part(IShape(TEXT("Cylinder")), FVector(14, 10, 150), FRotator::ZeroRotator, FVector(0.012f, 0.012f, 1.6f), FLinearColor(0.02f, 0.02f, 0.02f), false);
+			}
+			RealGlow = FLinearColor(1.f, 0.3f, 0.2f);
+			break;
+		}
+		if (bReal)
+		{
+			// soft cue light so the object reads as usable in the dark (not a coloured beacon)
+			Glow = NewObject<UPointLightComponent>(this);
+			Glow->SetupAttachment(Root);
+			Glow->SetRelativeLocation(FVector(0, 0, 110));
+			Glow->SetIntensityUnits(ELightUnits::Candelas);
+			Glow->SetIntensity(7.f);
+			Glow->SetAttenuationRadius(220.f);
+			Glow->SetLightColor(RealGlow);
+			Glow->SetCastShadows(false);
+			Glow->RegisterComponent();
+			return;
+		}
+	}
+
 	UStaticMesh* Cube = IShape(TEXT("Cube"));
 	UStaticMesh* Cyl = IShape(TEXT("Cylinder"));
 	const FLinearColor Olive(0.07f, 0.08f, 0.045f), Dark(0.02f, 0.02f, 0.02f), Steel(0.12f, 0.12f, 0.13f);

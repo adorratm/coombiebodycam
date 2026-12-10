@@ -123,6 +123,13 @@ void ACBHUD::DrawHUD()
 		DrawShadowed(FString::Printf(TEXT("%d"), FMath::CeilToInt(Player->GetHealth())), BX, BY, HpCol, Medium, 1.1f * UI);
 		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f), BX, BY + 26.f * UI, W, 5.f * UI);
 		DrawRect(HpCol, BX, BY + 26.f * UI, W * HpF, 5.f * UI);
+		// stamina (melee / V): thin line under the health bar, only while not full
+		const float StF = Player->GetStamina() / 100.f;
+		if (StF < 0.999f)
+		{
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.08f), BX, BY + 33.f * UI, W, 2.f * UI);
+			DrawRect(StF < 0.25f ? FLinearColor(1.f, 0.55f, 0.2f, 0.9f) : FLinearColor(0.55f, 0.85f, 1.f, 0.8f), BX, BY + 33.f * UI, W * StF, 2.f * UI);
+		}
 		DrawShadowed(FString::Printf(TEXT("SV %d"), GM->GetLevel()), BX, BY + 38.f * UI, FLinearColor(1.f, 0.75f, 0.25f, 0.95f), Small, 1.15f * UI);
 		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.1f), BX + 50.f * UI, BY + 45.f * UI, W - 50.f * UI, 3.f * UI);
 		DrawRect(FLinearColor(1.f, 0.75f, 0.25f, 0.9f), BX + 50.f * UI, BY + 45.f * UI, (W - 50.f * UI) * GM->GetXpFraction(), 3.f * UI);
@@ -207,8 +214,13 @@ void ACBHUD::DrawHUD()
 
 		if (Player->Abilities->IsAiming())
 		{
+			const FCBAbilityDef& AD = Player->Abilities->GetDef(Player->Abilities->GetAimSlot());
+			DrawCentered(AD.Name.ToUpper(), SX * 0.5f, SY * 0.5f + 62.f * UI, FLinearColor(AD.Color.R, AD.Color.G, AD.Color.B, 1.f), Medium, 1.f * UI);
+			DrawCentered(AD.Desc, SX * 0.5f, SY * 0.5f + 86.f * UI, FLinearColor(1.f, 1.f, 1.f, 0.85f), Small, 1.05f * UI);
 			DrawCentered(TEXT("hedefi fareyle se\u00E7  //  BIRAK ya da SOL TIK: at  //  SA\u011E TIK: iptal"), SX * 0.5f, SY * 0.5f + 40.f * UI, FLinearColor(1.f, 1.f, 1.f, 0.75f), Small, 1.1f * UI);
 		}
+		const FString ZoneHint = Player->Abilities->GetZoneHint(Player->GetActorLocation());
+		if (!ZoneHint.IsEmpty()) DrawCentered(ZoneHint, SX * 0.5f, SY * 0.5f + 120.f * UI, FLinearColor(1.f, 0.95f, 0.8f, 0.8f), Small, 1.05f * UI);
 		// active buffs (defensive ones show their damage reduction)
 		TArray<TTuple<FString, float, FLinearColor>> Active;
 		Player->Abilities->GetActiveBuffs(Active);

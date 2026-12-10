@@ -33,6 +33,8 @@ public:
 
 private:
 	void Build();
+	/** real Poly Haven prop fitted to SizeCm (largest side), base at Loc.Z; null if not imported */
+	UStaticMeshComponent* Real(const TCHAR* Name, const FVector& Loc, float Yaw, float SizeCm, bool bCollide = true);
 	UStaticMeshComponent* Part(UStaticMesh* M, const FVector& Loc, const FRotator& Rot, const FVector& ScaleM, const FLinearColor& Color, bool bCollide = true);
 
 	UPROPERTY() TObjectPtr<USceneComponent> Root;

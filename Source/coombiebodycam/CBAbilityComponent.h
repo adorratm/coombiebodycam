@@ -29,6 +29,8 @@ public:
 	void Release(int32 Slot);
 	bool IsAiming() const { return AimSlot >= 0; }
 	int32 GetAimSlot() const { return AimSlot; }
+	/** what the area around a point does ("Zehir gazı · 52 hasar/sn"), empty if none */
+	FString GetZoneHint(const FVector& At) const;
 	void ConfirmAim();
 	void CancelAim();
 	void GrantInvulnerability(float Seconds);
@@ -74,7 +76,10 @@ private:
 	void DamageZombie(ACBZombie* Z, float Amount, ECBStatus Status = ECBStatus::None, float StatusPower = 0.f) const;
 	void Explode(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status, float StatusPower, float Knock, bool bVisual = true);
 	void ExplodeVisual(const FVector& Loc, float Radius, float Damage, const FLinearColor& Color, ECBStatus Status);
-	void AddZone(const FVector& Loc, ECBZoneKind Kind, float Radius, float Dps, float Dur, bool bFollow, const FLinearColor& Color);
+	/** bVisual false: the gear placed with it (floodlight, wire) is the visual, no gas / frost particles */
+	void AddZone(const FVector& Loc, ECBZoneKind Kind, float Radius, float Dps, float Dur, bool bFollow, const FLinearColor& Color, bool bVisual = true);
+	/** real props that come with an ability (medical box, generator + searchlight, sandbag ring ...) */
+	void PlaceGear(const FCBAbilityDef& D, const FVector& Self, const FVector& Aim, float Now);
 	void DoDash(float Distance, float Damage, float Invuln, const FLinearColor& Color);
 	void Execute(const FCBAbilityDef& D, int32 Slot);
 	void TickChannel(FChannel& C, float Now, float Dt);

@@ -33,6 +33,8 @@
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Text/STextBlock.h"
 
 // ============================================================================ web lobby look (lobby.ts CSS)
@@ -483,6 +485,62 @@ void ACBPlayerController::Rebuild()
 
 // ============================================================================ lobby
 
+namespace
+{
+	/** Full-screen layer under the lobby panels: drag = turn the operator, wheel = zoom. */
+	class SCBTurntable : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SCBTurntable) {}
+			SLATE_ARGUMENT(TWeakObjectPtr<ACBLobbyStage>, Stage)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& A) { Stage = A._Stage; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(1.f, 1.f); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry&, const FSlateRect&, FSlateWindowElementList&, int32 LayerId, const FWidgetStyle&, bool) const override { return LayerId; }
+		virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent& E) override
+		{
+			if (E.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+			bDrag = true;
+			if (Stage.IsValid()) Stage->MarkUserInput();
+			return FReply::Handled().CaptureMouse(SharedThis(this));
+		}
+		virtual FReply OnMouseButtonUp(const FGeometry&, const FPointerEvent& E) override
+		{
+			if (!bDrag) return FReply::Unhandled();
+			bDrag = false;
+			return FReply::Handled().ReleaseMouseCapture();
+		}
+		virtual FReply OnMouseMove(const FGeometry&, const FPointerEvent& E) override
+		{
+			if (!bDrag || !Stage.IsValid()) return FReply::Unhandled();
+			Stage->DragSpin(E.GetCursorDelta().X);
+			return FReply::Handled();
+		}
+		virtual FReply OnMouseWheel(const FGeometry&, const FPointerEvent& E) override
+		{
+			if (Stage.IsValid()) Stage->AddZoom(E.GetWheelDelta());
+			return FReply::Handled();
+		}
+		virtual FCursorReply OnCursorQuery(const FGeometry&, const FPointerEvent&) const override
+		{
+			return FCursorReply::Cursor(bDrag ? EMouseCursor::GrabHandClosed : EMouseCursor::GrabHand);
+		}
+	private:
+		TWeakObjectPtr<ACBLobbyStage> Stage;
+		bool bDrag = false;
+	};
+
+	/** frosted glass panel: blurred scene behind, dark tint, hairline border */
+	TSharedRef<SWidget> Glass(const TSharedRef<SWidget>& Content, float Blur = 10.f)
+	{
+		return SNew(SBackgroundBlur).BlurStrength(Blur).Padding(0.f)
+		[
+			SNew(SBorder).BorderImage(Box(PCHex(0x0a0d11, 0.52f), PCHex(0xffffff, 0.10f))).Padding(0.f)[Content]
+		];
+	}
+}
+
 TSharedRef<SWidget> ACBPlayerController::BuildMain()
 {
 	if (!Profile) Profile = UCBProfile::Load();
@@ -498,7 +556,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildMain()
 	if (const FString* C = Profile->Costume.Find(OD.Id)) for (const FCostume& K : Costumes()) if (*C == K.Id) CostumeName = K.Name;
 
 	// top bar: logo + credits
-	TSharedRef<SWidget> Top = SNew(SBorder).BorderImage(Box(CBar, CLine)).Padding(FMargin(22.f, 0.f)).VAlign(VAlign_Center)
+	TSharedRef<SWidget> Top = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, FLinearColor::Transparent)).Padding(FMargin(22.f, 0.f)).VAlign(VAlign_Center)
 	[
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[T(TEXT("COOM"), Disp(28.f), CText)]
@@ -513,7 +571,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildMain()
 	];
 
 	// bottom bar: summary + start
-	TSharedRef<SWidget> Bottom = SNew(SBorder).BorderImage(Box(CBar, CLine)).Padding(FMargin(22.f, 0.f)).VAlign(VAlign_Center)
+	TSharedRef<SWidget> Bottom = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, FLinearColor::Transparent)).Padding(FMargin(22.f, 0.f)).VAlign(VAlign_Center)
 	[
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
@@ -532,16 +590,30 @@ TSharedRef<SWidget> ACBPlayerController::BuildMain()
 		]
 	];
 
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(64.f)[Top]]
-		+ SVerticalBox::Slot().FillHeight(1.f)
+	// modern layout: the operator fills the screen (drag to turn), roster and loadout float on glass panels
+	return SNew(SOverlay)
+		+ SOverlay::Slot()[SNew(SCBTurntable).Stage(Stage.Get())]
+		+ SOverlay::Slot().VAlign(VAlign_Top)[SNew(SBox).HeightOverride(56.f)[Glass(Top, 6.f)]]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(FMargin(16.f, 72.f, 0.f, 92.f))
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(280.f)[BuildHeroList()]]
-			+ SHorizontalBox::Slot().FillWidth(1.f)[BuildStageInfo()]
-			+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(620.f)[BuildStep()]]
+			SNew(SBox).WidthOverride(244.f)[Glass(BuildHeroList())]
 		]
-		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(76.f)[Bottom]];
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Fill).Padding(FMargin(0.f, 72.f, 16.f, 92.f))
+		[
+			SNew(SBox).WidthOverride(560.f)[Glass(BuildStep())]
+		]
+		+ SOverlay::Slot().Padding(FMargin(276.f, 72.f, 592.f, 92.f))
+		[
+			SNew(SBox).Visibility(EVisibility::HitTestInvisible)[BuildStageInfo()]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(276.f, 0.f, 592.f, 100.f))
+		[
+			SNew(SBox).Visibility(EVisibility::HitTestInvisible)
+			[
+				T(TEXT("\u25C0   S\u00DCR\u00DCKLE: D\u00D6ND\u00DCR   \u00B7   TEKERLEK: YAKINLA\u015E   \u25B6"), Disp(11.f), PCHex(0xffffff, 0.35f))
+			]
+		]
+		+ SOverlay::Slot().VAlign(VAlign_Bottom)[SNew(SBox).HeightOverride(76.f)[Glass(Bottom, 6.f)]];
 }
 
 TSharedRef<SWidget> ACBPlayerController::BuildHeroList()
@@ -572,7 +644,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildHeroList()
 			Card(Row, i == static_cast<int32>(Cur), [Self, Id]() { if (Self.IsValid()) { Self->Profile->OperatorId = Id; Self->SelectedWeapon.Reset(); Self->Toast.Reset(); Self->Changed(); } }, FLinearColor::Transparent, FMargin(10.f, 8.f))
 		];
 	}
-	return SNew(SBorder).BorderImage(Box(CSide, CLine)).Padding(12.f)[SNew(SScrollBox) + SScrollBox::Slot()[V]];
+	return SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, FLinearColor::Transparent)).Padding(12.f)[SNew(SScrollBox) + SScrollBox::Slot()[V]];
 }
 
 TSharedRef<SWidget> ACBPlayerController::BuildStageInfo()
@@ -652,7 +724,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildStep()
 	default: Body_ = StepReady(); break;
 	}
 
-	return SNew(SBorder).BorderImage(Box(CSide, CLine)).Padding(0.f)
+	return SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, FLinearColor::Transparent)).Padding(0.f)
 	[
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBorder).BorderImage(Box(FLinearColor::Transparent, CLine)).Padding(0.f)[Tabs]]

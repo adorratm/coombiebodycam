@@ -724,14 +724,19 @@ def import_weapons():
         "brass": mi(mat, "MI_Gun_Brass", {"Metallic": 1.0, "Roughness": 0.32, "TexAmount": 0.0}, {"Tint": unreal.LinearColor(0.65, 0.38, 0.05, 1)},
                     {"RoughTex": tex.get("metal_rough")}),
     }
-    for f in sorted(os.listdir(WEAPONS)):
+    # Parts/: <gun>_body + <gun>_mag split by cb_split_weapon_mags.py (real magazine out / in on reload)
+    parts_dir = os.path.join(WEAPONS, "Parts")
+    jobs = [(WEAPONS, f, ROOT + "/Weapons/") for f in sorted(os.listdir(WEAPONS))]
+    if os.path.isdir(parts_dir):
+        jobs += [(parts_dir, f, ROOT + "/Weapons/Parts/") for f in sorted(os.listdir(parts_dir))]
+    for folder, f, root in jobs:
         if not f.lower().endswith(".glb"):
             continue
         name = os.path.splitext(f)[0]
-        dest = ROOT + "/Weapons/" + name
+        dest = root + name
         meshes = assets_in(dest, unreal.StaticMesh)
         if not meshes:
-            import_files([os.path.join(WEAPONS, f)], dest)
+            import_files([os.path.join(folder, f)], dest)
             meshes = assets_in(dest, unreal.StaticMesh)
         for sm in meshes:
             try:
@@ -1052,6 +1057,18 @@ PROPS = {
     "bench": ("painted_wooden_bench", 1.0, True),
     "firepit": ("stone_fire_pit", 1.0, True),
     "powerbox": ("power_box_01", 1.0, False),
+    # realism pass (polyhaven_manifest3.json)
+    "pine": ("pine_tree_01", 1.0, True),
+    "fir": ("fir_tree_01", 1.0, True),
+    "payphone": ("korean_public_payphone_01", 1.0, True),
+    "handtruck": ("hand_truck", 1.0, False),
+    "storagecart": ("industrial_storage_cart", 1.0, True),
+    "foodcans": ("russian_food_cans_01", 1.0, False),
+    "rustcan": ("can_rusted", 1.0, False),
+    "compost": ("compost_bags", 1.0, False),
+    "streetseat": ("modular_street_seating", 1.0, True),
+    "plastic_crate2": ("plastic_crate_02", 1.0, False),
+    "jerrycan_green": ("metal_jerrycan_green", 1.0, False),
 }
 WORLD = 1.15  # web world scale applied to props
 
@@ -1209,6 +1226,7 @@ class Level(object):
         half = float(self.data.get("half", 40.0))
         rng = random.Random(int(half * 91) ^ 0xC00B1E)
         clutter = [
+            "payphone", "handtruck", "foodcans", "rustcan", "compost", "plastic_crate2", "jerrycan_green",
             "trashbag", "crate", "tyre", "propane", "utilitybox",
             "shrub", "shrub_low", "barrel", "crate_long", "cardboard",
             "jerrycan", "lpg", "hydrant", "trashcan",
@@ -1556,6 +1574,10 @@ class Level(object):
 
     def op_bag(self, o):
         s, sy = o.get("s", 1.0), o.get("sy", 1.0)
+        if MODELS.get("cement_bag"):
+            # real filled sack instead of a hessian-textured box
+            self.prop("cementbag", o["x"], o["y"] - 0.12 * sy, o["z"], o["rot"] + math.pi / 2, 1.25 * s, o.get("rx", 0.0), False, "Sandbags")
+            return
         a = self.shape("box", (o["x"], o["y"], o["z"]), (0.52 * s, 0.24 * sy, 0.82 * s), euler(o.get("rx", 0.0), o["rot"], o.get("rz", 0.0)),
                        self.mats.surf("hessian_230", 0.5, 0xa99c7c), False, "Sandbags")
         self.track("sandbags", a)
@@ -1571,7 +1593,24 @@ class Level(object):
             k = i / float(max(n, 1))
             self.track("fence", self.shape("cylinder", (x1 + (x2 - x1) * k, (h + 0.1) / 2, z1 + (z2 - z1) * k), (0.1, h + 0.1, 0.1), euler(0, 0, 0), post, False, "Fences"))
 
+    def real_height(self, pid):
+        info = PROPS.get(pid)
+        meshes = MODELS.get(info[0]) if info else None
+        if not meshes:
+            return 0.0
+        return max(m.get_bounding_box().max.z for m in meshes) - min(m.get_bounding_box().min.z for m in meshes)
+
     def op_tree(self, o):
+        """Real Poly Haven pine / fir scaled to the web tree height; the primitive cone tree is the fallback."""
+        x, z, h, rot = o["x"], o["z"], o["h"], o["rot"]
+        pid = "fir" if (o.get("snow") or int(abs(x * 13 + z * 7)) % 3 == 0) else "pine"
+        mh = self.real_height(pid)
+        if mh > 1.0:
+            self.prop(pid, x, 0.0, z, rot, (h * CM) / (mh * WORLD), 0.0, True, "Trees")
+            return
+        self.op_tree_primitive(o)
+
+    def op_tree_primitive(self, o):
         """Pine: slim trunk, 6 overlapping dark tiers that start low, slight random lean so rows don't repeat."""
         x, z, h, rot = o["x"], o["z"], o["h"], o["rot"]
         rng = random.Random(int((x * 73.1 + z * 19.7) * 10))
@@ -1617,6 +1656,10 @@ class Level(object):
     def op_fire(self, o):
         if o.get("light"):
             self.light(o["x"], 1.8, o["z"], 0xff7a2a, 160.0, 12.0)
+        if MODELS.get("stone_fire_pit"):
+            # a real fire pit (the burning itself is runtime VFX), not a glowing ball
+            self.prop("firepit", o["x"], 0.0, o["z"], 0.0, 1.0, 0.0, True, "Props/Fire")
+            return
         self.shape("sphere", (o["x"], 1.15, o["z"]), (0.5, 0.25, 0.5), euler(0, 0, 0), self.mats.color(0x220800, 0xff6a20, 3.0), False, "Props/Fire")
 
     def op_light(self, o):

@@ -26,7 +26,7 @@ class ACBZombie;
 struct FInputActionValue;
 
 /** procedural first-person hand actions (CoD-style viewmodel) */
-enum class ECBHandAct : uint8 { None, Reload, Jam, Pump, Bolt, Radio, Throw, Cast, Shout, Melee };
+enum class ECBHandAct : uint8 { None, Reload, Jam, Pump, Bolt, Radio, Throw, Cast, Shout, Melee, Elbow };
 
 UCLASS(Config = Game)
 class COOMBIEBODYCAM_API ACBCharacter : public ACharacter
@@ -122,6 +122,8 @@ public:
 	UPROPERTY() TObjectPtr<class UPointLightComponent> ViewLight;
 	/** mag / radio / grenade held in the left hand during hand actions */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> FPProp;
+	/** magazine split off the web gun model (SourceArt/Weapons/Parts): leaves the gun on reload */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> MagMesh;
 	/** camera-space point the shoulder line sits at (cm) */
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FVector FPShoulderOffset = FVector(-2.f, 0.f, -32.f);
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float FPArmsScale = 1.24f;
@@ -137,6 +139,8 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> LongGunMesh;
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> PistolMesh;
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") TSoftObjectPtr<UStaticMesh> MeleeMesh;
+	/** roll of the real melee models around their length (edge direction), tune in PIE */
+	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float MeleeRoll = 90.f;
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FRotator WeaponMeshRotation = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") FVector WeaponMeshOffset = FVector(14.f, 0.f, -2.f);
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float WeaponMeshScale = 1.f;
@@ -147,6 +151,9 @@ public:
 
 	// ---------- State (HUD) ----------
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetHealth() const { return Health; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetStamina() const { return Stamina; }
+	/** 0..1 while a heavy melee attack is being charged */
+	float GetMeleeCharge() const;
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetMaxHealth() const { return MaxHealth; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") int32 GetAmmoInMag() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") int32 GetReserveAmmo() const { return Reserve.IsValidIndex(Slot) ? Reserve[Slot] : 0; }
@@ -162,6 +169,9 @@ public:
 	void AddAmmoFraction(float Fraction);
 	/** V: elbow / rifle-butt shove */
 	void Shove();
+	/** V hit frame: damage lands when the elbow / buttstock reaches full extension, not on the key press */
+	void ShoveHit();
+	FTimerHandle ShoveTimer;
 	/** camo colours from the lobby (web costumeLook palette) */
 	void SetCostume(const FLinearColor& Primary, const FLinearColor& Secondary);
 	FLinearColor CostumePrimary = FLinearColor(0.23f, 0.25f, 0.2f);
@@ -263,7 +273,7 @@ private:
 	void FireOnce();
 	void HitScan(const FVector& Start, const FVector& Dir, float Range, float Damage, int32 PierceLeft, TArray<AActor*>& Ignore);
 	void ApplyImpact(const FHitResult& Hit, const FVector& Dir, float Damage, bool bHead);
-	void MeleeAttack(const FCBWeaponStats& W);
+	void MeleeAttack(const FCBWeaponStats& W, bool bHeavy = false);
 	void StartReload();
 	void FinishReload();
 	void Die();
@@ -311,6 +321,12 @@ private:
 	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; }
 	void UpdateInteract(float Dt);
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
+	UPROPERTY() TObjectPtr<UStaticMesh> PropCube;
+	bool bHasMagPart = false;
+	bool bPropIsMag = false;
+	bool bMagDropped = false;
+	bool bTacReload = false;
+	void SetPropMesh(bool bMag);
 	void OnSupport(const FInputActionValue& Value);
 	void SetupFPArms(USkeletalMesh* Asset);
 	void UpdateFPArms(float Dt);
@@ -379,6 +395,7 @@ private:
 	float DamageFlash = 0.f;
 	float AimAlpha = 0.f;
 	float SprintAlpha = 0.f;
+	float WallAlpha = 0.f;
 	float ReloadAlpha = 0.f;
 	float WeaponKick = 0.f;
 	bool bKitActive = false;
@@ -400,6 +417,19 @@ private:
 	float MeleeSwingStart = -10.f;
 	float MeleeSwingDur = 0.45f;
 	int32 MeleeSwingKind = 0;
+	/** 0 stab (knife), 1 slash (machete / katana / cleaver), 2 two-hand swing (bat), 3 overhead chop (axe / sledge) */
+	int32 MeleeStyle = 1;
+	bool bMeleeHeavy = false;
+	int32 MeleeCombo = 0;
+	float LastMeleeTime = -10.f;
+	/** trigger held on a blade: < 0.3 s light attack on release, longer = charged heavy attack */
+	float MeleeHoldStart = -1.f;
+	float Stamina = 100.f;
+	float StaminaRegenAt = 0.f;
+	FTimerHandle MeleeTimer;
+	FCBWeaponStats PendingMelee;
+	void MeleeHit();
+	bool SpendStamina(float Cost);
 	/** top of the sights above the weapon root (cm), from the mesh bounds */
 	float AdsSightHeight = 0.f;
 	float SwitchAlpha = 0.f;

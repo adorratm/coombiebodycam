@@ -415,7 +415,7 @@ ACBLobbyStage::ACBLobbyStage()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->SetRelativeLocationAndRotation(FVector(520.f, 20.f, 150.f), FRotator(-4.f, 185.f, 0.f));
-	Camera->SetFieldOfView(40.f);
+	Camera->SetFieldOfView(ZoomFov);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
 	PP.bOverride_AutoExposureMethod = true; PP.AutoExposureMethod = AEM_Manual;
@@ -899,6 +899,27 @@ void ACBLobbyStage::SnapLobbyGunToHand()
 	PreviewGun->SetWorldLocation(PreviewGun->GetComponentLocation() + Delta);
 }
 
+void ACBLobbyStage::MarkUserInput()
+{
+	if (GetWorld()) LastUserInput = GetWorld()->GetTimeSeconds();
+	AutoSpin = 0.f;
+}
+
+void ACBLobbyStage::DragSpin(float DeltaPx)
+{
+	const float Deg = DeltaPx * 0.45f;
+	Yaw += Deg;
+	const float Dt = GetWorld() ? FMath::Max(0.008f, GetWorld()->GetDeltaSeconds()) : 0.016f;
+	SpinVel = FMath::Clamp(Deg / Dt * 0.35f, -540.f, 540.f);
+	MarkUserInput();
+}
+
+void ACBLobbyStage::AddZoom(float Steps)
+{
+	ZoomFov = FMath::Clamp(ZoomFov - Steps * 3.f, 22.f, 46.f);
+	MarkUserInput();
+}
+
 void ACBLobbyStage::FrameCamera()
 {
 	if (!Camera || !Model || !Model->GetSkeletalMeshAsset()) return;
@@ -912,7 +933,7 @@ void ACBLobbyStage::FrameCamera()
 	const FVector CamLoc(Dist, 18.f, FMath::Clamp(LookZ, 120.f, 180.f));
 	Camera->SetRelativeLocation(CamLoc);
 	Camera->SetRelativeRotation((FVector(Center.X, Center.Y + 3.f, LookZ) - CamLoc).Rotation());
-	Camera->SetFieldOfView(40.f);
+	Camera->SetFieldOfView(ZoomFov);
 }
 
 void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
@@ -1055,9 +1076,12 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	// No auto-spin until facing/face/gun read correctly \u2014 drag-spin still works via AddSpin.
+	// drag turns it; after 4 s without input it turns slowly by itself (ramps in, stops on the next touch)
 	SpinVel = FMath::FInterpTo(SpinVel, 0.f, Dt, 3.f);
-	Yaw += SpinVel * Dt;
+	const float Idle = GetWorld()->GetTimeSeconds() - LastUserInput;
+	AutoSpin = FMath::FInterpTo(AutoSpin, Idle > 4.f ? 1.f : 0.f, Dt, Idle > 4.f ? 0.6f : 8.f);
+	Yaw += (SpinVel + AutoSpin * 14.f) * Dt;
+	if (Camera) Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, ZoomFov, Dt, 8.f));
 	// armed stance: turn the operator three-quarters so the rifle reads in profile instead of pointing into the lens
 	LobbyStanceYaw = FMath::FInterpTo(LobbyStanceYaw, bLyraHold ? CVarLobbyYaw.GetValueOnGameThread() : CVarLobbyViewYaw.GetValueOnGameThread(), Dt, 4.f);
 	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw + LobbyStanceYaw, 0.f));

@@ -24,6 +24,8 @@ namespace CBWeaponModels
 	COOMBIEBODYCAM_API const FCBGunModel* Find(const FString& Variant, bool bMelee, int32 ArchetypeIndex);
 	/** /Game/CB/Weapons/<file> imported by cb_build_world.py */
 	COOMBIEBODYCAM_API UStaticMesh* LoadMesh(const TCHAR* File);
+	/** /Game/CB/Weapons/Parts/<File><Suffix> ("_body" / "_mag" from cb_split_weapon_mags.py), null if not imported. */
+	COOMBIEBODYCAM_API UStaticMesh* LoadPart(const TCHAR* File, const TCHAR* Suffix);
 	/** Swap chalky Interchange mats for MI_Gun_* + tint/metal response. */
 	COOMBIEBODYCAM_API void PolishMesh(UMeshComponent* Mesh, const FCBGunModel* Model, bool bMelee);
 }

@@ -16,12 +16,14 @@ Unreal Engine 5.8 bodycam-style FPS port of the COOMBIE web zombie game
 
 ## Build
 1. Open `coombiebodycam.uproject`, let it generate project files, build `coombiebodycamEditor` (Development Editor, Win64) in Visual Studio.
-2. In the editor run `SourceArt/cb_build_world.py`, then `SourceArt/cb_fix_materials.py`.
-3. Play: the lobby opens on the city map.
+2. Get the extra CC0 props: `python SourceArt/PolyHaven/fetch_polyhaven.py polyhaven_manifest3.json` (manifest built by `make_manifest3.py`).
+3. In the editor run `SourceArt/cb_build_world.py` (also imports `SourceArt/Weapons/Parts`, the guns with their magazines split off), then `SourceArt/cb_fix_materials.py`.
+4. Play: the lobby opens on the city map.
 
 ## Controls
 WASD, mouse, Shift sprint, Space jump, C crouch, Q/E lean, R reload (also clears a jam), 1/2/3 abilities (hold to aim), H shout,
-B radio fire support, V shove, mouse wheel switch weapon, F flashlight, P/Esc pause.
+B radio fire support, V elbow strike / buttstroke, melee: click = light attack, hold + release = heavy attack (stamina), mouse wheel switch weapon, F flashlight, P/Esc pause.
+Lobby: drag the operator to turn it, mouse wheel to zoom; it turns by itself after 4 s idle.
 
 ## Live tuning (console)
 `cb.hand.*`, `cb.fp.Shoulder`, `cb.fp.Scale`, `cb.fp.Hold`, `cb.fp.HoldRot`, `cb.fp.Debug 1`.

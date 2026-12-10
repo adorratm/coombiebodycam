@@ -225,7 +225,7 @@ namespace CBAbilities
 			}
 			case 1:
 			{
-				D.Id = TEXT("suppression"); D.Name = TEXT("Bask\u0131 Ate\u015Fi"); D.Desc = TEXT("Ni\u015Fan alan\u0131n\u0131 dondurucu bask\u0131yla yava\u015Flat."); D.Color = Hex(0x9be7ff); D.Cooldown = 13.00f;
+				D.Id = TEXT("razor_wire"); D.Name = TEXT("Tel Barikat"); D.Desc = TEXT("Ni\u015Fan noktas\u0131na tel \u00F6rg\u00FC barikat kurar: i\u00E7inden ge\u00E7en zombiler yava\u015Flar ve kanar."); D.Color = Hex(0x9be7ff); D.Cooldown = 13.00f;
 				D.Effect = ECBAbilityEffect::Zone; D.Anim = ECBAbilityAnim::Throw; D.AimRange = 1400.0f;
 				D.bZoneAtSelf = false; D.bZoneFollow = false; D.ZoneKind = ECBZoneKind::Cryo; D.ZoneRadius = 500.0f; D.ZoneDps = 22.5f; D.ZoneDur = 6.00f;
 				return D;

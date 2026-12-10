@@ -91,6 +91,24 @@ namespace CBWeaponModels
 		return Found;
 	}
 
+	UStaticMesh* LoadPart(const TCHAR* File, const TCHAR* Suffix)
+	{
+		static TMap<FString, UStaticMesh*> Cache;
+		const FString Key = FString(File) + Suffix;
+		if (UStaticMesh** C = Cache.Find(Key)) return *C;
+		UStaticMesh* Found = nullptr;
+		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+		TArray<FAssetData> Assets;
+		AR.GetAssetsByPath(FName(*FString::Printf(TEXT("/Game/CB/Weapons/Parts/%s"), *Key)), Assets, true);
+		for (const FAssetData& D : Assets)
+		{
+			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset())) { Found = M; break; }
+		}
+		if (Found) Found->AddToRoot();
+		Cache.Add(Key, Found);
+		return Found;
+	}
+
 	void PolishMesh(UMeshComponent* Mesh, const FCBGunModel* Model, bool bMelee)
 	{
 		if (!Mesh) return;
