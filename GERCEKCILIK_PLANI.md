@@ -294,6 +294,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 22 | A22.7 occlusion; 22.8 footstep; 22.13 IncludeOrder; 22.14 aim; 22.5 mag; 22.1 Nanite; 22.9 pause kontroller+tekerlek; 22.15 yetenek ikon. Derlendi 🧪 | Cursor |
 | 2026-12-11 | fix | Görsel revert: lobi idle, M4Reload, melee_knife, mag fallback yok, HeldGear eski, HUD ikon/aim eski | Cursor |
 | 2026-12-11 | fix | Cursor işleri gözden geçirildi: araç yardımı kutu gövdeler → yalnız gerçek model (Warden çift helikopter, B ile eski helikopter yerine); Tab çarkı fare ile seçim + tıklama; avuca snap nişanda kapalı ve 6 cm sınır; elde ekipman yeniden kamera; ölümde çark kapanır. Derlendi 🧪 | Claude |
+| 2026-12-11 | 15 | Harita kurulumu düzeltildi: zemin taraması yalnız ağaç/bitki (Street/Props klasöründeki kablo, lamba, tabela yere düşürülüyordu); binanın 70 cm dolu kaidesi kapı boşluğunu kapatıyordu → çevre bandı, kapı önü açık. City yeniden kuruldu (18 obje yere oturtuldu). Diğer 19 harita bekliyor 👤 | Claude |
 
 
 ---
