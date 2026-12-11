@@ -293,6 +293,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | 21 | A21.3 M4Reload atlandı+cant+mag drop; 21.4 melee_kabar.glb; 21.5 HeldGear kit eli. Derlendi 🧪; nomaps import 👤; 21.1/21.2 👤 | Cursor |
 | 2026-12-11 | 22 | A22.7 occlusion; 22.8 footstep; 22.13 IncludeOrder; 22.14 aim; 22.5 mag; 22.1 Nanite; 22.9 pause kontroller+tekerlek; 22.15 yetenek ikon. Derlendi 🧪 | Cursor |
 | 2026-12-11 | fix | Görsel revert: lobi idle, M4Reload, melee_knife, mag fallback yok, HeldGear eski, HUD ikon/aim eski | Cursor |
+| 2026-12-11 | fix | Cursor işleri gözden geçirildi: araç yardımı kutu gövdeler → yalnız gerçek model (Warden çift helikopter, B ile eski helikopter yerine); Tab çarkı fare ile seçim + tıklama; avuca snap nişanda kapalı ve 6 cm sınır; elde ekipman yeniden kamera; ölümde çark kapanır. Derlendi 🧪 | Claude |
 
 
 ---
@@ -330,7 +331,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 10.1 | Her silah modeli için gerçek tutuş noktaları: kabza (sağ el), el koruması/şarjör yuvası (sol el), tetik parmağı. Silah başına elle ayarlı tablo (`weapon_grips.json`) | `SourceArt/Weapons/Parts/`, `CBGunHold.cpp` | 🧪 | `weapon_grips.json` + `CBGunHold::Make` JSON override; 18 silah + melee/gear anahtarları |
 | 10.2 | Silahı ele bağla, eli silaha değil: silah sağ el kemiğine soketlenir, kol IK'sı kameradan değil omuzdan çözülür (M4 kiti gibi) | `CBCharacter.cpp` (`UpdateFPArms`) | 🧪 | Lobideki gibi `cb.hand.Snap`: IK sonrası kabza sağ avuca yapışır (M4 kit yolu dokunulmadı). Tam omuzdan IK ⏳ |
 | 10.3 | Parmak pozu: kabzayı saran el pozu (tabanca / tüfek / melee / iki elli alet için 4 poz) — Mixamo "Rifle Idle"/"Pistol Idle"den parmak kemikleri alınacak | `CBAnimInstance.cpp` | ⏳ | Mixamo klipleri zaten indi |
-| 10.4 | Yetenek ekipmanı (`HeldGear`) da ele bağlansın: testere/alev makinesi iki elle, taser tek elle, kalkan sol ön kolda | `CBCharacter.cpp` | 🧪 | Mode0→`rightHand`, Mode1→`leftLowerArm`, Mode2 maske kamera; yönler PIE'de doğrulanacak |
+| 10.4 | Yetenek ekipmanı (`HeldGear`) da ele bağlansın: testere/alev makinesi iki elle, taser tek elle, kalkan sol ön kolda | `CBCharacter.cpp` | 🧪 | Mode0→`rightHand`, Mode1→`leftLowerArm`, Mode2 maske kamera; yönler PIE'de doğrulanacak · Claude 12-11: el kemiğine oturtma yönü bozuktu (kamera yönü kemik uzayında) → varsayılan yeniden kamera; deneysel `cb.gear.Bone 1` |
 | 10.5 | Melee modelleri (sopa, pala, balta, balyoz, katana, satır) ele oturt + `MeleeRoll` ayarı | `CBCharacter.cpp` | 🧪 | JSON `meleeRoll`/`gripFromEnd`/`twoHand`; iki elli melee sol el sapta |
 | 10.6 | Canlı ayar aracı: `cb.hand.*` konsol komutlarıyla bulunan değerleri JSON'a kaydeden `cb.hand.Save` | `CBGunHold.cpp` | 🧪 | `cb.hand.Save` / `Dump` / `Reload` / `Snap` |
 | 10.7 | PIE kontrol listesi: 24 silah + 5 yetenek ekipmanı × (hip, ADS, koşu, reload) ekran görüntüsü | 👤 ekran slotu | ⏳ | |
@@ -425,8 +426,8 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 16.1 | `ACBVehicleAssist` sınıfı: rota (spline) üzerinde gelme → bekleme/çalışma → gitme; tekerlek/rotor dönmesi; kapı açılma; sürücü/nişancı; hasar kutusu (ezme) | 🧪 | Approach/Work/Leave + ezme/ateş; spline yerine line path |
-| 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | 🧪 | `NextPassiveAssist` + `SpawnFor(false)` |
+| 16.1 | `ACBVehicleAssist` sınıfı: rota (spline) üzerinde gelme → bekleme/çalışma → gitme; tekerlek/rotor dönmesi; kapı açılma; sürücü/nişancı; hasar kutusu (ezme) | 🧪 | Approach/Work/Leave + ezme/ateş; spline yerine line path · Claude 12-11: küp/küre/silindir gövdeler kaldırıldı; yalnızca gerçek modeli olan (helikopter `sf_huey`, dron `sf_recon_drone`) gelir, kara araçları 16.4 modelleri gelene kadar kapalı |
+| 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | 🧪 | `NextPassiveAssist` + `SpawnFor(false)` · Warden: 2 helikopter yan yana (700 cm şerit) |
 | 16.3 | Jet / topçu gibi gökyüzü destekleri **görünür** olsun: jet gerçek modelle alçaktan girer, bombalar, çıkar; ses Doppler | 🧪 | jet alt 780cm, scale 2.4; B ayrıca VehicleAssist |
 | 16.4 | Modeller: Sketchfab CC0/CC BY araçlar (MRAP, pikap, biçerdöver, minibüs, sepetli kamyon, tarım uçağı, ambulans, itfaiye, saldırı helikopteri, İHA). Parçalı (tekerlek, rotor ayrı) olanlar tercih | ⏳ | 👤 Sketchfab oturumu açık olmalı |
 | 16.5 | Araç sesleri: motor, rotor, korna, siren, frenler | ⏳ | |
@@ -436,7 +437,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | # | İş | Durum | Not |
 |---|---|---|---|
 | 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | 🧪 | `CBHUD` radial + silah isimleri |
-| 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | 🧪 | mouse/stick açı + tekerlek hover |
+| 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | 🧪 | mouse/stick açı + tekerlek hover · Claude 12-11: fare imleci oyunda gizli olduğundan seçim hep aynı dilime düşüyordu → ham fare hareketi sanal çubuk, Tab açıkken bakış kilitli, sol tık seçer |
 | 17.3 | Menü açıkken oyun yavaşlar (tek oyunculuda), co-op'ta yavaşlamaz | 🧪 | standalone `TimeDilation=0.22` |
 | 17.4 | Tekerlek tek başına silah değiştirmesin (ayarlardan açılabilir), 1-2-3 kısayolları kalsın mı? (1/2/3 şu an yetenek) | 🧪 | `cb.wheel.ScrollSwitch` default 0; 1-2-3 yetenek |
 | 17.5 | Gamepad: sağ omuz tuşu basılı + sağ çubuk | 🧪 | View/`Gamepad_Special_Left` + sağ çubuk |

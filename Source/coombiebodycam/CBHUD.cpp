@@ -307,7 +307,7 @@ void ACBHUD::DrawHUD()
 			if (i == Player->GetWeaponSlot())
 				DrawCentered(TEXT("●"), Lx, Ly + 14.f * UI, FLinearColor(0.4f, 1.f, 0.5f, A), Small, UI);
 		}
-		DrawCentered(TEXT("Tab b\u0131rak = se\u00E7"), Cx, Cy + ROut + 28.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.7f * A), Small, UI);
+		DrawCentered(TEXT("Fareyi kayd\u0131r / tekerlek \u00B7 T\u0131kla veya Tab b\u0131rak = se\u00E7"), Cx, Cy + ROut + 28.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.7f * A), Small, UI);
 	}
 
 	// ---- interaction prompt (hold F) ----

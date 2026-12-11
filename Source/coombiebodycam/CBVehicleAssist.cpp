@@ -3,6 +3,7 @@
 #include "CBAudio.h"
 #include "CBCharacter.h"
 #include "CBFx.h"
+#include "CBPropActor.h"
 #include "CBVfx.h"
 #include "CBZombie.h"
 
@@ -63,10 +64,18 @@ float ACBVehicleAssist::PassiveInterval(ECBOperator Op)
 ACBVehicleAssist* ACBVehicleAssist::SpawnFor(ACBCharacter* InCaller, bool bActiveIn)
 {
 	if (!InCaller || !InCaller->GetWorld()) return nullptr;
+	const ECBVehicleAssistKind K = KindFor(InCaller->GetOperator());
+	if (!HasRealModel(K)) return nullptr;
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ACBVehicleAssist* V = InCaller->GetWorld()->SpawnActor<ACBVehicleAssist>(ACBVehicleAssist::StaticClass(), FTransform(InCaller->GetActorLocation()), P);
-	if (V) V->Begin(InCaller, KindFor(InCaller->GetOperator()), bActiveIn);
+	if (V) V->Begin(InCaller, K, bActiveIn, 0.f);
+	// Warden: two gunships, side by side (web: twin lane strafe)
+	if (V && K == ECBVehicleAssistKind::PatrolHeli)
+	{
+		if (ACBVehicleAssist* V2 = InCaller->GetWorld()->SpawnActor<ACBVehicleAssist>(ACBVehicleAssist::StaticClass(), FTransform(InCaller->GetActorLocation()), P))
+			V2->Begin(InCaller, K, bActiveIn, 700.f);
+	}
 	return V;
 }
 
@@ -101,73 +110,55 @@ UStaticMeshComponent* ACBVehicleAssist::Part(UStaticMesh* M, const FVector& Loc,
 	return C;
 }
 
-void ACBVehicleAssist::BuildBody()
+bool ACBVehicleAssist::HasRealModel(ECBVehicleAssistKind K)
 {
-	UStaticMesh* Cube = VA_Shape(TEXT("Cube"));
-	UStaticMesh* Cyl = VA_Shape(TEXT("Cylinder"));
-	UStaticMesh* Sph = VA_Shape(TEXT("Sphere"));
-	const FRotator AlongX(-90.f, 0.f, 0.f);
-	const FLinearColor Glass(0.05f, 0.06f, 0.07f);
-	const FLinearColor Dark(0.08f, 0.08f, 0.09f);
+	// No primitive cube/sphere stand-ins (user rule): only kinds with an imported real model may spawn.
+	// Ground vehicles wait for their Sketchfab models (plan 16.4).
+	return ModelFor(K) != nullptr && CBProps::Load(ModelFor(K)) != nullptr;
+}
 
-	switch (Kind)
+const TCHAR* ACBVehicleAssist::ModelFor(ECBVehicleAssistKind K)
+{
+	switch (K)
 	{
 	case ECBVehicleAssistKind::PatrolHeli:
-	case ECBVehicleAssistKind::MedHeli:
-	{
-		const FLinearColor O = Kind == ECBVehicleAssistKind::MedHeli ? FLinearColor(0.85f, 0.9f, 0.92f) : FLinearColor(0.18f, 0.22f, 0.14f);
-		Part(Sph, FVector(0, 0, 0), FRotator::ZeroRotator, FVector(3.6f, 1.8f, 1.8f), O);
-		Part(Sph, FVector(1.1f, 0, 0.15f), FRotator::ZeroRotator, FVector(1.5f, 1.4f, 1.1f), Glass);
-		Part(Cyl, FVector(-3.6f, 0, 0.3f), AlongX, FVector(0.35f, 0.35f, 4.2f), O);
-		SpinA = Part(Cyl, FVector(0, 0, 1.35f), FRotator::ZeroRotator, FVector(9.f, 9.f, 0.02f), Dark);
-		SpinB = Part(Cyl, FVector(-5.6f, 0.2f, 0.75f), FRotator(0, 0, 90), FVector(1.4f, 1.4f, 0.03f), Dark);
-		Alt = bActive ? 520.f : 780.f;
-		Speed = bActive ? 1400.f : 1100.f;
-		break;
-	}
-	case ECBVehicleAssistKind::ArmedDrone:
-	{
-		Part(Cyl, FVector(0, 0, 0), AlongX, FVector(0.4f, 0.4f, 4.5f), FLinearColor(0.55f, 0.57f, 0.6f));
-		Part(Cube, FVector(0.2f, 0, 0.2f), FRotator::ZeroRotator, FVector(0.7f, 8.f, 0.08f), FLinearColor(0.55f, 0.57f, 0.6f));
-		SpinA = Part(Cyl, FVector(-2.4f, 0, 0), FRotator(0, 0, 90), FVector(1.2f, 1.2f, 0.03f), Dark);
-		Alt = bActive ? 900.f : 1100.f;
-		Speed = 1600.f;
-		break;
-	}
-	case ECBVehicleAssistKind::RoadRam:
-	case ECBVehicleAssistKind::Technical:
-	case ECBVehicleAssistKind::Minibus:
-	case ECBVehicleAssistKind::Ambulance:
-	case ECBVehicleAssistKind::FireTruck:
-	case ECBVehicleAssistKind::SprayTruck:
-	case ECBVehicleAssistKind::BucketTruck:
-	case ECBVehicleAssistKind::Harvester:
-	{
-		FLinearColor BodyCol(0.25f, 0.25f, 0.27f);
-		if (Kind == ECBVehicleAssistKind::Minibus) BodyCol = FLinearColor(0.9f, 0.7f, 0.08f);
-		else if (Kind == ECBVehicleAssistKind::Ambulance) BodyCol = FLinearColor(0.92f, 0.92f, 0.95f);
-		else if (Kind == ECBVehicleAssistKind::FireTruck) BodyCol = FLinearColor(0.75f, 0.12f, 0.08f);
-		else if (Kind == ECBVehicleAssistKind::SprayTruck) BodyCol = FLinearColor(0.2f, 0.55f, 0.15f);
-		else if (Kind == ECBVehicleAssistKind::Technical) BodyCol = FLinearColor(0.35f, 0.32f, 0.22f);
-		else if (Kind == ECBVehicleAssistKind::Harvester) BodyCol = FLinearColor(0.75f, 0.55f, 0.1f);
-		const float Len = Kind == ECBVehicleAssistKind::Harvester ? 7.f : (Kind == ECBVehicleAssistKind::FireTruck ? 6.5f : 5.2f);
-		Part(Cube, FVector(0, 0, 1.2f), FRotator::ZeroRotator, FVector(Len, 2.2f, 2.0f), BodyCol);
-		Part(Cube, FVector(Len * 0.22f, 0, 1.7f), FRotator::ZeroRotator, FVector(Len * 0.35f, 2.15f, 0.7f), Glass);
-		SpinA = Part(Cyl, FVector(Len * 0.28f, 1.2f, 0.45f), FRotator(0, 0, 90), FVector(0.9f, 0.9f, 0.35f), Dark);
-		SpinB = Part(Cyl, FVector(-Len * 0.28f, 1.2f, 0.45f), FRotator(0, 0, 90), FVector(0.9f, 0.9f, 0.35f), Dark);
-		Part(Cyl, FVector(Len * 0.28f, -1.2f, 0.45f), FRotator(0, 0, 90), FVector(0.9f, 0.9f, 0.35f), Dark);
-		Part(Cyl, FVector(-Len * 0.28f, -1.2f, 0.45f), FRotator(0, 0, 90), FVector(0.9f, 0.9f, 0.35f), Dark);
-		if (Kind == ECBVehicleAssistKind::Technical)
-			Part(Cyl, FVector(-0.6f, 0, 2.5f), AlongX, FVector(0.15f, 0.15f, 1.4f), Dark);
-		Alt = 0.f;
-		Speed = bActive ? 1600.f : 1200.f;
-		break;
-	}
-	default: break;
+	case ECBVehicleAssistKind::MedHeli: return TEXT("sf_huey");
+	case ECBVehicleAssistKind::ArmedDrone: return TEXT("sf_recon_drone");
+	default: return nullptr;
 	}
 }
 
-void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn)
+void ACBVehicleAssist::BuildBody()
+{
+	const TCHAR* Name = ModelFor(Kind);
+	UStaticMesh* M = Name ? CBProps::Load(Name) : nullptr;
+	if (!M) return;
+	const bool bHeli = Kind != ECBVehicleAssistKind::ArmedDrone;
+	const FBox B = CBProps::Bounds(Name);
+	const float SizeCm = bHeli ? 1650.f : 260.f;
+	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetupAttachment(Body);
+	C->SetStaticMesh(M);
+	C->SetRelativeScale3D(FVector(S));
+	C->SetRelativeLocation(-B.GetCenter() * S);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(true);
+	C->RegisterComponent();
+	CBProps::AddParts(C, Name);
+	if (bHeli)
+	{
+		Alt = bActive ? 650.f : 900.f;
+		Speed = bActive ? 1500.f : 1100.f;
+	}
+	else
+	{
+		Alt = bActive ? 900.f : 1100.f;
+		Speed = 1600.f;
+	}
+}
+
+void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset)
 {
 	Caller = InCaller;
 	Kind = InKind;
@@ -183,6 +174,11 @@ void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind
 	{
 		// road pass: come from the side
 		Dir = Side;
+	}
+	if (LaneOffset != 0.f)
+	{
+		Target += Side * LaneOffset;
+		Alt += 120.f;
 	}
 	Start = Target - Dir * (bActive ? 4500.f : 3200.f) + FVector(0.f, 0.f, Alt);
 	Exit = Target + Dir * (bActive ? 5200.f : 3800.f) + FVector(0.f, 0.f, Alt);

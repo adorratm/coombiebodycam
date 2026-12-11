@@ -1091,6 +1091,13 @@ void ACBCharacter::OnFirePressed(const FInputActionValue& Value)
 	{
 		if (PC->bShowMouseCursor) return;
 	}
+	// A17: a click picks the highlighted weapon and closes the wheel
+	if (bWeaponWheel)
+	{
+		bTriggerHeld = false;
+		CloseWeaponWheel(true);
+		return;
+	}
 	bTriggerHeld = true;
 	if (Abilities && Abilities->IsAiming())
 	{
@@ -1224,6 +1231,7 @@ void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
 	if (bWeaponWheel)
 	{
 		WheelHover = (WheelHover + Dir + Weapons.Num()) % Weapons.Num();
+		WheelCursor = FVector2D::ZeroVector;
 		return;
 	}
 	bool bScrollOk = false;
@@ -1240,29 +1248,37 @@ void ACBCharacter::OnSwitchWeapon(const FInputActionValue& Value)
 
 void ACBCharacter::OnWeaponWheelPressed(const FInputActionValue& Value)
 {
-	if (bDead || bLobbyDormant || Weapons.Num() < 1) return;
+	if (bDead || bLobbyDormant || bWeaponWheel || Weapons.Num() < 1) return;
 	bWeaponWheel = true;
 	WheelHover = Slot;
+	WheelCursor = FVector2D::ZeroVector;
 	WheelAlpha = 0.f;
+	bTriggerHeld = false;
+	// the mouse steers the wheel, not the camera (cursor stays hidden in game-only input mode)
+	if (Controller) Controller->SetIgnoreLookInput(true);
 	// A17.3: solo slow-mo while choosing
 	if (UWorld* W = GetWorld())
 	{
 		SavedTimeDilation = W->GetWorldSettings()->TimeDilation;
-		if (GetWorld()->GetAuthGameMode() && GetNetMode() == NM_Standalone)
+		if (W->GetAuthGameMode() && GetNetMode() == NM_Standalone)
 			W->GetWorldSettings()->SetTimeDilation(0.22f);
 	}
 }
 
-void ACBCharacter::OnWeaponWheelReleased(const FInputActionValue& Value)
+void ACBCharacter::CloseWeaponWheel(bool bEquip)
 {
 	if (!bWeaponWheel) return;
-	UpdateWeaponWheelHover();
 	const int32 Pick = FMath::Clamp(WheelHover, 0, Weapons.Num() - 1);
 	bWeaponWheel = false;
-	WheelAlpha = 0.f;
+	if (Controller) Controller->SetIgnoreLookInput(false);
 	if (UWorld* W = GetWorld())
 		W->GetWorldSettings()->SetTimeDilation(SavedTimeDilation > 0.01f ? SavedTimeDilation : 1.f);
-	if (!bDead) EquipSlot(Pick);
+	if (bEquip && !bDead && Pick != Slot) EquipSlot(Pick);
+}
+
+void ACBCharacter::OnWeaponWheelReleased(const FInputActionValue& Value)
+{
+	CloseWeaponWheel(true);
 }
 
 void ACBCharacter::UpdateWeaponWheelHover()
@@ -1270,22 +1286,17 @@ void ACBCharacter::UpdateWeaponWheelHover()
 	if (!bWeaponWheel || Weapons.Num() < 1) return;
 	APlayerController* PC = Cast<APlayerController>(Controller);
 	if (!PC) return;
-	float MX = 0.f, MY = 0.f;
-	PC->GetMousePosition(MX, MY);
-	int32 SX = 0, SY = 0;
-	PC->GetViewportSize(SX, SY);
-	if (SX <= 0 || SY <= 0) return;
-	const float DX = MX - SX * 0.5f;
-	const float DY = MY - SY * 0.5f;
-	// gamepad: right stick as virtual mouse offset
-	float StickX = 0.f, StickY = 0.f;
-	StickX = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX);
-	StickY = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY);
-	const float UseX = FMath::Abs(StickX) + FMath::Abs(StickY) > 0.35f ? StickX : DX;
-	const float UseY = FMath::Abs(StickX) + FMath::Abs(StickY) > 0.35f ? -StickY : DY;
-	if (FMath::Abs(UseX) + FMath::Abs(UseY) < 18.f && FMath::Abs(StickX) + FMath::Abs(StickY) <= 0.35f) return;
-	float Ang = FMath::RadiansToDegrees(FMath::Atan2(UseY, UseX)); // -180..180, 0 = right
-	Ang = FMath::Fmod(Ang + 360.f + 90.f, 360.f); // 0 at top
+	// Accumulate raw mouse motion into a virtual stick (the OS cursor is captured and hidden in game).
+	float DX = 0.f, DY = 0.f;
+	PC->GetInputMouseDelta(DX, DY);
+	WheelCursor += FVector2D(DX, -DY) * 0.06f;
+	const float StickX = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX);
+	const float StickY = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY);
+	if (FMath::Abs(StickX) + FMath::Abs(StickY) > 0.35f) WheelCursor = FVector2D(StickX, -StickY);
+	if (WheelCursor.Size() > 1.f) WheelCursor = WheelCursor.GetSafeNormal();
+	if (WheelCursor.Size() < 0.35f) return; // centre dead zone: keep the current / scrolled choice
+	float Ang = FMath::RadiansToDegrees(FMath::Atan2(WheelCursor.Y, WheelCursor.X)); // screen space, +Y down
+	Ang = FMath::Fmod(Ang + 360.f + 90.f, 360.f); // 0 at top, clockwise
 	const float Slice = 360.f / float(Weapons.Num());
 	WheelHover = FMath::Clamp(FMath::FloorToInt(Ang / Slice), 0, Weapons.Num() - 1);
 }
@@ -1937,6 +1948,7 @@ void ACBCharacter::Die()
 	bAiming = false;
 	bReloading = false;
 	bGrabbed = false;
+	CloseWeaponWheel(false);
 	DeathTime = GetWorld()->GetTimeSeconds();
 	UCBAudio::Play2D(this, TEXT("player/hurt"), 1.f, PlayerVoicePitch(0.72f, 0.82f));
 	GetCharacterMovement()->DisableMovement();
@@ -2543,8 +2555,6 @@ void ACBCharacter::CallSupport()
 		return;
 	}
 	const ECBSupportKind Kind = CBSupport::ForOperator(Operator);
-	// A16: also roll the character's ground/air vehicle (MRAP, dolmuş, ambulans…) alongside radio support
-	ACBVehicleAssist::SpawnFor(this, true);
 	FVector Target;
 	if (Kind == ECBSupportKind::Supply)
 	{
@@ -2566,6 +2576,16 @@ void ACBCharacter::CallSupport()
 	if (Abilities) Sum = Abilities->GetLevel(0) + Abilities->GetLevel(1) + Abilities->GetLevel(2);
 	SupportCooldownTotal = CBSupport::Cooldown(Kind) * FMath::Max(0.72f, 1.f - 0.014f * (Sum - 3));
 	NextSupportTime = Now + SupportCooldownTotal;
+	// A16: Warden's twin gunships replace the generic heli call; other operators keep their radio support.
+	// SİHA operators already get a real drone strike from ACBSupport, so no extra drone on top.
+	const ECBVehicleAssistKind VK = ACBVehicleAssist::KindFor(Operator);
+	if (VK == ECBVehicleAssistKind::PatrolHeli && ACBVehicleAssist::SpawnFor(this, true))
+	{
+		SetRadioSubtitle(TEXT("KARTAL 1-2"), TEXT("İki helikopter geliyor, çift şerit tarama! Başını eğ!"), 3.f);
+		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.6f, 0.6f);
+		return;
+	}
+	if (VK == ECBVehicleAssistKind::MedHeli) ACBVehicleAssist::SpawnFor(this, true);
 	ACBSupport::Call(this, Kind, Target);
 }
 
@@ -2860,8 +2880,9 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	{
 		FPArms->RefreshBoneTransforms();
 		const FVector Actual = FPArms->GetBoneLocation(TEXT("rightHand"), EBoneSpaces::WorldSpace);
-		FVector Delta = Actual - R.Wrist;
-		if (Delta.Size() > 30.f) Delta = Delta.GetSafeNormal() * 30.f;
+		// never while aiming: the ADS solve already put the sight on the camera axis, a palm snap would knock it off
+		FVector Delta = (Actual - R.Wrist) * (1.f - FMath::Clamp(AimAlpha, 0.f, 1.f));
+		if (Delta.Size() > 6.f) Delta = Delta.GetSafeNormal() * 6.f;
 		if (!Delta.IsNearlyZero(0.05f))
 		{
 			WeaponRoot->AddWorldOffset(Delta, false);
@@ -2957,21 +2978,12 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	const float S = SizeCm / FMath::Max(1.f, Size.GetMax());
 	HeldGearKey = Prop;
 	HeldGearMode = Mode;
-	// Mode 0/1 ride a hand bone; Mode 2 (gas mask) stays camera-relative on the face
-	HeldGearBone = Mode == 0 ? FName(TEXT("rightHand")) : (Mode == 1 ? FName(TEXT("leftLowerArm")) : NAME_None);
-	if (HeldGearBone != NAME_None)
+	// Camera-relative seat (the bone-attached seat from A10.4 used camera-space orientation in bone space and
+	// came out twisted). Re-enable per gear only after it is checked in PIE: cb.gear.Bone 1.
+	static TAutoConsoleVariable<int32> CVarGearBone(TEXT("cb.gear.Bone"), 0, TEXT("1 = seat held ability gear on the FP hand bone (experimental)"));
+	HeldGearBone = (CVarGearBone.GetValueOnGameThread() != 0 && Mode != 2) ? (Mode == 0 ? FName(TEXT("rightHand")) : FName(TEXT("leftLowerArm"))) : NAME_None;
 	{
-		// bone-local seat: palm / forearm offsets tuned for each gear type
-		FVector BoneHold = Mode == 0 ? FVector(6.f, 2.f, -3.f) : FVector(18.f, -2.f, 4.f);
-		if (HeldGearKey.Contains(TEXT("flamethrower"))) BoneHold = FVector(10.f, 3.f, -6.f);
-		else if (HeldGearKey.Contains(TEXT("chainsaw"))) BoneHold = FVector(8.f, 2.f, -5.f);
-		else if (HeldGearKey.Contains(TEXT("taser"))) BoneHold = FVector(5.f, 1.5f, -4.f);
-		else if (HeldGearKey.Contains(TEXT("shield"))) BoneHold = FVector(22.f, -4.f, 6.f);
-		HeldGearRest = FTransform(Q, BoneHold - Q.RotateVector(B.GetCenter() * S), FVector(S));
-	}
-	else
-	{
-		const FVector Hold = FVector(10.f, 0.f, -2.f);
+		const FVector Hold = Mode == 0 ? FVector(40.f, 9.f, -21.f) : (Mode == 1 ? FVector(42.f, -24.f, -14.f) : FVector(10.f, 0.f, -2.f));
 		HeldGearRest = FTransform(Q, Hold - Q.RotateVector(B.GetCenter() * S), FVector(S));
 	}
 	HeldGearStart = GetWorld()->GetTimeSeconds();
@@ -3033,7 +3045,8 @@ void ACBCharacter::UpdateHeldGear(float Now)
 	if (HeldGearBone != NAME_None && FPArms && FPArms->IsVisible() && FPArms->GetBoneIndex(HeldGearBone) != INDEX_NONE)
 	{
 		FPArms->RefreshBoneTransforms();
-		const FTransform Hand = FPArms->GetSocketTransform(HeldGearBone, RTS_World);
+		FTransform Hand = FPArms->GetSocketTransform(HeldGearBone, RTS_World);
+		Hand.SetScale3D(FVector::OneVector); // FP arms are scaled to the camera; the gear keeps its own size
 		HeldGear->SetWorldTransform(T * Hand);
 	}
 	else

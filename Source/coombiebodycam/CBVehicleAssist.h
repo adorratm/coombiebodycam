@@ -43,9 +43,12 @@ public:
 	static ACBVehicleAssist* SpawnFor(ACBCharacter* Caller, bool bActive);
 	static ECBVehicleAssistKind KindFor(ECBOperator Op);
 	static float PassiveInterval(ECBOperator Op);
+	/** only kinds with an imported real model spawn (no primitive stand-ins) */
+	static bool HasRealModel(ECBVehicleAssistKind K);
+	static const TCHAR* ModelFor(ECBVehicleAssistKind K);
 
 private:
-	void Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn);
+	void Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset);
 	void BuildBody();
 	UStaticMeshComponent* Part(UStaticMesh* M, const FVector& Loc, const FRotator& Rot, const FVector& ScaleM, const FLinearColor& Color);
 	void CrushNearby(float Radius, float Damage);

@@ -284,6 +284,7 @@ private:
 	void OnWeaponWheelPressed(const FInputActionValue& Value);
 	void OnWeaponWheelReleased(const FInputActionValue& Value);
 	void UpdateWeaponWheelHover();
+	void CloseWeaponWheel(bool bEquip);
 	void OnMelee(const FInputActionValue& Value);
 	void OnPause(const FInputActionValue& Value);
 
@@ -395,6 +396,7 @@ private:
 	/** A17 Tab weapon wheel */
 	bool bWeaponWheel = false;
 	int32 WheelHover = 0;
+	FVector2D WheelCursor = FVector2D::ZeroVector;
 	float WheelAlpha = 0.f;
 	float SavedTimeDilation = 1.f;
 	float NextShoveTime = 0.f;
