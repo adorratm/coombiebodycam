@@ -1468,7 +1468,9 @@ class Level(object):
                 break
 
         # leftover folder sweep (rebuild maps without relying only on ground_props list)
-        fix_folders = ("props", "street", "ground", "trees", "foliage", "rubble", "debris")
+        # only vegetation: Street/Props hold power-line crossbars, cables, wall lamps and signs that are
+        # MEANT to hang in the air (a folder-wide sweep dropped them to the pavement)
+        fix_folders = ("trees", "foliage")
         tracked = {id(a) for g in self.ground_props for a in g}
         extras = 0
         try:
@@ -1488,7 +1490,7 @@ class Level(object):
                     if gz is None:
                         continue
                     gap = bottom - gz
-                    if 8.0 < gap < 2500.0:
+                    if 8.0 < gap < 300.0:
                         a.add_actor_world_offset(unreal.Vector(0, 0, -gap), False, False)
                         extras += 1
                 except Exception:
@@ -1629,7 +1631,21 @@ class Level(object):
                     B(wall_lx, door_h + lh / 2, door_u, t, lh, door_w + 0.08, wall, True, "buildings")
 
         B(0, 0.12, 0, max(0.2, W - 2.4 * t), 0.2, max(0.2, D - 2.4 * t), wall, True, "buildings")
-        B(0, 0.35, 0, W + 0.35, 0.7, D + 0.35, ledge, True, "buildings")
+        # plinth as a perimeter band (a solid 70 cm block over the whole footprint sealed the new doorway)
+        _pd = 0.175 + t
+        for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
+            run = (W if along_x else D) + 0.35
+            segs = [(-run / 2, run / 2)]
+            if fi == door_face:
+                segs = [(-run / 2, door_u - door_w / 2), (door_u + door_w / 2, run / 2)]
+            for a0, a1 in segs:
+                if a1 - a0 < 0.1:
+                    continue
+                mid, ln = (a0 + a1) / 2, a1 - a0
+                if along_x:
+                    B(mid, 0.35, cz + sign * (0.175 - t) / 2, ln, 0.7, _pd, ledge, True, "buildings")
+                else:
+                    B(cx + sign * (0.175 - t) / 2, 0.35, mid, _pd, 0.7, ln, ledge, True, "buildings")
         for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
             def F(u, out):
                 """u along the face, out = metres outward from the wall surface"""
