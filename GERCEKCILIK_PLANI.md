@@ -295,6 +295,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-11 | fix | Görsel revert: lobi idle, M4Reload, melee_knife, mag fallback yok, HeldGear eski, HUD ikon/aim eski | Cursor |
 | 2026-12-11 | fix | Cursor işleri gözden geçirildi: araç yardımı kutu gövdeler → yalnız gerçek model (Warden çift helikopter, B ile eski helikopter yerine); Tab çarkı fare ile seçim + tıklama; avuca snap nişanda kapalı ve 6 cm sınır; elde ekipman yeniden kamera; ölümde çark kapanır. Derlendi 🧪 | Claude |
 | 2026-12-11 | 15 | Harita kurulumu düzeltildi: zemin taraması yalnız ağaç/bitki (Street/Props klasöründeki kablo, lamba, tabela yere düşürülüyordu); binanın 70 cm dolu kaidesi kapı boşluğunu kapatıyordu → çevre bandı, kapı önü açık. City yeniden kuruldu (18 obje yere oturtuldu). Diğer 19 harita bekliyor 👤 | Claude |
+| 2026-12-11 | 15 | Ölü Şehir'de oyuncu doğmuyordu: A15.5 birleştirilmiş 600'lük bina parçasının tamamına tek NDOP26/BOX çarpışma sarıyordu → doğma noktası dev kutunun içinde kaldı. Artık birleştirilmiş parçada üçgen bazlı çarpışma (`use_exact_collision`), GameMode doğma noktası doluysa oyuncuyu kenara iterek doğuruyor (`SpawnDefaultPawnAtTransform`, derleme bekliyor). Havada bina / görünmeyen duvar: birleştirme eski kurulumun aynı adlı mesh dosyalarına yazıyordu → her kurulum `Generated/<harita>/b<zaman>/` altına. Eski dosyaları kurulum sırasında silmek UE'yi çökertti, o adım kaldırıldı 🧪 | Claude |
 
 
 ---

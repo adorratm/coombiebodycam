@@ -63,6 +63,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
+	/** never leave the player bodiless when the start point overlaps level geometry: nudge out instead */
+	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 
 	void NotifyZombieKilled(ACBZombie* Zombie);
 	void NotifyPlayerDied(ACBCharacter* Player);

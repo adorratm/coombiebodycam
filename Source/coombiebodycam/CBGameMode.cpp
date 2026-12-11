@@ -102,6 +102,18 @@ AActor* ACBGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	return Super::ChoosePlayerStart_Implementation(Player);
 }
 
+APawn* ACBGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
+{
+	FActorSpawnParameters P;
+	P.Instigator = GetInstigator();
+	P.ObjectFlags |= RF_Transient;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	UClass* PawnClass = GetDefaultPawnClassForController(NewPlayer);
+	APawn* Pawn = PawnClass ? GetWorld()->SpawnActor<APawn>(PawnClass, SpawnTransform, P) : nullptr;
+	if (!Pawn) UE_LOG(LogTemp, Error, TEXT("COOMBIE: player pawn could not be spawned at %s"), *SpawnTransform.GetLocation().ToString());
+	return Pawn;
+}
+
 void ACBGameMode::RestartPlayer(AController* NewPlayer)
 {
 	Super::RestartPlayer(NewPlayer);

@@ -95,6 +95,21 @@ def ensure_collision(mesh, shape="NDOP26"):
         log("collision failed for %s: %s" % (mesh.get_name(), ex))
 
 
+def use_exact_collision(mesh):
+    """merged chunks: keep merged per-part simple shapes; if none came through, collide per triangle"""
+    try:
+        sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        n = sms.get_simple_collision_count(mesh)
+        bs = mesh.get_editor_property("body_setup")
+        if bs:
+            bs.set_editor_property("collision_trace_flag",
+                                   unreal.CollisionTraceFlag.CTF_USE_DEFAULT if n > 0 else unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+        eal.save_loaded_asset(mesh)
+        log("merged collision %s: %d simple shapes%s" % (mesh.get_name(), n, "" if n else " -> complex as simple"))
+    except Exception as ex:  # noqa
+        log("exact collision failed for %s: %s" % (mesh.get_name(), ex))
+
+
 def safe_name(s):
     return re.sub(r"[^A-Za-z0-9_]", "_", s)
 
@@ -2072,6 +2087,12 @@ class Level(object):
 
     def merge_groups(self):
         sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        # Every build merges into a FRESH folder. Merging into the previous build's package names left some
+        # chunks pointing at stale meshes from an older layout (buildings hovering, walls missing).
+        import time
+        gen_root = "%s/Maps/Generated/%s" % (ROOT, self.data["id"])
+        stamp = "b%d" % int(time.time())
+        self.gen_dir = "%s/%s" % (gen_root, stamp)
         for group, actors in self.bucket.items():
             actors = [a for a in actors if a is not None]
             if len(actors) < 8:
@@ -2079,10 +2100,17 @@ class Level(object):
             for ci in range(0, len(actors), 600):
                 chunk = actors[ci:ci + 600]
                 opts = unreal.MergeStaticMeshActorsOptions()
-                opts.set_editor_property("base_package_name", "%s/Maps/Generated/%s/SM_%s_%d" % (ROOT, self.data["id"], safe_name(group), ci // 600))
+                opts.set_editor_property("base_package_name", "%s/SM_%s_%d" % (self.gen_dir, safe_name(group), ci // 600))
                 opts.set_editor_property("destroy_source_actors", True)
                 opts.set_editor_property("spawn_merged_actor", True)
                 opts.set_editor_property("new_actor_label", "Merged_%s_%d" % (group, ci // 600))
+                try:
+                    # keep every source box's own simple collision inside the merged mesh (walls stay walls)
+                    mms = opts.get_editor_property("mesh_merging_settings")
+                    mms.set_editor_property("merge_physics_data", True)
+                    opts.set_editor_property("mesh_merging_settings", mms)
+                except Exception as ex:  # noqa
+                    log("merge_physics_data unavailable: %s" % ex)
                 try:
                     merged = sms.merge_static_mesh_actors(chunk, opts)
                     if isinstance(merged, tuple):
@@ -2092,10 +2120,11 @@ class Level(object):
                         if group in ("windows", "dashes", "patches", "setpieces", "sandbags"):
                             merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
                         else:
-                            # A15.5: merged buildings/geo must block pawns (Nanite alone has no collision)
+                            # A15.5: merged buildings/geo must block pawns. NEVER one hull for the whole chunk:
+                            # a single NDOP26/BOX around a 600-actor city chunk sealed the map (spawn failed).
                             mesh = merged.static_mesh_component.static_mesh
                             if mesh:
-                                ensure_collision(mesh, "NDOP26" if group in ("buildings", "containers", "fence") else "BOX")
+                                use_exact_collision(mesh)
                             merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
                         # Nanite on merged shells/props cuts VSM non-Nanite overflow on dense cities
                         if group in ("buildings", "parapets", "windows", "trees", "fence", "curb", "rail"):
@@ -2132,6 +2161,8 @@ def build_map(mats, data, hdris):
     lvl.weather()
     lvl.merge_groups()
     les.save_current_level()
+    # stale merged meshes from earlier builds stay on disk (force-deleting them while the editor still holds
+    # the old level crashed UE); they are unreferenced and can be removed by hand from Generated/<map>/
     log("built %s (%s)" % (path, data["name"]))
 
 
