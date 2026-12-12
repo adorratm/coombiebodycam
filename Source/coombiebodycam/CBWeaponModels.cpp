@@ -80,7 +80,7 @@ namespace CBWeaponModels
 		struct FSight { const TCHAR* File; float Fwd; float Up; };
 		static const FSight Sights[] = {
 			{ TEXT("sfw_pistol_m9"), 0.000f, 0.087f },        // rear notch
-			{ TEXT("sfw_rifle_ak"), 0.070f, 0.155f },         // red-dot window centre
+			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line
 			{ TEXT("sfw_shotgun_m4super"), 0.080f, 0.092f },  // ghost-ring aperture

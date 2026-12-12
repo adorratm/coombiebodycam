@@ -20,6 +20,8 @@
 #include "Misc/ScopeExit.h"
 // sight point per character (WeaponRoot space); kept out of the header so Live Coding can patch it
 static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
+// no new grab until this time (after every grab, escaped or not) - keeps the latch rare
+static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
 
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
@@ -760,6 +762,7 @@ bool ACBCharacter::BeginGrab(ACBZombie* Z)
 {
 	if (!Z || bDead || bGrabbed || bLobbyDormant) return false;
 	if (Abilities && Abilities->IsInvulnerable()) return false;
+	if (GetWorld()->GetTimeSeconds() < GGrabImmuneUntil.FindOrAdd(this)) return false;
 	bGrabbed = true;
 	Grabber = Z;
 	GrabEscape = 0.15f;
@@ -774,11 +777,11 @@ void ACBCharacter::MashGrabEscape()
 {
 	if (!bGrabbed) return;
 	// stronger operators break free faster
-	float Mash = 0.12f;
+	float Mash = 0.17f;
 	switch (Operator)
 	{
-	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.20f; break;
-	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.16f; break;
+	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.26f; break;
+	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.21f; break;
 	default: break;
 	}
 	GrabEscape = FMath::Min(1.f, GrabEscape + Mash);
@@ -794,6 +797,7 @@ void ACBCharacter::TickGrab(float Dt)
 	{
 		bGrabbed = false;
 		Grabber.Reset();
+		GGrabImmuneUntil.FindOrAdd(this) = GetWorld()->GetTimeSeconds() + 10.f;
 		return;
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
@@ -809,7 +813,7 @@ void ACBCharacter::TickGrab(float Dt)
 		Cur.Pitch = FMath::FInterpTo(Cur.Pitch, -8.f, Dt, 4.f);
 		Controller->SetControlRotation(Cur);
 	}
-	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.045f);
+	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.03f);
 	if (Now >= GrabNextHurt)
 	{
 		GrabNextHurt = Now + 0.55f;
@@ -821,6 +825,7 @@ void ACBCharacter::TickGrab(float Dt)
 	{
 		bGrabbed = false;
 		Grabber.Reset();
+		GGrabImmuneUntil.FindOrAdd(this) = Now + 12.f;
 		Z->Stagger(1.1f);
 		Z->ApplyKnock(-ToZ * 500.f + FVector(0.f, 0.f, 180.f));
 		BeginHitStop(50.f);

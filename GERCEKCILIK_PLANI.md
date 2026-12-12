@@ -303,6 +303,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 21 | Seçilen silah = eldeki silah: M4 kitinin kendi M4'ü yalnız M4 ailesinde (Piyade Tüfeği `rifle`, `carbine_m4`, `sahin_karabina`; gerçek model gelene kadar bullpup'lar da). AK Ravager, Kara Tüfek, Inferno AR → AK modeli, kitin kolları ve animasyonlarıyla (`RefreshKit` → `bKitOwnGun`) 🧪 | Claude |
 | 2026-12-13 | 10B | Nişan hizası: gerçek modellerde göz noktası dürbün/gez merkezine alındı (`CBWeaponModels::SightFor`, ölçülen değerler), önceden gövdenin en üst noktası kullanılıyordu (dürbünlü AK'da göz dürbün gövdesine bakıyordu, mermi başka yere gidiyordu); yan kaydırma (GripShift.Y) da hesaba katılıyor 🧪 | Claude |
 | 2026-12-13 | 10B | Dürbünler opaktı (dokulu mercek diskleri): AK red dot, M249 ve av tüfeği dürbününde eksen boyunca mercek yüzeyleri silindi (ışın testiyle içi açık doğrulandı), merkezine küçük kırmızı ışıklı nokta eklendi. Editör işi: `py:cb_reimport_weapons.py` 🧪 | Claude |
+| 2026-12-13 | 10B/19 | AK'nın red dot'u kötü göründüğü için tamamen kaldırıldı, gez-arpacık nişanı (arpacık ucu ekran ortasında). Isırılma: tutulma şansı %8→%3 (koşucu %12→%5), her tutulmadan sonra 10–12 sn bağışıklık (hemen yeniden yakalanma döngüsü), Space/F basışı daha etkili (0,12→0,17, güçlüler 0,26), kaçış çubuğu daha yavaş boşalıyor 🧪 | Claude |
 
 
 ---

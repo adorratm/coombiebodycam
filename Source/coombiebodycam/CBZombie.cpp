@@ -932,7 +932,7 @@ void ACBZombie::ResolveAttack()
 	{
 		// rare latch: not tanks/bosses; chance scales down if player is healthy
 		const float GrabChance = (Kind == ECBZombieKind::Tank || Kind == ECBZombieKind::Boss || Kind == ECBZombieKind::Crawler) ? 0.f
-			: (0.08f + (Kind == ECBZombieKind::Runner ? 0.04f : 0.f));
+			: (0.03f + (Kind == ECBZombieKind::Runner ? 0.02f : 0.f));
 		if (GrabChance > 0.f && FMath::FRand() < GrabChance && Target->BeginGrab(this))
 		{
 			PlaySfx(TEXT("attack"), 1.f);
