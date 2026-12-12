@@ -302,6 +302,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 21 | Kullanıcı isteği: M4'e dokunulmayacak. Tüfek/karabina sınıfındaki silahlar (Piyade Tüfeği, Kara Tüfek, AK Ravager, Inferno, bullpup'lar) eski eşlemelerine döndü; FP'de zaten M4 kiti gösteriliyordu. AK modeli dosyada duruyor, kullanılmıyor | Claude |
 | 2026-12-13 | 21 | Seçilen silah = eldeki silah: M4 kitinin kendi M4'ü yalnız M4 ailesinde (Piyade Tüfeği `rifle`, `carbine_m4`, `sahin_karabina`; gerçek model gelene kadar bullpup'lar da). AK Ravager, Kara Tüfek, Inferno AR → AK modeli, kitin kolları ve animasyonlarıyla (`RefreshKit` → `bKitOwnGun`) 🧪 | Claude |
 | 2026-12-13 | 10B | Nişan hizası: gerçek modellerde göz noktası dürbün/gez merkezine alındı (`CBWeaponModels::SightFor`, ölçülen değerler), önceden gövdenin en üst noktası kullanılıyordu (dürbünlü AK'da göz dürbün gövdesine bakıyordu, mermi başka yere gidiyordu); yan kaydırma (GripShift.Y) da hesaba katılıyor 🧪 | Claude |
+| 2026-12-13 | 10B | Dürbünler opaktı (dokulu mercek diskleri): AK red dot, M249 ve av tüfeği dürbününde eksen boyunca mercek yüzeyleri silindi (ışın testiyle içi açık doğrulandı), merkezine küçük kırmızı ışıklı nokta eklendi. Editör işi: `py:cb_reimport_weapons.py` 🧪 | Claude |
 
 
 ---
