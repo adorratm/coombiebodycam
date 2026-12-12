@@ -2179,9 +2179,16 @@ def build_map(mats, data, hdris):
     if eal.does_asset_exist(path) and not REBUILD_MAPS:
         log("skip existing " + path)
         return
+    # The editor usually has this very map open (it is the startup map). Deleting/recreating an OPEN level fails
+    # quietly: the build then lands in an unsaved /Temp level while its merged meshes overwrite the ones the old
+    # map still uses -> walls vanish, chunks hover. Step onto a throw-away level first and verify every step.
+    import time as _t
+    les.new_level("/Temp/CB_Scratch_%d" % int(_t.time()))
     if eal.does_asset_exist(path):
-        eal.delete_asset(path)
-    les.new_level(path)
+        if not eal.delete_asset(path):
+            raise RuntimeError("could not delete %s (still open/referenced) - map NOT rebuilt" % path)
+    if not les.new_level(path):
+        raise RuntimeError("could not create %s - map NOT rebuilt" % path)
     lvl = Level(mats, data)
     lvl.build()
     lvl.densify_street_props()
@@ -2192,7 +2199,10 @@ def build_map(mats, data, hdris):
     lvl.gameplay()
     lvl.weather()
     lvl.merge_groups()
-    les.save_current_level()
+    if not les.save_current_level():
+        raise RuntimeError("saving %s failed" % path)
+    w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    log("saved level %s" % (w.get_path_name() if w else "?"))
     # stale merged meshes from earlier builds stay on disk (force-deleting them while the editor still holds
     # the old level crashed UE); they are unreferenced and can be removed by hand from Generated/<map>/
     log("built %s (%s)" % (path, data["name"]))
