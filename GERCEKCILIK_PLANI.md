@@ -305,6 +305,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 10B | Dürbünler opaktı (dokulu mercek diskleri): AK red dot, M249 ve av tüfeği dürbününde eksen boyunca mercek yüzeyleri silindi (ışın testiyle içi açık doğrulandı), merkezine küçük kırmızı ışıklı nokta eklendi. Editör işi: `py:cb_reimport_weapons.py` 🧪 | Claude |
 | 2026-12-13 | 10B/19 | AK'nın red dot'u kötü göründüğü için tamamen kaldırıldı, gez-arpacık nişanı (arpacık ucu ekran ortasında). Isırılma: tutulma şansı %8→%3 (koşucu %12→%5), her tutulmadan sonra 10–12 sn bağışıklık (hemen yeniden yakalanma döngüsü), Space/F basışı daha etkili (0,12→0,17, güçlüler 0,26), kaçış çubuğu daha yavaş boşalıyor 🧪 | Claude |
 | 2026-12-13 | 10.4 | Balistik kalkan ekranın solunu kaplıyor ve yamuk duruyordu: elde ekipman yönü artık iki eksenle (kalkan: en ince eksen ileri, en uzun yukarı; alet: en uzun ileri, yassı yüz yana), kalkan sol önkolda daha alçak ve uzakta, 115→95 cm 🧪 | Claude |
+| 2026-12-13 | 10.4 | Kalkan "iki parça" görünüyordu: Sketchfab dosyasında yan yana 3 farklı kalkan varyantı vardı (hepsi birlikte çiziliyordu). Yalnız ortadaki bırakıldı (`riot_shield.glb`, gitignore'da), `py:cb_reimport_prop.py` ile yeniden içe aktarıldı. Diğer çok parçalı propların (testere, taser, huey) parçaları üst üste — tek nesne, sorun yok 🧪 | Claude |
 
 
 ---
