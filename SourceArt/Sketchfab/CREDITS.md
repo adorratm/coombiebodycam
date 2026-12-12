@@ -12,3 +12,4 @@
 | kabar.glb | Fighting Ka-Bar knifes | vitvitskyi | CC BY 4.0 |
 | huey.glb | Bell UH-1H Huey / Iroquois — US Army | (see sketchfab.com/3d-models/9cd1ffd586f248839bce6b11345bdec3) | CC0 |
 CC BY models must be credited in the game's credits screen.
+- `door_leaf.glb` (imported as sf_door_leaf) — "Wooden door" by 7ASSAN (CC BY 4.0) — https://sketchfab.com/3d-models/8726b6c219a54ed585e096f267c2a35e (leaf only, frame dropped)

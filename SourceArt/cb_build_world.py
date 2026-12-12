@@ -840,6 +840,8 @@ def import_weapons():
         if not meshes:
             import_files([os.path.join(folder, f)], dest)
             meshes = assets_in(dest, unreal.StaticMesh)
+        if name.startswith("sfw_"):
+            continue  # textured Sketchfab guns keep their own PBR materials
         for sm in meshes:
             try:
                 slots = sm.get_editor_property("static_materials")

@@ -7,3 +7,12 @@
   Converted by `scripts/weapons/convert-melee.py` (palette baked to vertex colours, grip-origin, +Z tip).
 - `melee_kabar.glb`: single knife extracted from Sketchfab **Fighting Ka-Bar knifes** by vitvitskyi — CC BY 4.0 (see `SourceArt/Sketchfab/CREDITS.md`).
 - Textures (`tex/`): **ambientCG Metal055A, Wood092** — https://ambientcg.com — License: CC0.
+
+## Sketchfab (CC BY 4.0) — real textured firearms (2026-12-13)
+- `sfw_pistol_m9.glb` — "Beretta M9" by emran.bayati — https://sketchfab.com/3d-models/d1200d9aa28f466484f7d3fdd7724e76
+- `sfw_rifle_ak.glb` — "AK-47S" by Frostoise — https://sketchfab.com/3d-models/07065c43bdb2459ca8faf7a99b075b9b
+- `sfw_lmg_m249.glb` — "M249 Machine Gun" by Buce — https://sketchfab.com/3d-models/bf0105376a2d4c37926f3ce95316460d
+- `sfw_shotgun_870.glb` — "Remington 870 Shotgun" by milinam2002 — https://sketchfab.com/3d-models/6db0ad4764d14eee8f063eea3600071b
+- `sfw_shotgun_m4super.glb` — "M4 Super 90 (JW2) Brand-Friendly version" by haoliu95 — https://sketchfab.com/3d-models/7e472e24152246708cac8b6f1613c7a8
+- `sfw_sniper_hunting.glb` — "Hunting Rifle" by Tnkii — https://sketchfab.com/3d-models/5df7cc598b134b1cb19d41669df05c4b
+Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol grip, loose display parts (spare M9 magazine, deployed M249 bipod) removed, all primitives in one mesh.

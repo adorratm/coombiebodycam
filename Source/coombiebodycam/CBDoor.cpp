@@ -1,4 +1,5 @@
 #include "CBDoor.h"
+#include "CBPropActor.h"
 
 #include "CBAudio.h"
 #include "CBCharacter.h"
@@ -33,7 +34,8 @@ ACBDoor::ACBDoor()
 void ACBDoor::BeginPlay()
 {
 	Super::BeginPlay();
-	if (Leaf && !Leaf->GetStaticMesh()) Configure(Width, Height, bLocked);
+	// always re-seat the leaf: maps saved before the real door model existed still carry the slab
+	if (Leaf) Configure(Width, Height, bLocked);
 }
 
 ACBDoor* ACBDoor::SpawnAt(UWorld* World, const FVector& HingeWorld, float FaceYawDeg, float WidthCm, float HeightCm, bool bStartLocked)
@@ -53,8 +55,28 @@ void ACBDoor::Configure(float WidthCm, float HeightCm, bool bLockedIn)
 	bLocked = bLockedIn;
 	Health = MaxHealth = bLocked ? 180.f : 120.f;
 
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (Cube && Leaf)
+	// Real wooden door leaf (Sketchfab CC BY "Wooden door" by 7ASSAN) when imported; slab fallback otherwise.
+	if (UStaticMesh* Real = Leaf ? CBProps::Load(TEXT("sf_door_leaf")) : nullptr)
+	{
+		Leaf->SetStaticMesh(Real);
+		const FBox B = Real->GetBoundingBox();
+		const FVector Sz = B.GetSize();
+		// width = the larger horizontal axis; rotate so it runs along local +Y (hinge at Y=0)
+		const bool bWidthOnX = Sz.X > Sz.Y;
+		const float MeshW = bWidthOnX ? Sz.X : Sz.Y;
+		const float SW = Width / FMath::Max(1.f, MeshW);
+		const float SH = Height / FMath::Max(1.f, Sz.Z);
+		Leaf->SetRelativeScale3D(FVector(SW, SW, SH));
+		Leaf->SetRelativeRotation(FRotator(0.f, bWidthOnX ? 90.f : 0.f, 0.f));
+		// after the yaw, put the hinge edge on Y=0, the bottom on Z=0 and centre the thickness on X=0
+		const FVector C = B.GetCenter();
+		const FVector Local = bWidthOnX
+			? FVector(C.Y * SW, -B.Min.X * SW, -B.Min.Z * SH) // yaw 90: mesh X -> leaf Y, mesh Y -> leaf -X
+			: FVector(-C.X * SW, -B.Min.Y * SW, -B.Min.Z * SH);
+		Leaf->SetRelativeLocation(Local);
+		Leaf->EmptyOverrideMaterials();
+	}
+	else if (UStaticMesh* Cube = Leaf ? LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")) : nullptr)
 	{
 		Leaf->SetStaticMesh(Cube);
 		// hinge on -Y edge of leaf; leaf extends +Y into opening, thickness along local X (outward)

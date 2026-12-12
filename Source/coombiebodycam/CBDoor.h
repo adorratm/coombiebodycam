@@ -43,12 +43,12 @@ private:
 
 	bool bOpen = false;
 	bool bBroken = false;
-	bool bLocked = false;
+	UPROPERTY() bool bLocked = false;
 	float Health = 120.f;
 	float MaxHealth = 120.f;
 	float TargetYaw = 0.f;
 	float CurrentYaw = 0.f;
 	float SlamShake = 0.f;
-	float Width = 130.f;
-	float Height = 230.f;
+	UPROPERTY() float Width = 130.f;
+	UPROPERTY() float Height = 230.f;
 };

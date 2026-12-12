@@ -104,19 +104,28 @@ void ACBInteractable::Build()
 			bReal = Real(TEXT("wooden_military_crate"), FVector::ZeroVector, 0.f, 110.f) != nullptr;
 			break;
 		case ECBInteractKind::Ammo:
-			if (Real(TEXT("old_military_crate"), FVector::ZeroVector, 0.f, 120.f))
+			if (UStaticMeshComponent* Box = Real(TEXT("old_military_crate"), FVector::ZeroVector, 0.f, 120.f))
 			{
 				bReal = true;
-				const float Top = 46.f;
-				for (int32 i = 0; i < 3; ++i) Real(TEXT("ammo_box"), FVector(-35.f + i * 35.f, FMath::FRandRange(-6.f, 6.f), Top), FMath::FRandRange(-8.f, 8.f), 42.f, false);
+				// the crate is OPEN: rest the ammo cans on its inner floor (they used to hover above the rim)
+				const FBox CB = Box->Bounds.GetBox();
+				const float H = CB.Max.Z - GetActorLocation().Z;
+				const float LongX = (CB.Max.X - CB.Min.X) >= (CB.Max.Y - CB.Min.Y) ? 1.f : 0.f;
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const float Along = -28.f + i * 28.f;
+					const FVector P = LongX > 0.5f ? FVector(Along, FMath::FRandRange(-3.f, 3.f), H * 0.22f) : FVector(FMath::FRandRange(-3.f, 3.f), Along, H * 0.22f);
+					Real(TEXT("ammo_box"), P, (LongX > 0.5f ? 0.f : 90.f) + FMath::FRandRange(-6.f, 6.f), 34.f, false);
+				}
 			}
 			RealGlow = FLinearColor(1.f, 0.7f, 0.25f);
 			break;
 		case ECBInteractKind::Medic:
-			if (Real(TEXT("wooden_crate_01"), FVector::ZeroVector, 0.f, 75.f))
+			if (UStaticMeshComponent* Box = Real(TEXT("wooden_crate_01"), FVector::ZeroVector, 0.f, 75.f))
 			{
 				bReal = true;
-				Real(TEXT("medical_box"), FVector(0.f, 0.f, 62.f), 15.f, 48.f, false);
+				const float Top = Box->Bounds.GetBox().Max.Z - GetActorLocation().Z;
+				Real(TEXT("medical_box"), FVector(0.f, 0.f, Top), 15.f, 48.f, false);
 			}
 			RealGlow = FLinearColor(0.6f, 1.f, 0.7f);
 			break;
