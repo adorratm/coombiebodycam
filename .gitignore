@@ -25,3 +25,4 @@ SourceArt/FPKits/M4/
 
 # Sketchfab models (CC BY, ~80 MB): re-download, see SourceArt/Sketchfab/CREDITS.md
 SourceArt/Sketchfab/*.glb
+__pycache__/
