@@ -301,6 +301,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 21/15 | Gerçek dokulu silahlar (Sketchfab CC BY): Beretta M9, AK-47S, M249, Remington 870, M4 Super 90, av tüfeği — namlu +Z, Y yukarı, gerçek boy, orijin kabzada, tek mesh; tabanca/LMG/pompalı/otomatik pompalı/keskin nişancı varyantları bunlara bağlandı (`CBWeaponModels`, `sfw_*`), dokular korunuyor, tutuş satırları `weapon_grips.json`. SMG için uygun model bulunamadı (indirilen MP5 dağınık sergi sahnesiydi). Kapılar gerçek ahşap kanat (`sf_door_leaf`). Cephane sandığındaki kutular artık açık sandığın içinde. Derleme + oyun testi bekliyor 🧪 | Claude |
 | 2026-12-13 | 21 | Kullanıcı isteği: M4'e dokunulmayacak. Tüfek/karabina sınıfındaki silahlar (Piyade Tüfeği, Kara Tüfek, AK Ravager, Inferno, bullpup'lar) eski eşlemelerine döndü; FP'de zaten M4 kiti gösteriliyordu. AK modeli dosyada duruyor, kullanılmıyor | Claude |
 | 2026-12-13 | 21 | Seçilen silah = eldeki silah: M4 kitinin kendi M4'ü yalnız M4 ailesinde (Piyade Tüfeği `rifle`, `carbine_m4`, `sahin_karabina`; gerçek model gelene kadar bullpup'lar da). AK Ravager, Kara Tüfek, Inferno AR → AK modeli, kitin kolları ve animasyonlarıyla (`RefreshKit` → `bKitOwnGun`) 🧪 | Claude |
+| 2026-12-13 | 10B | Nişan hizası: gerçek modellerde göz noktası dürbün/gez merkezine alındı (`CBWeaponModels::SightFor`, ölçülen değerler), önceden gövdenin en üst noktası kullanılıyordu (dürbünlü AK'da göz dürbün gövdesine bakıyordu, mermi başka yere gidiyordu); yan kaydırma (GripShift.Y) da hesaba katılıyor 🧪 | Claude |
 
 
 ---

@@ -18,6 +18,9 @@
 #include "CBProfile.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
+// sight point per character (WeaponRoot space); kept out of the header so Live Coding can patch it
+static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
+
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
 static TAutoConsoleVariable<FString> CVarFPHold(TEXT("cb.fp.Hold"), TEXT(""), TEXT("extra hip-hold offset x,y,z (cm, camera space)"));
@@ -563,6 +566,7 @@ void ACBCharacter::ApplyWeaponMesh()
 	UStaticMesh* GunMesh = Model ? CBWeaponModels::LoadMesh(Model->File) : nullptr;
 	const bool bWebModel = GunMesh != nullptr;
 	AdsSightHeight = 0.f;
+	GAdsSightLocal.FindOrAdd(this) = FVector::ZeroVector;
 	Grips = CBGunHold::Make(nullptr, Weapon, 1.f);
 	HandAct = ECBHandAct::None;
 	bJammed = false;
@@ -663,6 +667,14 @@ void ACBCharacter::ApplyWeaponMesh()
 		Grips = CBGunHold::Make(Model, Weapon, S);
 		// iron sight / optic top above the weapon root -> ADS puts it on the eye line
 		AdsSightHeight = (B.Max.Z + GripShift.Z) * S;
+		GAdsSightLocal.FindOrAdd(this) = FVector(8.f, GripShift.Y * S, AdsSightHeight);
+		// real models: the eye goes through the optic / rear-sight centre, not over the top of the housing
+		FVector2D Sight;
+		if (CBWeaponModels::SightFor(Model->File, Sight))
+		{
+			AdsSightHeight = (Sight.Y * 100.f + GripShift.Z) * S;
+			GAdsSightLocal.FindOrAdd(this) = FVector(Sight.X * 100.f * S + GripShift.X * S, GripShift.Y * S, AdsSightHeight);
+		}
 	}
 	else if (GunMesh)
 	{
@@ -2391,7 +2403,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			const FTransform CamT = Camera->GetComponentTransform();
 			for (int32 Pass = 0; Pass < 2; ++Pass)
 			{
-				const FVector CS = CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(FVector(8.f, 0.f, AdsSightHeight)));
+				const FVector CS = CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(GAdsSightLocal.FindOrAdd(this).IsNearlyZero() ? FVector(8.f, 0.f, AdsSightHeight) : GAdsSightLocal.FindOrAdd(this)));
 				WLoc.Y -= CS.Y * AimAlpha;
 				WLoc.Z -= CS.Z * AimAlpha;
 				WeaponRoot->SetRelativeLocation(WLoc);
@@ -3286,7 +3298,7 @@ void ACBCharacter::UpdateKit(float Dt)
 		// 2) sight point onto the axis
 		for (int32 Pass = 0; Pass < 2; ++Pass)
 		{
-			const FVector CS = CamT.InverseTransformPosition(GunFrame().TransformPosition(FVector(8.f, 0.f, H)));
+			const FVector CS = CamT.InverseTransformPosition(GunFrame().TransformPosition((bKitOwnGun && !GAdsSightLocal.FindOrAdd(this).IsNearlyZero()) ? GAdsSightLocal.FindOrAdd(this) : FVector(8.f, 0.f, H)));
 			L += FVector(0.f, -CS.Y, -CS.Z) * AimAlpha;
 			FPKit->SetRelativeLocation(L);
 		}

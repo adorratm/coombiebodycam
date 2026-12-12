@@ -74,6 +74,25 @@ namespace CBWeaponModels
 		return nullptr;
 	}
 
+	bool SightFor(const TCHAR* File, FVector2D& Out)
+	{
+		// measured on the normalised glbs (SourceArt/Weapons/sfw_*.glb): metres from the grip origin
+		struct FSight { const TCHAR* File; float Fwd; float Up; };
+		static const FSight Sights[] = {
+			{ TEXT("sfw_pistol_m9"), 0.000f, 0.087f },        // rear notch
+			{ TEXT("sfw_rifle_ak"), 0.070f, 0.157f },         // red-dot window centre
+			{ TEXT("sfw_lmg_m249"), -0.060f, 0.160f },        // scope eyepiece axis
+			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line
+			{ TEXT("sfw_shotgun_m4super"), 0.080f, 0.092f },  // ghost-ring aperture
+			{ TEXT("sfw_sniper_hunting"), 0.010f, 0.100f },   // scope eyepiece axis
+		};
+		for (const FSight& S : Sights)
+		{
+			if (FCString::Stricmp(S.File, File) == 0) { Out = FVector2D(S.Fwd, S.Up); return true; }
+		}
+		return false;
+	}
+
 	UStaticMesh* LoadMesh(const TCHAR* File)
 	{
 		static TMap<FString, UStaticMesh*> Cache;
