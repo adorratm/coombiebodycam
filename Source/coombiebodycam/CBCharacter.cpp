@@ -3166,7 +3166,13 @@ void ACBCharacter::RefreshKit()
 	bKitActive = false;
 	if (!FPKit) return;
 	const bool bRifle = !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Pistol && Weapon.Archetype != ECBWeaponArchetype::Melee;
-	bKitOwnGun = bRifle && Weapon.Archetype != ECBWeaponArchetype::Rifle && Weapon.Archetype != ECBWeaponArchetype::Carbine;
+	// The kit's own M4 is shown only for the M4-family rifles; every other long gun (AK Ravager, Kara Tufek, LMG,
+	// shotguns, snipers...) keeps the kit's arms/animations but holds ITS OWN model, so the pick matches the hands.
+	// (bullpups stay on the M4 until a real bullpup model exists)
+	static const TCHAR* M4Family[] = { TEXT("rifle"), TEXT("carbine_m4"), TEXT("sahin_karabina"), TEXT("bullpup_f2"), TEXT("buzul_bullpup") };
+	bool bIsM4 = false;
+	for (const TCHAR* V : M4Family) bIsM4 |= Weapon.Variant.Equals(V, ESearchCase::IgnoreCase);
+	bKitOwnGun = bRifle && !bIsM4;
 	static TWeakObjectPtr<USkeletalMesh> KitMesh;
 	if (!KitMesh.IsValid()) KitMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/CB/FPKit/M4/M4.M4"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!bRifle || !KitMesh.IsValid() || CVarKitOn.GetValueOnGameThread() == 0 || !bKitBody)
