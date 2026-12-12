@@ -759,7 +759,7 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 	if (D.Id == TEXT("taser_gun") || D.Id == TEXT("tranq_darts")) H->ShowHeldGear(TEXT("sf_taser"), 1.1f, 0, 20.f);
 	else if (D.Id == TEXT("flamethrower")) H->ShowHeldGear(TEXT("sf_flamethrower"), D.ZoneDur, 0, 95.f);
 	else if (D.Id == TEXT("chainsaw")) H->ShowHeldGear(TEXT("sf_chainsaw"), D.Count * D.Delay + 0.3f, 0, 80.f);
-	else if (D.Id == TEXT("bulwark")) H->ShowHeldGear(TEXT("sf_riot_shield"), D.Duration, 1, 115.f);
+	else if (D.Id == TEXT("bulwark")) H->ShowHeldGear(TEXT("sf_riot_shield"), D.Duration, 1, 95.f);
 	else if (D.Id == TEXT("gas_mask")) H->ShowHeldGear(TEXT("sf_gas_mask"), 0.9f, 2, 26.f);
 
 	switch (D.Effect)

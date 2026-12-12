@@ -2988,10 +2988,25 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	const FBox B = CBProps::Bounds(Prop);
 	const FVector Size = B.GetSize();
 	const int32 Ax = Size.X >= Size.Y && Size.X >= Size.Z ? 0 : (Size.Y >= Size.Z ? 1 : 2);
+	const int32 Thin = Size.X <= Size.Y && Size.X <= Size.Z ? 0 : (Size.Y <= Size.Z ? 1 : 2);
 	FVector Local = FVector::ZeroVector; Local[Ax] = 1.f;
-	const FVector Want = Mode == 1 ? FVector::UpVector : FVector::ForwardVector;
-	FQuat Q = FQuat::FindBetweenNormals(Local, Want);
-	if (Mode == 2) Q = FQuat::FindBetweenNormals(Local, FVector::RightVector);
+	FVector LocalThin = FVector::ZeroVector; LocalThin[Thin] = 1.f;
+	FQuat Q;
+	if (Mode == 1 && Thin != Ax)
+	{
+		// shield: plate faces forward (thinnest axis -> view X), long edge upright (longest axis -> Z)
+		Q = FRotationMatrix::MakeFromXZ(LocalThin, Local).ToQuat().Inverse();
+	}
+	else if (Mode == 0 && Thin != Ax)
+	{
+		// held tool: long axis forward, flat side to the side (no rolled chainsaw / flamethrower)
+		Q = FRotationMatrix::MakeFromXY(Local, LocalThin).ToQuat().Inverse();
+	}
+	else
+	{
+		Q = FQuat::FindBetweenNormals(Local, Mode == 1 ? FVector::UpVector : FVector::ForwardVector);
+		if (Mode == 2) Q = FQuat::FindBetweenNormals(Local, FVector::RightVector);
+	}
 	const float S = SizeCm / FMath::Max(1.f, Size.GetMax());
 	HeldGearKey = Prop;
 	HeldGearMode = Mode;
@@ -3000,7 +3015,8 @@ void ACBCharacter::ShowHeldGear(const TCHAR* Prop, float Duration, int32 Mode, f
 	static TAutoConsoleVariable<int32> CVarGearBone(TEXT("cb.gear.Bone"), 0, TEXT("1 = seat held ability gear on the FP hand bone (experimental)"));
 	HeldGearBone = (CVarGearBone.GetValueOnGameThread() != 0 && Mode != 2) ? (Mode == 0 ? FName(TEXT("rightHand")) : FName(TEXT("leftLowerArm"))) : NAME_None;
 	{
-		const FVector Hold = Mode == 0 ? FVector(40.f, 9.f, -21.f) : (Mode == 1 ? FVector(42.f, -24.f, -14.f) : FVector(10.f, 0.f, -2.f));
+		// shield rides low on the left forearm: its inner edge just reaches the screen centre, top below the eye line
+		const FVector Hold = Mode == 0 ? FVector(40.f, 9.f, -21.f) : (Mode == 1 ? FVector(62.f, -42.f, -38.f) : FVector(10.f, 0.f, -2.f));
 		HeldGearRest = FTransform(Q, Hold - Q.RotateVector(B.GetCenter() * S), FVector(S));
 	}
 	HeldGearStart = GetWorld()->GetTimeSeconds();
