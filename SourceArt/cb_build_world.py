@@ -1573,7 +1573,15 @@ class Level(object):
         """Realistic shell: hollow walls + per-floor slab bands, framed glass windows with sills, balconies, AC units,
         a framed entrance (or a shuttered shop front), corner pilasters, drainpipes, roof parapet and roof clutter."""
         x, z, w, d, h, rot = o["x"], o["z"], o["w"], o["d"], o["h"], o["rot"]
-        wall = self.mats.surf(o["wall"], o.get("wallTile", 3), o.get("tint", 0xffffff))
+        # facade palette: weathered Turkish/Balkan city plaster tones over concrete, natural brick stays brick
+        _prng = random.Random(int((o["x"] * 977 + o["z"] * 613) * 10) & 0xffffff)
+        wall_tint = o.get("tint", 0xffffff)
+        if "brick" not in o["wall"]:
+            wall_tint = _prng.choice([0xd9cfb8, 0xcdb79a, 0xc9a98d, 0xb9b3a6, 0xd6c2a8, 0xa9a196, 0xc4b08f, 0xbfc3c0])
+        wall = self.mats.surf(o["wall"], o.get("wallTile", 3), wall_tint)
+        base_tex = "concrete_wall_008" if "brick" in o["wall"] else "brick_wall_10"
+        base = self.mats.surf(base_tex, 2.5, _prng.choice([0x7d7468, 0x8c8478, 0x6e6a64, 0x9a8f80]))
+        grime = self.mats.color(0x1c1a17, rough=0.95)
         roof = self.mats.surf(o["roof"], o.get("roofTile", 4), o.get("roofTint", 0xffffff))
         trim = self.mats.color(0x8a8578, metal=0.0, rough=0.85)
         frame = self.mats.color(0x2b2d2f, metal=0.4, rough=0.5)
@@ -1696,6 +1704,17 @@ class Level(object):
             if fi % 2 == 0:
                 FB(length / 2 - 0.55, h / 2, 0.14, 0.1, h, 0.1, metal)
 
+            # ground-floor cladding (stone/brick plinth storey) + soot band at the foot of the wall
+            if not (shop and along_x):
+                if fi == door_face:
+                    _l, _r = door_u - door_w / 2 - 0.15, door_u + door_w / 2 + 0.15
+                    for a0, a1 in ((-length / 2, _l), (_r, length / 2)):
+                        if a1 - a0 > 0.2:
+                            FB((a0 + a1) / 2, min(floor_h, h) * 0.5, 0.025, a1 - a0, min(floor_h, h) - 0.1, 0.04, base)
+                else:
+                    FB(0, min(floor_h, h) * 0.5, 0.025, length, min(floor_h, h) - 0.1, 0.04, base)
+            FB(0, 0.85, 0.05, length + 0.02, 0.3, 0.02, grime)
+
             bays = max(1, int((length - 1.0) / 3.0))
             bay_w = (length - 1.0) / bays
             for fl in range(floors):
@@ -1770,6 +1789,16 @@ class Level(object):
 
         # ---- roof: slab, parapet, stair hut, tanks, antennas, AC
         B(0, h + 0.06, 0, W + 0.05, 0.12, D + 0.05, roof)
+        if floors >= 4 and W > 9 and D > 9 and rng.random() < 0.55:
+            # set-back top storey (breaks the shoebox silhouette)
+            sw, sd = W * rng.uniform(0.45, 0.65), D * rng.uniform(0.45, 0.65)
+            sx, sz = rng.uniform(-(W - sw) / 2 + 1, (W - sw) / 2 - 1), rng.uniform(-(D - sd) / 2 + 1, (D - sd) / 2 - 1)
+            B(sx, h + floor_h / 2, sz, sw, floor_h, sd, wall, True, "buildings")
+            B(sx, h + floor_h + 0.08, sz, sw + 0.3, 0.16, sd + 0.3, trim)
+            for e in (-1, 1):
+                for k in range(max(1, int(sw / 3.2))):
+                    ux = sx - sw / 2 + (k + 0.5) * sw / max(1, int(sw / 3.2))
+                    B(ux, h + 1.55, sz + e * (sd / 2 + 0.03), 1.3, 1.4, 0.05, glass if rng.random() > 0.15 else lit)
         pt = 0.2
         for lx, lz, pw, pd in ((0, D / 2 - pt / 2, W, pt), (0, -D / 2 + pt / 2, W, pt), (W / 2 - pt / 2, 0, pt, D), (-W / 2 + pt / 2, 0, pt, D)):
             B(lx, h + 0.5, lz, pw, 0.9, pd, wall, True, "buildings")
@@ -1797,6 +1826,9 @@ class Level(object):
                 self.track("windows", self.shape("sphere", (px, h + 0.75, pz), (0.9, 0.9, 0.25), euler(0.5, rot, 0), self.mats.color(0xdedede, rough=0.4), False, "Buildings"))
 
     def op_window(self, o):
+        # The web layout's window list was placed for UN-scaled footprints; buildings are scaled by LAYOUT here, so
+        # these recesses hung in mid-air beside the walls. op_building already frames real windows on every face.
+        return
         # Soft dark recess instead of floating glass panes (merge-safe facade detail).
         x, z = o.get("x", 0.0), o.get("z", 0.0)
         y = o.get("y", 1.5)
