@@ -628,8 +628,11 @@ void ACBCharacter::ApplyWeaponMesh()
 		if (Weapon.bMinigunSpinUp)
 		{
 			UStaticMesh* BarrelPart = CBWeaponModels::LoadPart(Model->File, TEXT("_barrel"));
-			if (BarrelPart)
+			if (BarrelPart && Body)
 			{
+				// A21.9: the body part has no barrel cluster; the cluster (origin on its own spin axis) rides on
+				// the gun mesh and spins about the mesh's barrel axis (+Y after glTF import = Pitch)
+				WeaponMesh->SetStaticMesh(Body);
 				BarrelMesh->SetStaticMesh(BarrelPart);
 				bHasBarrelPart = true;
 			}
@@ -648,9 +651,11 @@ void ACBCharacter::ApplyWeaponMesh()
 	// Set up minigun barrel mesh if available
 	if (bHasBarrelPart && BarrelMesh)
 	{
-		BarrelMesh->SetRelativeScale3D(WeaponMesh->GetRelativeScale3D());
-		BarrelMesh->SetRelativeRotation(WeaponMesh->GetRelativeRotation());
-		BarrelMesh->SetRelativeLocation(WeaponMesh->GetRelativeLocation());
+		BarrelMesh->AttachToComponent(WeaponMesh, FAttachmentTransformRules::KeepRelativeTransform);
+		// spin axis in the source model: x 0.1 cm, up -5.05 cm (glTF Y-up -> UE Z)
+		BarrelMesh->SetRelativeLocation(FVector(0.1f, 0.f, -5.05f));
+		BarrelMesh->SetRelativeRotation(FRotator::ZeroRotator);
+		BarrelMesh->SetRelativeScale3D(FVector(1.f));
 		CBWeaponModels::PolishMesh(BarrelMesh, Model, false);
 	}
 	RefreshKit();
@@ -775,7 +780,7 @@ void ACBCharacter::ApplyWeaponMesh()
 	const bool bShowPlaceholder = !GunMesh && !Weapon.bMelee;
 	PlaceholderBody->SetVisibility(bShowPlaceholder);
 	PlaceholderBarrel->SetVisibility(bShowPlaceholder);
-	if (BarrelMesh) BarrelMesh->SetVisibility(false);
+	if (BarrelMesh) BarrelMesh->SetVisibility(bHasBarrelPart && WeaponMesh->IsVisible());
 }
 
 void ACBCharacter::AddAmmoFraction(float Fraction)
@@ -1173,7 +1178,7 @@ void ACBCharacter::SetLobbyDormant(bool bDormant)
 	if (MagMesh) MagMesh->SetVisibility(!bDormant && bHasMagPart);
 	if (PlaceholderBody) PlaceholderBody->SetVisibility(false);
 	if (PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
-	if (BarrelMesh) BarrelMesh->SetVisibility(false);
+	if (BarrelMesh) BarrelMesh->SetVisibility(!bDormant && BarrelMesh->GetStaticMesh() != nullptr);
 	if (MuzzleFlash) MuzzleFlash->SetVisibility(false);
 	if (Flashlight) Flashlight->SetVisibility(false);
 	if (GetMesh()) GetMesh()->SetVisibility(!bDormant);
@@ -2845,15 +2850,17 @@ void ACBCharacter::UpdateMinigunBarrel(float Dt, float Now)
 {
 	if (!Weapon.bMinigunSpinUp) return;
 
-	// Use BarrelMesh if available (loaded from _barrel part), otherwise fall back to PlaceholderBarrel
-	UStaticMeshComponent* SpinBarrel = BarrelMesh && BarrelMesh->GetStaticMesh() ? BarrelMesh : PlaceholderBarrel;
+	// A21.9: only the real barrel cluster spins - the placeholder cylinder fallback spun a white pole in mid-air
+	if (PlaceholderBarrel && PlaceholderBarrel->IsVisible() && WeaponMesh && WeaponMesh->GetStaticMesh()) PlaceholderBarrel->SetVisibility(false);
+	UStaticMeshComponent* SpinBarrel = BarrelMesh && BarrelMesh->GetStaticMesh() ? BarrelMesh : nullptr;
 	if (!SpinBarrel) return;
+	const bool bGunVis = WeaponMesh && WeaponMesh->IsVisible();
+	if (SpinBarrel->IsVisible() != bGunVis) SpinBarrel->SetVisibility(bGunVis);
 
 	if (MinigunSpinAlpha > 0.01f)
 	{
 		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
-		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
-		SpinBarrel->SetVisibility(true);
+		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // Pitch = about local Y = the barrel axis
 		// Spin-up audio: increasing pitch hum
 		static double MinigunHumNext = 0.0;
 		if (Now >= MinigunHumNext)
@@ -2868,13 +2875,6 @@ void ACBCharacter::UpdateMinigunBarrel(float Dt, float Now)
 			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
 		}
 	}
-	else
-	{
-		SpinBarrel->SetVisibility(false);
-	}
-	// Hide the other barrel mesh
-	if (BarrelMesh && SpinBarrel != BarrelMesh) BarrelMesh->SetVisibility(false);
-	if (PlaceholderBarrel && SpinBarrel != PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
 }
 
 void ACBCharacter::UpdateFPArms(float Dt)
@@ -3567,7 +3567,7 @@ void ACBCharacter::UpdateKit(float Dt)
 	// Minigun barrel visibility when using kit with own gun model
 	if (Weapon.bMinigunSpinUp && BarrelMesh)
 	{
-		const bool bBarrelVis = bKitOwnGun && bShow && MinigunSpinAlpha > 0.01f;
+		const bool bBarrelVis = bKitOwnGun && bShow && BarrelMesh->GetStaticMesh() != nullptr;
 		if (BarrelMesh->IsVisible() != bBarrelVis) BarrelMesh->SetVisibility(bBarrelVis);
 	}
 	if (FPArms && FPArms->IsVisible()) FPArms->SetVisibility(false);
