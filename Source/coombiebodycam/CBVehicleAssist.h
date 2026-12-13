@@ -9,6 +9,10 @@
 class ACBCharacter;
 class ACBZombie;
 class UStaticMeshComponent;
+class UAudioComponent;
+class UPointLightComponent;
+class USpotLightComponent;
+class UMaterialInstanceDynamic;
 
 UENUM()
 enum class ECBVehicleAssistKind : uint8
@@ -54,6 +58,14 @@ private:
 	void CrushNearby(float Radius, float Damage);
 	void WorkPulse();
 	FVector GroundNear(const FVector& P) const;
+	// A16.5: helicopter flight model (accelerate / decelerate, nose-down pitch, banked turns, hover sway)
+	bool IsAir() const;
+	void TickAir(float Dt, float Now);
+	void AddAirExtras(float ModelLen);
+	void FireCannonRound();
+	void FireRockets();
+	class ACBZombie* PickAim(float Radius) const;
+	FVector BodyPoint(const FVector& LocalCm) const;
 
 	UPROPERTY() TObjectPtr<ACBCharacter> Caller;
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
@@ -74,4 +86,27 @@ private:
 	float Speed = 1800.f;
 	float Alt = 400.f;
 	TSet<TWeakObjectPtr<ACBZombie>> Crushed;
+
+	// air
+	FVector Vel = FVector::ZeroVector;
+	FVector Accel = FVector::ZeroVector;
+	FRotator Att = FRotator::ZeroRotator;
+	float OrbitAngle = 0.f;
+	float OrbitDir = 1.f;
+	float OrbitRadius = 2400.f;
+	float MaxAccel = 520.f;
+	float Seed = 0.f;
+	float ModelLenCm = 1650.f;
+	int32 BurstLeft = 0;
+	float NextRound = 0.f;
+	float NextBurst = 0.f;
+	int32 RocketSalvos = 0;
+	float NextRocket = 0.f;
+	TWeakObjectPtr<ACBZombie> AimZombie;
+	UPROPERTY() TObjectPtr<UAudioComponent> RotorSound;
+	UPROPERTY() TObjectPtr<UPointLightComponent> Strobe;
+	UPROPERTY() TObjectPtr<UPointLightComponent> Beacon;
+	UPROPERTY() TObjectPtr<USpotLightComponent> Search;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StrobeMat;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BeaconMat;
 };

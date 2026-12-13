@@ -71,7 +71,10 @@ namespace CBProps
 				Spin->RotationRate = Rate;
 				Spin->bRotationInLocalSpace = true;
 				Spin->SetUpdatedComponent(Pivot);
+				Spin->bAutoActivate = true;
 				Spin->RegisterComponent();
+				Spin->Activate(true);
+				Spin->SetComponentTickEnabled(true);
 			}
 			else C->SetupAttachment(Main);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
