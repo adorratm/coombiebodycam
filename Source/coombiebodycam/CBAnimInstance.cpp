@@ -424,14 +424,37 @@ void FCBAnimProxy::ApplyHandIK(FPoseContext& Output) const
 
 	if (State.bFPArmsOnly)
 	{
-		// keep shoulders, arms, hands and fingers; every other bone shrinks to a point (behind the camera)
+		// trigger finger: the frozen 'fire' frame leaves the right index straight out; bend it onto the trigger,
+		// borrowing most of the middle finger's curl (the middle finger is wrapped around the grip)
+		static const TCHAR* IdxN[3] = { TEXT("rightIndexProximal"), TEXT("rightIndexIntermediate"), TEXT("rightIndexDistal") };
+		static const TCHAR* MidN[3] = { TEXT("rightMiddleProximal"), TEXT("rightMiddleIntermediate"), TEXT("rightMiddleDistal") };
+		FCompactPoseBoneIndex Parent = Idx(TEXT("rightHand")), MidParent = Parent;
+		for (int32 k = 0; k < 3 && Parent.IsValid(); ++k)
+		{
+			const FCompactPoseBoneIndex IIdx = Idx(IdxN[k]), IMid = Idx(MidN[k]);
+			if (!IIdx.IsValid() || !IMid.IsValid() || !MidParent.IsValid()) break;
+			const FTransform P = CS.GetComponentSpaceTransform(Parent);
+			const FTransform LocalIdx = CS.GetComponentSpaceTransform(IIdx).GetRelativeTransform(P);
+			const FTransform LocalMid = CS.GetComponentSpaceTransform(IMid).GetRelativeTransform(CS.GetComponentSpaceTransform(MidParent));
+			FTransform NewLocal = LocalIdx;
+			NewLocal.SetRotation(FQuat::Slerp(LocalIdx.GetRotation(), LocalMid.GetRotation(), 0.7f));
+			TArray<FBoneTransform> One;
+			One.Add(FBoneTransform(IIdx, NewLocal * P));
+			CS.SafeSetCSBoneTransforms(One);
+			Parent = IIdx; MidParent = IMid;
+		}
+
+		// keep arms, hands and fingers; every other bone - shoulders and the face rig included - shrinks to a point.
+		// Shoulders used to stay full size while the chest collapsed, stretching the vest between them into a flat
+		// brown slab in the bottom-right of the view.
 		TArray<FBoneTransform> All;
 		for (FCompactPoseBoneIndex I : Output.Pose.ForEachBoneIndex())
 		{
 			FTransform T = CS.GetComponentSpaceTransform(I);
 			const FString N = Ref.GetBoneName(Bones.MakeMeshPoseIndex(I).GetInt()).ToString();
-			const bool bArm = N.Contains(TEXT("Shoulder")) || N.Contains(TEXT("Arm")) || N.Contains(TEXT("Hand"))
-				|| N.Contains(TEXT("Thumb")) || N.Contains(TEXT("Index")) || N.Contains(TEXT("Middle")) || N.Contains(TEXT("Ring")) || N.Contains(TEXT("Little"));
+			const bool bSide = N.StartsWith(TEXT("left")) || N.StartsWith(TEXT("right"));
+			const bool bArm = bSide && (N.Contains(TEXT("Arm")) || N.Contains(TEXT("Hand")) || N.Contains(TEXT("Thumb")) || N.Contains(TEXT("Index"))
+				|| N.Contains(TEXT("Middle")) || N.Contains(TEXT("Ring")) || N.Contains(TEXT("Little")));
 			if (!bArm) T.SetScale3D(FVector(0.001f));
 			All.Add(FBoneTransform(I, T));
 		}
