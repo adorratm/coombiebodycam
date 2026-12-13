@@ -142,6 +142,7 @@ private:
 	float SideStepUntil = 0.f;
 	float SideStepSign = 1.f;
 	float NextClimbTime = 0.f;
+	float NextDoorBashCheck = 0.f;
 
 	// acid spit (dodgeable)
 	bool bSpitPending = false;

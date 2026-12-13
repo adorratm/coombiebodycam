@@ -662,17 +662,39 @@ void ACBZombie::UpdateChase(float Dt, float Dist)
 			SideStepUntil = Now + 1.2f;
 			const FVector Fwd = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 			TryClimb(Fwd);
-			// A15.4: bash closed doors instead of stalling forever
-			for (TActorIterator<ACBDoor> It(GetWorld()); It; ++It)
-			{
-				if (!It->BlocksPassage()) continue;
-				if (FVector::Dist(GetActorLocation(), It->GetActorLocation()) > 220.f) continue;
-				UGameplayStatics::ApplyDamage(*It, Stats.Damage * 1.8f, GetController(), this, UDamageType::StaticClass());
-				break;
-			}
 		}
 		StuckCheckLocation = GetActorLocation();
 		NextStuckCheck = Now + 1.f;
+	}
+
+	// A15.4: Break doors blocking path to player (not just when stuck)
+	if (Now >= NextDoorBashCheck && Target)
+	{
+		NextDoorBashCheck = Now + 0.5f; // Check twice per second
+		const FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+		const float DistToTarget = ToTarget.Size();
+		const FVector DirToTarget = ToTarget.GetSafeNormal2D();
+
+		// Look for doors in a cone toward the target
+		for (TActorIterator<ACBDoor> It(GetWorld()); It; ++It)
+		{
+			ACBDoor* Door = *It;
+			if (!Door->BlocksPassage()) continue;
+
+			const FVector ToDoor = Door->GetActorLocation() - GetActorLocation();
+			const float DoorDist = ToDoor.Size2D();
+			if (DoorDist > 250.f) continue; // Only nearby doors
+
+			const FVector DirToDoor = ToDoor.GetSafeNormal2D();
+			const float Dot = FVector::DotProduct(DirToTarget, DirToDoor);
+
+			// Door is roughly in the direction of the target
+			if (Dot > 0.7f && DoorDist < DistToTarget + 100.f)
+			{
+				UGameplayStatics::ApplyDamage(Door, Stats.Damage * 2.0f, GetController(), this, UDamageType::StaticClass());
+				break; // One door bash per check
+			}
+		}
 	}
 
 	// Prefer the nav mesh when one exists; otherwise steer directly.

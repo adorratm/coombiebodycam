@@ -1730,7 +1730,7 @@ class Level(object):
                             FB(u + door_w / 2 + 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
                             FB(u, door_h + 0.07, 0.05, door_w + 0.3, 0.14, 0.1, frame)
                             FB(u, door_h + 0.4, 0.55, 2.0, 0.1, 1.1, metal)
-                            FB(u, 0.08, 0.45, 1.8, 0.16, 0.9, ledge, True, "buildings")
+                            FB(u, 0.08, 0.45, 1.8, 0.16, 0.9, ledge, False, "buildings")
                             FP(u, door_h + 0.6, 0.05, "wall_lamp")
                             if rng.random() < 0.5:
                                 FP(u + 1.3, door_h + 0.75, 0.05, "sec_cam")

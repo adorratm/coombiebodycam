@@ -1226,26 +1226,32 @@ void ACBCharacter::OnAimPressed(const FInputActionValue& Value)
 		Abilities->CancelAim();
 		return;
 	}
-	bAiming = !bDead;
-	UpdateMovementSpeed();
-	// Minigun: start spin-up when aiming
+	// Minigun: start spin-up when aiming (no ADS zoom for minigun)
 	if (Weapon.bMinigunSpinUp)
 	{
 		bMinigunSpinUp = true;
 		MinigunSpinStartTime = GetWorld()->GetTimeSeconds();
 		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.5f, 0.8f); // spin-up start sound
 	}
+	else
+	{
+		bAiming = !bDead;
+		UpdateMovementSpeed();
+	}
 }
 
 void ACBCharacter::OnAimReleased(const FInputActionValue& Value)
 {
-	bAiming = false;
-	UpdateMovementSpeed();
 	// Minigun: start spin-down when aim released
 	if (Weapon.bMinigunSpinUp)
 	{
 		bMinigunSpinUp = false;
 		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.5f, 1.2f); // spin-down sound
+	}
+	else
+	{
+		bAiming = false;
+		UpdateMovementSpeed();
 	}
 }
 void ACBCharacter::OnSprintPressed(const FInputActionValue& Value) { bSprintHeld = true; UpdateMovementSpeed(); }
