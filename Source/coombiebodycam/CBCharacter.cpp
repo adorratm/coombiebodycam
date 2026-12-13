@@ -633,7 +633,9 @@ void ACBCharacter::ApplyWeaponMesh()
 		// barrel is always horizontal after import (Z is up): compact pistols are taller than long incl. the grip,
 		// so the old "longest of XYZ" test stood them on end
 		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
-		const bool bPositive = FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
+		// real (sfw_) models are normalised muzzle-forward; the "longer half is the barrel" guess flipped the MP7 (long stock)
+		const bool bSfwModel = Model && FString(Model->File).StartsWith(TEXT("sfw_"));
+		const bool bPositive = bSfwModel ? true : FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
 		FRotator Align = FRotator::ZeroRotator;
 		if (Axis == 0) Align.Yaw = bPositive ? 0.f : 180.f;
 		else if (Axis == 1) Align.Yaw = bPositive ? -90.f : 90.f;
