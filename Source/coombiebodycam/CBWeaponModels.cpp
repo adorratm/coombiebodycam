@@ -116,7 +116,7 @@ namespace CBWeaponModels
 	UStaticMesh* LoadMesh(const TCHAR* File)
 	{
 		static TMap<FString, UStaticMesh*> Cache;
-		if (UStaticMesh** C = Cache.Find(File)) return *C;
+		if (UStaticMesh** C = Cache.Find(File)) { if (*C) return *C; } // A21.9: misses are not cached
 		UStaticMesh* Found = nullptr;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;
@@ -125,8 +125,7 @@ namespace CBWeaponModels
 		{
 			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset())) { Found = M; break; }
 		}
-		if (Found) Found->AddToRoot();
-		Cache.Add(File, Found);
+		if (Found) { Found->AddToRoot(); Cache.Add(File, Found); }
 		return Found;
 	}
 
@@ -134,7 +133,8 @@ namespace CBWeaponModels
 	{
 		static TMap<FString, UStaticMesh*> Cache;
 		const FString Key = FString(File) + Suffix;
-		if (UStaticMesh** C = Cache.Find(Key)) return *C;
+		// A21.9: only hits are cached - a cached miss outlived a later import (minigun _barrel stayed 'missing' until restart)
+		if (UStaticMesh** C = Cache.Find(Key)) { if (*C) return *C; }
 		UStaticMesh* Found = nullptr;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;
@@ -143,8 +143,7 @@ namespace CBWeaponModels
 		{
 			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset())) { Found = M; break; }
 		}
-		if (Found) Found->AddToRoot();
-		Cache.Add(Key, Found);
+		if (Found) { Found->AddToRoot(); Cache.Add(Key, Found); }
 		return Found;
 	}
 
