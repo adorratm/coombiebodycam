@@ -708,10 +708,9 @@ void ACBLobbyStage::SetPreviewWeapon(const FString& Variant)
 
 	const FBox B = Mesh->GetBoundingBox();
 	const FVector Size = B.GetSize();
-	// barrel is always horizontal after import (Z is up): compact pistols are taller than long incl. the grip,
-		// so the old "longest of XYZ" test stood them on end
-		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
-	// real (sfw_) models are normalised muzzle-forward; the "longer half is the barrel" guess flipped the MP7 (long stock)
+	// Use explicit BarrelAxis from model data (0=X, 1=Y, 2=Z). sfw_ models are normalized to +X (BarrelAxis=0).
+	const int32 Axis = Gun ? Gun->BarrelAxis : ((Size.X >= Size.Y) ? 0 : 1);
+	// real (sfw_) models are normalised muzzle-forward (+X); for others, guess from bounding box
 	const bool bSfwModel = Gun && FString(Gun->File).StartsWith(TEXT("sfw_"));
 	const bool bPositive = bSfwModel ? true : FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
 	FRotator MeshAlign = FRotator::ZeroRotator;
