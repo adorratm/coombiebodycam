@@ -829,7 +829,9 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	}
 	GripW += Breath;
 	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
-	const FTransform GunRoot(GunRot, GripW, FVector(LobbyGunScale));
+	// GunRoot scale = 1.0: grip positions from CBGunHold::Make are already in world units (cm).
+	// Mesh scale is applied by the Local transform (LobbyGunScale) when setting PreviewGun world transform.
+	const FTransform GunRoot(GunRot, GripW, FVector(1.f));
 
 	// mesh under the gun root exactly like the first-person WeaponMesh (origin = grip)
 	const FTransform Local(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
@@ -1101,6 +1103,8 @@ bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 	if (X.IsNearlyZero()) return false;
 	const FQuat Q = FRotationMatrix::MakeFromXZ(X, FVector::UpVector).ToQuat();
 	const FVector Off = LobbyGrips.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f);
-	Out = FTransform(Q, Wr - Q.RotateVector(LobbyGrips.Grip + Off * 0.6f), FVector(LobbyGunScale));
+	// Scale = 1.0: grip positions from CBGunHold::Make are already in world units (cm).
+	// Mesh scale is applied by the LocalL transform (LobbyGunScale) when setting PreviewGun world transform.
+	Out = FTransform(Q, Wr - Q.RotateVector(LobbyGrips.Grip + Off * 0.6f), FVector(1.f));
 	return true;
 }

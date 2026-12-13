@@ -2267,6 +2267,8 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	UpdateFPArms(DeltaSeconds);
 	UpdateHeldGear(Now); // after arm IK so gear seats on the current hand pose
 	UpdateInteract(DeltaSeconds);
+	// Minigun barrel spin (runs for both kit and procedural arms)
+	if (Weapon.bMinigunSpinUp) UpdateMinigunBarrel(DeltaSeconds, Now);
 	UpdateKit(DeltaSeconds);
 }
 

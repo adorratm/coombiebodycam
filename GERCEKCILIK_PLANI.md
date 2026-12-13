@@ -329,6 +329,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 10/21 | **Lobi silah yönü düzeltmesi**: `CBLobbyStage.cpp::SetPreviewWeapon` artık `Gun->BarrelAxis` kullanıyor (eski kod `Size.X >= Size.Y` tahminiyle SMG'leri ters çeviriyordu). Tüm `sfw_` modelleri artık lobide de doğru yönlü (namlu ileri +X). Derleme ✅ | Claude |
 | 2026-12-14 | 19 | **Yetenek upgrade menüsü oyun durdurmuyor**: `CBPlayerController.cpp::ShowLevelUp` → `SetUiMode(true, false)` (bPause=false). Minigun spin-up artık level-up sonrası da kaldığı yerden devam ediyor. Derleme ✅ | Claude |
 | 2026-12-14 | 21/15 | **Minigun BarrelMesh görünürlüğü**: `UpdateKit` içinde `bKitOwnGun` iken `BarrelMesh` visibility yönetiliyor (prosedürel kollar + M4 kiti her ikisinde de namlu döner). **Lobi tutuşu**: `ApplyLobbyRifleHold` + `LobbyLyraGunRoot` artık `LobbyGunScale`'i `GunRoot` transformuna ekliyor (FVector(LobbyGunScale)). **Grab escape**: manuel mash değerleri artırıldı (varsayılan 0.35→0.5, güçlü 0.5→0.7, orta 0.4→0.6). Derleme ✅ | Claude |
+| 2026-12-14 | 21/16/19 | **Minigun oyun içinde görünmüyor (prosedürel kollar)**: `Tick`'e `UpdateMinigunBarrel(DeltaSeconds, Now)` çağrısı eklendi (M4 kiti olmadan da namlu döner). **Lobi çift ölçek düzeltildi**: `ApplyLobbyRifleHold` + `LobbyLyraGunRoot` `GunRoot` scale = 1.0 (mesh ölçeği `LocalL` transformunda `LobbyGunScale` ile uygulanıyor). Derleme ✅ | Claude |
 
 
 ---
