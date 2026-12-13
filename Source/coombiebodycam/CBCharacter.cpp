@@ -353,6 +353,23 @@ void ACBCharacter::SetupBody()
 		GetMesh()->HideBoneByName(FName(Bone), EPhysBodyOp::PBO_None);
 	}
 	if (HeadBone != NAME_None) GetMesh()->HideBoneByName(HeadBone, EPhysBodyOp::PBO_None);
+	// operator kit bodies use other bone names (RightArm, mixamorig:RightForeArm, Spine2...): match by name so their
+	// arms / torso never poke into the lens (the orange slab at the bottom-right of the pistol view)
+	if (USkeletalMesh* BodySk = Cast<USkeletalMesh>(GetMesh()->GetSkinnedAsset()))
+	{
+		static const TCHAR* BodycamHideKeys[] = { TEXT("shoulder"), TEXT("clavicle"), TEXT("arm"), TEXT("hand"), TEXT("head"), TEXT("neck"),
+			TEXT("eye"), TEXT("jaw"), TEXT("spine2"), TEXT("spine_03"), TEXT("chest") };
+		const FReferenceSkeleton& BodyRef = BodySk->GetRefSkeleton();
+		for (int32 b = 0; b < BodyRef.GetNum(); ++b)
+		{
+			const FName BoneName = BodyRef.GetBoneName(b);
+			const FString Lower = BoneName.ToString().ToLower();
+			for (const TCHAR* Key : BodycamHideKeys)
+			{
+				if (Lower.Contains(Key)) { GetMesh()->HideBoneByName(BoneName, EPhysBodyOp::PBO_None); break; }
+			}
+		}
+	}
 	GetMesh()->SetCastShadow(true);
 	GetMesh()->bCastHiddenShadow = true;
 
