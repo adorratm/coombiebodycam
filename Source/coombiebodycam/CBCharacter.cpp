@@ -797,12 +797,12 @@ bool ACBCharacter::BeginGrab(ACBZombie* Z)
 void ACBCharacter::MashGrabEscape()
 {
 	if (!bGrabbed) return;
-	// stronger operators break free faster
-	float Mash = 0.17f;
+	// stronger operators break free faster - increased significantly
+	float Mash = 0.35f; // was 0.17
 	switch (Operator)
 	{
-	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.26f; break;
-	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.21f; break;
+	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.5f; break; // was 0.26
+	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.4f; break; // was 0.21
 	default: break;
 	}
 	GrabEscape = FMath::Min(1.f, GrabEscape + Mash);
@@ -817,12 +817,12 @@ void ACBCharacter::TickGrabAutoMash(float Dt)
 	// Auto-mash when Space or F held (accessibility: don't require rapid tapping)
 	if (bGrabMashHeld)
 	{
-		// Scale by operator strength
-		float MashRate = 0.8f; // per second
+		// Scale by operator strength - much faster now
+		float MashRate = 2.0f; // per second (was 0.8)
 		switch (Operator)
 		{
-		case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: MashRate = 1.2f; break;
-		case ECBOperator::Warden: case ECBOperator::Havoc: MashRate = 1.0f; break;
+		case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: MashRate = 3.0f; break; // was 1.2
+		case ECBOperator::Warden: case ECBOperator::Havoc: MashRate = 2.5f; break; // was 1.0
 		default: break;
 		}
 		GrabEscape = FMath::Min(1.f, GrabEscape + MashRate * Dt);
@@ -853,7 +853,7 @@ void ACBCharacter::TickGrab(float Dt)
 		Cur.Pitch = FMath::FInterpTo(Cur.Pitch, -8.f, Dt, 4.f);
 		Controller->SetControlRotation(Cur);
 	}
-	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.03f);
+	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.01f); // slower decay
 	if (Now >= GrabNextHurt)
 	{
 		GrabNextHurt = Now + 0.55f;
@@ -1260,13 +1260,17 @@ void ACBCharacter::OnSprintReleased(const FInputActionValue& Value) { bSprintHel
 void ACBCharacter::OnJumpPressed(const FInputActionValue& Value)
 {
 	if (bDead) return;
-	if (bGrabbed) { MashGrabEscape(); return; }
+	if (bGrabbed) { MashGrabEscape(); bGrabMashHeld = true; return; }
 	if (TryVault()) return;
 	Jump();
 	if (BodyAnim && AnimJump.Get() && GetCharacterMovement()->IsMovingOnGround()) BodyAnim->PlayAction(AnimJump.Get(), 1.2f, false, 0.08f, 0.25f);
 }
 
-void ACBCharacter::OnJumpReleased(const FInputActionValue& Value) { StopJumping(); }
+void ACBCharacter::OnJumpReleased(const FInputActionValue& Value)
+{
+	StopJumping();
+	if (bGrabbed) bGrabMashHeld = false;
+}
 
 void ACBCharacter::OnGrabMashPressed(const FInputActionValue& Value)
 {
@@ -1286,7 +1290,7 @@ void ACBCharacter::OnCrouchToggle(const FInputActionValue& Value)
 
 void ACBCharacter::OnInteractPressed(const FInputActionValue& Value)
 {
-	if (bGrabbed) { MashGrabEscape(); return; }
+	if (bGrabbed) { MashGrabEscape(); bGrabMashHeld = true; return; }
 	bInteractHeld = true;
 }
 
@@ -3078,23 +3082,28 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
 
 	// Minigun: spin the barrel mesh while spinning up/down
-	if (Weapon.bMinigunSpinUp && WeaponRoot && MinigunSpinAlpha > 0.01f)
+	if (Weapon.bMinigunSpinUp && PlaceholderBarrel && MinigunSpinAlpha > 0.01f)
 	{
 		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
-		WeaponRoot->AddLocalRotation(FRotator(0.f, 0.f, SpinSpeed * Dt));
+		PlaceholderBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
+		PlaceholderBarrel->SetVisibility(true);
 		// Spin-up audio: increasing pitch hum
 		static double MinigunHumNext = 0.0;
 		if (Now >= MinigunHumNext)
 		{
 			MinigunHumNext = Now + 0.1f / FMath::Max(0.1f, MinigunSpinAlpha);
 			const float Pitch = 0.4f + 1.2f * MinigunSpinAlpha;
-			UCBAudio::Play(this, TEXT("weapons/lmg"), WeaponRoot->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
+			UCBAudio::Play(this, TEXT("weapons/lmg"), PlaceholderBarrel->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
 		}
 		// Muzzle flash preview while spinning (faint)
 		if (MinigunSpinAlpha > 0.3f && FMath::FRand() < 0.05f * MinigunSpinAlpha)
 		{
 			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
 		}
+	}
+	else if (PlaceholderBarrel)
+	{
+		PlaceholderBarrel->SetVisibility(false);
 	}
 
 	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).

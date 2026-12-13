@@ -363,7 +363,7 @@ private:
 	bool bInteractHeld = false;
 	float InteractHold = 0.f;
 	void OnInteractPressed(const FInputActionValue& Value);
-	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; }
+	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; if (bGrabbed) bGrabMashHeld = false; }
 	void UpdateInteract(float Dt);
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
 	UPROPERTY() TObjectPtr<UStaticMesh> PropCube;
