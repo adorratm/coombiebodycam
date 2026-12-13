@@ -2242,7 +2242,8 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	{
 		const float SpinUpTime = Weapon.SpinUpTime > 0.f ? Weapon.SpinUpTime : 0.7f;
 		const float SpinDownTime = Weapon.SpinDownTime > 0.f ? Weapon.SpinDownTime : 0.5f;
-		if (bMinigunSpinUp)
+		// A21.9: holding the trigger spins the barrels up too (fires once at full speed), like a real M134
+		if (bMinigunSpinUp || (bTriggerHeld && !bDead))
 		{
 			MinigunSpinAlpha = FMath::FInterpTo(MinigunSpinAlpha, 1.f, DeltaSeconds, 1.f / SpinUpTime);
 			if (MinigunSpinAlpha > 0.95f) MinigunSpinAlpha = 1.f;
@@ -2859,8 +2860,10 @@ void ACBCharacter::UpdateMinigunBarrel(float Dt, float Now)
 
 	if (MinigunSpinAlpha > 0.01f)
 	{
-		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
-		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // Pitch = about local Y = the barrel axis
+		// A21.9: 7200 deg/s is 120 deg a frame at 60 fps = two whole barrel spacings (6 barrels, 60 deg apart),
+		// so the cluster strobed into looking frozen. Cap the per-frame step well under half a spacing.
+		const float Step = FMath::Min(1800.f * MinigunSpinAlpha * Dt, 22.f);
+		SpinBarrel->AddLocalRotation(FRotator(Step, 0.f, 0.f)); // Pitch = about local Y = the barrel axis
 		// Spin-up audio: increasing pitch hum
 		static double MinigunHumNext = 0.0;
 		if (Now >= MinigunHumNext)
