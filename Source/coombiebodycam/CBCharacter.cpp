@@ -2942,6 +2942,24 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			*Cam.InverseTransformPosition(WeaponRoot->GetComponentLocation()).ToCompactString(), *Grips.Support.ToCompactString());
 		for (const FName B : { FName(TEXT("rightHand")), FName(TEXT("leftHand")), FName(TEXT("rightUpperArm")), FName(TEXT("leftUpperArm")) })
 			UE_LOG(LogTemp, Log, TEXT("COOMBIE FP:   %s at cam %s"), *B.ToString(), *Cam.InverseTransformPosition(FPArms->GetBoneLocation(B)).ToCompactString());
+		// once a second: every visible piece of this character in front of the lens (finds stray meshes in view)
+		static double GFPDbgNext = 0.0;
+		if (Now >= GFPDbgNext)
+		{
+			GFPDbgNext = Now + 1.0;
+			TArray<UPrimitiveComponent*> Prims;
+			GetComponents<UPrimitiveComponent>(Prims);
+			for (UPrimitiveComponent* P : Prims)
+			{
+				if (!P || !P->IsVisible() || P->bHiddenInGame) continue;
+				const FVector C = Cam.InverseTransformPosition(P->Bounds.Origin);
+				if (C.X < -10.f || C.X > 200.f) continue;
+				FString Asset;
+				if (const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(P)) Asset = GetNameSafe(SM->GetStaticMesh());
+				else if (const USkinnedMeshComponent* SK = Cast<USkinnedMeshComponent>(P)) Asset = GetNameSafe(SK->GetSkinnedAsset());
+				UE_LOG(LogTemp, Log, TEXT("COOMBIE FP VIS: %s [%s] cam=%s ext=%s"), *P->GetName(), *Asset, *C.ToCompactString(), *P->Bounds.BoxExtent.ToCompactString());
+			}
+		}
 	}
 
 	const bool bMagPartProp = bHasMagPart && MagMesh && MagMesh->GetStaticMesh() && HandAct == ECBHandAct::Reload && !Grips.bShotgun;
