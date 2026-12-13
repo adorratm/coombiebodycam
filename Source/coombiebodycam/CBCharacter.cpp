@@ -651,7 +651,8 @@ void ACBCharacter::ApplyWeaponMesh()
 		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol)
 		{
 			TypeScale = 1.22f;
-			Align.Pitch += 2.f;
+			// (no Align.Pitch tweak: with the barrel on the mesh's Y axis a pitch here rolls the pistol, canting the
+			// sights ~2 deg so the front post sat beside the rear notch in ADS)
 			GripShift += FVector(-1.5f, 0.4f, -0.8f);
 		}
 		else if (Weapon.Archetype == ECBWeaponArchetype::SMG)
