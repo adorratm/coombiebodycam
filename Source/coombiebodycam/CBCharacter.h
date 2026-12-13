@@ -365,7 +365,7 @@ private:
 	bool bInteractHeld = false;
 	float InteractHold = 0.f;
 	void OnInteractPressed(const FInputActionValue& Value);
-	void OnInteractReleased(const FInputActionValue& Value) { bInteractHeld = false; InteractHold = 0.f; if (bGrabbed) bGrabMashHeld = false; }
+	void OnInteractReleased(const FInputActionValue& Value);
 	void UpdateInteract(float Dt);
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FPPropMID;
 	UPROPERTY() TObjectPtr<UStaticMesh> PropCube;
@@ -376,6 +376,7 @@ private:
 	void SetPropMesh(bool bMag);
 	void OnSupport(const FInputActionValue& Value);
 	void SetupFPArms(USkeletalMesh* Asset);
+	void UpdateMinigunBarrel(float Dt, float Now);
 	void UpdateFPArms(float Dt);
 	/** Reload / pump / bolt / jam SFX timeline — runs even when the M4 kit hides FPArms (A11.1). */
 	void UpdateHandActionAudio();

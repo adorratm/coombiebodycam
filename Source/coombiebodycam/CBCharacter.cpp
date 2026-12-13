@@ -828,11 +828,11 @@ void ACBCharacter::MashGrabEscape()
 {
 	if (!bGrabbed) return;
 	// stronger operators break free faster - increased significantly
-	float Mash = 0.35f; // was 0.17
+	float Mash = 0.5f; // was 0.35 (0.17 original)
 	switch (Operator)
 	{
-	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.5f; break; // was 0.26
-	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.4f; break; // was 0.21
+	case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: Mash = 0.7f; break; // was 0.5 (0.26 original)
+	case ECBOperator::Warden: case ECBOperator::Havoc: Mash = 0.6f; break; // was 0.4 (0.21 original)
 	default: break;
 	}
 	GrabEscape = FMath::Min(1.f, GrabEscape + Mash);
@@ -1323,6 +1323,13 @@ void ACBCharacter::OnInteractPressed(const FInputActionValue& Value)
 {
 	if (bGrabbed) { MashGrabEscape(); bGrabMashHeld = true; return; }
 	bInteractHeld = true;
+}
+
+void ACBCharacter::OnInteractReleased(const FInputActionValue& Value)
+{
+	bInteractHeld = false;
+	InteractHold = 0.f;
+	if (bGrabbed) bGrabMashHeld = false;
 }
 
 void ACBCharacter::OnReload(const FInputActionValue& Value) { StartReload(); }
@@ -2828,6 +2835,42 @@ void ACBCharacter::CallSupport()
 	ACBSupport::Call(this, Kind, Target);
 }
 
+void ACBCharacter::UpdateMinigunBarrel(float Dt, float Now)
+{
+	if (!Weapon.bMinigunSpinUp) return;
+
+	// Use BarrelMesh if available (loaded from _barrel part), otherwise fall back to PlaceholderBarrel
+	UStaticMeshComponent* SpinBarrel = BarrelMesh && BarrelMesh->GetStaticMesh() ? BarrelMesh : PlaceholderBarrel;
+	if (!SpinBarrel) return;
+
+	if (MinigunSpinAlpha > 0.01f)
+	{
+		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
+		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
+		SpinBarrel->SetVisibility(true);
+		// Spin-up audio: increasing pitch hum
+		static double MinigunHumNext = 0.0;
+		if (Now >= MinigunHumNext)
+		{
+			MinigunHumNext = Now + 0.1f / FMath::Max(0.1f, MinigunSpinAlpha);
+			const float Pitch = 0.4f + 1.2f * MinigunSpinAlpha;
+			UCBAudio::Play(this, TEXT("weapons/lmg"), SpinBarrel->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
+		}
+		// Muzzle flash preview while spinning (faint)
+		if (MinigunSpinAlpha > 0.3f && FMath::FRand() < 0.05f * MinigunSpinAlpha)
+		{
+			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
+		}
+	}
+	else
+	{
+		SpinBarrel->SetVisibility(false);
+	}
+	// Hide the other barrel mesh
+	if (BarrelMesh && SpinBarrel != BarrelMesh) BarrelMesh->SetVisibility(false);
+	if (PlaceholderBarrel && SpinBarrel != PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
+}
+
 void ACBCharacter::UpdateFPArms(float Dt)
 {
 	if (!FPArms || !FPAnim) return;
@@ -3111,35 +3154,6 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	HandGunRot = FMath::RInterpTo(HandGunRot, GunRot, Dt, HandRate);
 
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
-
-	// Minigun: spin the barrel mesh while spinning up/down
-	UStaticMeshComponent* SpinBarrel = BarrelMesh ? BarrelMesh : PlaceholderBarrel;
-	if (Weapon.bMinigunSpinUp && SpinBarrel && MinigunSpinAlpha > 0.01f)
-	{
-		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
-		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
-		SpinBarrel->SetVisibility(true);
-		// Spin-up audio: increasing pitch hum
-		static double MinigunHumNext = 0.0;
-		if (Now >= MinigunHumNext)
-		{
-			MinigunHumNext = Now + 0.1f / FMath::Max(0.1f, MinigunSpinAlpha);
-			const float Pitch = 0.4f + 1.2f * MinigunSpinAlpha;
-			UCBAudio::Play(this, TEXT("weapons/lmg"), SpinBarrel->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
-		}
-		// Muzzle flash preview while spinning (faint)
-		if (MinigunSpinAlpha > 0.3f && FMath::FRand() < 0.05f * MinigunSpinAlpha)
-		{
-			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
-		}
-	}
-	else if (SpinBarrel)
-	{
-		SpinBarrel->SetVisibility(false);
-	}
-	// Hide the other barrel mesh
-	if (BarrelMesh && SpinBarrel != BarrelMesh) BarrelMesh->SetVisibility(false);
-	if (PlaceholderBarrel && SpinBarrel != PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
 
 	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).
 	// Skipped while the right hand leaves the grip (bolt / heavy melee wind-up) or when M4 kit owns the gun.
@@ -3544,6 +3558,12 @@ void ACBCharacter::UpdateKit(float Dt)
 	if (FPKit->IsVisible() != bShow) FPKit->SetVisibility(bShow);
 	if (WeaponMesh && WeaponMesh->IsVisible() != (bKitOwnGun && bShow)) WeaponMesh->SetVisibility(bKitOwnGun && bShow);
 	if (MagMesh && MagMesh->IsVisible() != (bHasMagPart && WeaponMesh && WeaponMesh->IsVisible())) MagMesh->SetVisibility(bHasMagPart && WeaponMesh && WeaponMesh->IsVisible());
+	// Minigun barrel visibility when using kit with own gun model
+	if (Weapon.bMinigunSpinUp && BarrelMesh)
+	{
+		const bool bBarrelVis = bKitOwnGun && bShow && MinigunSpinAlpha > 0.01f;
+		if (BarrelMesh->IsVisible() != bBarrelVis) BarrelMesh->SetVisibility(bBarrelVis);
+	}
 	if (FPArms && FPArms->IsVisible()) FPArms->SetVisibility(false);
 	if (FPProp && FPProp->IsVisible()) FPProp->SetVisibility(false);
 
