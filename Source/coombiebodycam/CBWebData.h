@@ -32,6 +32,10 @@ struct FCBWebWeapon
 	int32 Chain;
 	float StatusChance;
 	int32 Pierce;
+	// A16/19/21: minigun spin-up
+	bool bMinigunSpinUp = false;
+	float SpinUpTime = 0.7f;
+	float SpinDownTime = 0.5f;
 };
 
 struct FCBWebOperator

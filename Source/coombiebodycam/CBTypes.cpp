@@ -67,6 +67,10 @@ namespace
 		S.FlashColor = HexColor(W.Flash);
 		S.Tier = W.Tier;
 		S.Cost = W.Cost;
+		// A16/19/21: minigun spin-up
+		S.bMinigunSpinUp = W.bMinigunSpinUp;
+		S.SpinUpTime = W.SpinUpTime;
+		S.SpinDownTime = W.SpinDownTime;
 		// shotguns in the web fire automatically on hold; bolt / pump feel is better semi
 		if (S.Archetype == ECBWeaponArchetype::Sniper || S.Archetype == ECBWeaponArchetype::Shotgun) S.bAutomatic = false;
 		return S;
