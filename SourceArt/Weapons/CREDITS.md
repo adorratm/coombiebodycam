@@ -18,3 +18,8 @@
 Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol grip, loose display parts (spare M9 magazine, deployed M249 bipod) removed, all primitives in one mesh.
 - `sfw_smg_mp5.glb` — "HK MP5 SMG" by dani-zzz (CC BY 4.0) — https://sketchfab.com/3d-models/fad0226e1dcf4af180f707a5509d3a4e (muzzle +Z, 70 cm, origin at the grip top)
 - `sfw_smg_mp7.glb` — "H&K MP7 A1" by Trinitite_Studio (CC BY 4.0) — https://sketchfab.com/3d-models/27cd4b48fb14451c86adad4c559082d6 (muzzle +Z, origin at the grip top, stray part removed)
+- `sfw_rpk.glb` — "Rpk74M" by petresco (CC BY 4.0) — https://sketchfab.com/3d-models/e2a9707c19954e9882ed6448e28553d9
+- `sfw_pkm.glb` — "PKM Machine Gun" by futureoverhope (CC BY 4.0) — https://sketchfab.com/3d-models/79bc67a78b434e65950f0257fe5f09a5
+- `sfw_minigun.glb` — "M134 handheld (Minigun)" by boriseviav (CC BY 4.0) — https://sketchfab.com/3d-models/8f008c3e18934707a834cde8c72364f5
+- `sfw_deagle.glb` — "golden desert eagle" by javadbayat (CC BY 4.0) — https://sketchfab.com/3d-models/557806c2e7ba476085281a94b91cfc89 (spare magazines, rounds, suppressor and loose parts removed)
+- `sfw_p90.glb` — "P90" by Rotuma (CC BY 4.0) — https://sketchfab.com/3d-models/82d8b9f1e02b48f9b012698dcfa3352b
