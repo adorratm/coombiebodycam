@@ -2055,8 +2055,32 @@ float ACBCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	Health -= Final;
 	DamageFlash = 1.f;
 	HitShake = 1.f;
-	// A20.5 / A11.7: gender-pitched hurt
-	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.85f, PlayerVoicePitch(0.95f, 1.05f));
+	// A20.5 / A11.7: gender-pitched hurt — variant by damage severity
+	const float DmgFrac = Final / FMath::Max(1.f, MaxHealth);
+	FString HurtSound;
+	float HurtVol, HurtPitch;
+	if (DmgFrac >= 0.3f)
+	{
+		// Heavy hit — deep grunt
+		HurtSound = TEXT("player/hurt_heavy");
+		HurtVol = 1.0f;
+		HurtPitch = PlayerVoicePitch(0.8f, 0.9f);
+	}
+	else if (DmgFrac >= 0.15f)
+	{
+		// Medium hit
+		HurtSound = TEXT("player/hurt");
+		HurtVol = 0.85f;
+		HurtPitch = PlayerVoicePitch(0.9f, 1.05f);
+	}
+	else
+	{
+		// Light hit — sharp intake
+		HurtSound = TEXT("player/hurt_light");
+		HurtVol = 0.6f;
+		HurtPitch = PlayerVoicePitch(1.0f, 1.15f);
+	}
+	UCBAudio::Play2D(this, HurtSound, HurtVol, HurtPitch);
 	if (Health <= 0.f)
 	{
 		Health = 0.f;
@@ -2074,7 +2098,8 @@ void ACBCharacter::Die()
 	bGrabbed = false;
 	CloseWeaponWheel(false);
 	DeathTime = GetWorld()->GetTimeSeconds();
-	UCBAudio::Play2D(this, TEXT("player/hurt"), 1.f, PlayerVoicePitch(0.72f, 0.82f));
+	// A11.7: distinct death moan (not just hurt at lower pitch)
+	UCBAudio::Play2D(this, TEXT("player/death"), 1.f, PlayerVoicePitch(0.6f, 0.75f));
 	GetCharacterMovement()->DisableMovement();
 	if (Controller) Controller->SetIgnoreLookInput(true);
 	if (Abilities) Abilities->CancelAim();
@@ -2267,21 +2292,26 @@ void ACBCharacter::UpdateVitalAudio(float Dt)
 		return;
 	}
 	const float Urgency = FMath::Clamp((0.35f - Frac) / 0.35f, 0.f, 1.f);
-	// heavy breath (soft hurt moan)
-	if (NextHurtBreath <= 0.f) NextHurtBreath = Now + FMath::Lerp(2.4f, 1.1f, Urgency);
+	// A11.7: heavy breathing at low HP — use dedicated breath sounds
+	if (NextHurtBreath <= 0.f) NextHurtBreath = Now + FMath::Lerp(3.0f, 1.5f, Urgency);
 	if (Now >= NextHurtBreath)
 	{
-		NextHurtBreath = Now + FMath::Lerp(2.6f, 1.2f, Urgency) + FMath::FRandRange(-0.2f, 0.25f);
-		UCBAudio::Play2D(this, TEXT("player/hurt"), 0.18f + Urgency * 0.22f, PlayerVoicePitch(0.55f, 0.7f));
+		NextHurtBreath = Now + FMath::Lerp(3.5f, 1.8f, Urgency) + FMath::FRandRange(-0.3f, 0.3f);
+		// Breathing: "player/breath" with gender pitch, volume scales with urgency
+		const float BreathVol = 0.25f + Urgency * 0.35f;
+		const float BreathPitch = PlayerVoicePitch(0.5f, 0.7f);
+		UCBAudio::Play2D(this, TEXT("player/breath"), BreathVol, BreathPitch);
 	}
-	// lub-dub heartbeat via soft UI tick
-	if (NextHeartbeat <= 0.f) NextHeartbeat = Now + 0.35f;
+	// A11.7: lub-dub heartbeat — use dedicated heartbeat sound
+	if (NextHeartbeat <= 0.f) NextHeartbeat = Now + 0.4f;
 	if (Now >= NextHeartbeat)
 	{
 		const bool bLub = (HeartbeatPhase % 2) == 0;
-		NextHeartbeat = Now + (bLub ? FMath::Lerp(0.22f, 0.14f, Urgency) : FMath::Lerp(0.55f, 0.32f, Urgency));
+		NextHeartbeat = Now + (bLub ? FMath::Lerp(0.25f, 0.15f, Urgency) : FMath::Lerp(0.6f, 0.35f, Urgency));
 		++HeartbeatPhase;
-		UCBAudio::Play2D(this, TEXT("ui/gem"), bLub ? (0.12f + Urgency * 0.2f) : (0.08f + Urgency * 0.12f), bLub ? 0.45f : 0.55f);
+		const float HeartVol = bLub ? (0.15f + Urgency * 0.25f) : (0.1f + Urgency * 0.15f);
+		const float HeartPitch = bLub ? 0.45f : 0.55f;
+		UCBAudio::Play2D(this, TEXT("player/heartbeat"), HeartVol, HeartPitch);
 	}
 }
 
