@@ -2,7 +2,7 @@
 import os
 import unreal
 
-NAMES = ["apache", "huey"]
+NAMES = ["mrap", "technical", "minibus", "ambulance", "firetruck", "harvester", "bucket_truck"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 eal = unreal.EditorAssetLibrary
 for n in NAMES:
@@ -17,3 +17,11 @@ for n in NAMES:
     t.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
     unreal.log("[COOMBIE] prop %s -> %s" % (n, list(t.get_editor_property("imported_object_paths"))))
+
+# report bounds (nose axis check: vehicles are normalised nose +Z in glTF)
+for n in NAMES + ["huey"]:
+    for a in unreal.EditorAssetLibrary.list_assets("/Game/CB/Env/Props/sf_" + n, recursive=True):
+        m = unreal.EditorAssetLibrary.load_asset(a)
+        if isinstance(m, unreal.StaticMesh):
+            b = m.get_bounding_box()
+            print("BOUNDS", a, b.min, b.max)

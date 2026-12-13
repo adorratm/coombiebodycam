@@ -85,12 +85,12 @@ ACBVehicleAssist* ACBVehicleAssist::SpawnFor(ACBCharacter* InCaller, bool bActiv
 	FActorSpawnParameters P;
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ACBVehicleAssist* V = InCaller->GetWorld()->SpawnActor<ACBVehicleAssist>(ACBVehicleAssist::StaticClass(), FTransform(InCaller->GetActorLocation()), P);
-	if (V) V->Begin(InCaller, K, bActiveIn, 0.f);
+	if (V && !V->Begin(InCaller, K, bActiveIn, 0.f)) { V->Destroy(); return nullptr; }
 	// Warden's active call: a second gunship takes the opposite side of the target (crossfire), never stacked on the lead
 	if (V && K == ECBVehicleAssistKind::PatrolHeli && bActiveIn)
 	{
 		if (ACBVehicleAssist* V2 = InCaller->GetWorld()->SpawnActor<ACBVehicleAssist>(ACBVehicleAssist::StaticClass(), FTransform(InCaller->GetActorLocation()), P))
-			V2->Begin(InCaller, K, bActiveIn, 1.f);
+			if (!V2->Begin(InCaller, K, bActiveIn, 1.f)) V2->Destroy();
 	}
 	return V;
 }
@@ -140,6 +140,14 @@ const TCHAR* ACBVehicleAssist::ModelFor(ECBVehicleAssistKind K)
 	case ECBVehicleAssistKind::PatrolHeli: return TEXT("sf_apache");
 	case ECBVehicleAssistKind::MedHeli: return TEXT("sf_huey");
 	case ECBVehicleAssistKind::ArmedDrone: return TEXT("sf_recon_drone");
+	case ECBVehicleAssistKind::RoadRam: return TEXT("sf_mrap");            // Oshkosh M-ATV
+	case ECBVehicleAssistKind::Technical: return TEXT("sf_technical");     // armed L200 pickup
+	case ECBVehicleAssistKind::SprayTruck: return TEXT("sf_technical");
+	case ECBVehicleAssistKind::Harvester: return TEXT("sf_harvester");     // John Deere combine
+	case ECBVehicleAssistKind::Minibus: return TEXT("sf_minibus");         // Sprinter dolmuş
+	case ECBVehicleAssistKind::BucketTruck: return TEXT("sf_bucket_truck");
+	case ECBVehicleAssistKind::Ambulance: return TEXT("sf_ambulance");
+	case ECBVehicleAssistKind::FireTruck: return TEXT("sf_firetruck");     // Ural fire engine
 	default: return nullptr;
 	}
 }
@@ -149,22 +157,39 @@ void ACBVehicleAssist::BuildBody()
 	const TCHAR* Name = ModelFor(Kind);
 	UStaticMesh* M = Name ? CBProps::Load(Name) : nullptr;
 	if (!M) return;
-	const bool bHeli = Kind != ECBVehicleAssistKind::ArmedDrone;
+	const bool bAirKind = IsAir();
+	const bool bHeli = bAirKind && Kind != ECBVehicleAssistKind::ArmedDrone;
 	const FBox B = CBProps::Bounds(Name);
-	const float SizeCm = bHeli ? 1650.f : 260.f;
+	// ground vehicles were normalised to their real size (metres -> cm on import): keep it
+	const float SizeCm = bHeli ? 1650.f : (bAirKind ? 260.f : B.GetSize().GetMax());
 	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
+	ModelExt = B.GetSize() * S;
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetupAttachment(Body);
 	C->SetStaticMesh(M);
 	C->SetRelativeScale3D(FVector(S));
-	C->SetRelativeLocation(-B.GetCenter() * S);
+	// aircraft: centred on the actor; ground vehicles: actor = centre of the wheelbase on the road
+	C->SetRelativeLocation(bAirKind ? -B.GetCenter() * S : -FVector(B.GetCenter().X, B.GetCenter().Y, B.Min.Z) * S);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCastShadow(true);
 	C->RegisterComponent();
 	CBProps::AddParts(C, Name);
-	ModelLenCm = SizeCm;
-	AddAirExtras(SizeCm);
-	if (bHeli)
+	ModelLenCm = bAirKind ? SizeCm : ModelExt.X;
+	AddAirExtras(ModelLenCm);
+	if (!bAirKind)
+	{
+		Alt = 0.f;
+		switch (Kind)
+		{
+		case ECBVehicleAssistKind::Harvester: Speed = 650.f; break;
+		case ECBVehicleAssistKind::BucketTruck: case ECBVehicleAssistKind::FireTruck: Speed = 1000.f; break;
+		case ECBVehicleAssistKind::RoadRam: Speed = 1250.f; break;
+		case ECBVehicleAssistKind::Ambulance: Speed = 1500.f; break;
+		default: Speed = 1350.f; break;
+		}
+		if (!bActive) Speed *= 1.15f;
+	}
+	else if (bHeli)
 	{
 		Alt = bActive ? 2600.f : 3000.f; // above the rooftops
 		Speed = bActive ? 2400.f : 2000.f; // cruise; the flight model slows down to hover on station
@@ -176,7 +201,7 @@ void ACBVehicleAssist::BuildBody()
 	}
 }
 
-void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset)
+bool ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset)
 {
 	Caller = InCaller;
 	Kind = InKind;
@@ -219,10 +244,11 @@ void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind
 		PhaseEnd = GetWorld()->GetTimeSeconds() + 40.f; // safety; the flight model decides when it is on station
 		Age = 0.f;
 		RocketSalvos = (bActive && Kind == ECBVehicleAssistKind::PatrolHeli) ? 2 : 0;
-		return;
+		return true;
 	}
-	Start = Target - Dir * (bActive ? 4500.f : 3200.f) + FVector(0.f, 0.f, Alt);
-	Exit = Target + Dir * (bActive ? 5200.f : 3800.f) + FVector(0.f, 0.f, Alt);
+	// ground: only drive where a street actually runs through (no driving through houses)
+	if (!PickRoadLane(bActive ? 4500.f : 3500.f, FMath::Max(ModelExt.Y, 180.f) * 0.5f) && !PickRoadLane(2200.f, FMath::Max(ModelExt.Y, 180.f) * 0.5f))
+		return false;
 	SetActorLocation(Start);
 	Body->SetWorldRotation(Dir.Rotation());
 	Phase = ECBVehiclePhase::Approach;
@@ -233,6 +259,32 @@ void ACBVehicleAssist::Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind
 	UCBAudio::Play(this, Sfx, Target + FVector(0.f, 0.f, 200.f), bActive ? 1.2f : 0.7f, bAir ? 0.85f : 0.55f);
 	if (Kind == ECBVehicleAssistKind::Ambulance || Kind == ECBVehicleAssistKind::FireTruck)
 		UCBAudio::Play(this, TEXT("weapons/switch"), Target, 0.9f, 0.4f);
+	return true;
+}
+
+bool ACBVehicleAssist::PickRoadLane(float HalfLen, float HalfWidth)
+{
+	UWorld* W = GetWorld();
+	const float TargetZ = Target.Z;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBVehLane), false, this);
+	if (Caller) Q.AddIgnoredActor(Caller);
+	const FCollisionShape Box = FCollisionShape::MakeBox(FVector(60.f, HalfWidth, 90.f));
+	const float Base = Dir.Rotation().Yaw + 90.f + (FMath::RandBool() ? 0.f : 180.f);
+	static const float Offs[] = { 0.f, 180.f, 90.f, 270.f, 45.f, 225.f, 135.f, 315.f };
+	for (float O : Offs)
+	{
+		const FVector D = FRotator(0.f, Base + O, 0.f).Vector();
+		const FVector A = GroundNear(Target - D * HalfLen), Bp = GroundNear(Target + D * HalfLen);
+		if (FMath::Abs(A.Z - TargetZ) > 250.f || FMath::Abs(Bp.Z - TargetZ) > 250.f) continue; // ramps / rooftops / holes
+		// a box the size of the vehicle body must pass from one end to the other at bumper height
+		const FVector Up(0.f, 0.f, 140.f);
+		if (W->SweepTestByChannel(A + Up, Bp + Up, FRotationMatrix::MakeFromX(D).ToQuat(), ECC_WorldStatic, Box, Q)) continue;
+		Dir = D;
+		Start = A;
+		Exit = Bp;
+		return true;
+	}
+	return false;
 }
 
 void ACBVehicleAssist::CrushNearby(float Radius, float Damage)
@@ -330,6 +382,14 @@ void ACBVehicleAssist::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (IsAir()) { TickAir(DeltaSeconds, Now); return; }
+	if (RotorSound && !RotorSound->IsPlaying()) RotorSound->Play();
+	if (Strobe && Beacon)
+	{
+		// alternating emergency lights
+		const bool bOn = FMath::Fmod(Age * 3.2f, 2.f) < 1.f;
+		Strobe->SetIntensity(bOn ? 600.f : 0.f);
+		Beacon->SetIntensity(bOn ? 0.f : 600.f);
+	}
 
 	if (SpinA) SpinA->AddLocalRotation(FRotator(0.f, (Kind == ECBVehicleAssistKind::ArmedDrone ? 0.f : 1400.f) * DeltaSeconds, Kind == ECBVehicleAssistKind::ArmedDrone ? 2200.f * DeltaSeconds : 0.f));
 	if (SpinB)
@@ -341,7 +401,7 @@ void ACBVehicleAssist::Tick(float DeltaSeconds)
 	const FVector Goal = (Phase == ECBVehiclePhase::Leave) ? Exit : (Target + FVector(0.f, 0.f, Alt));
 	const FVector Cur = GetActorLocation();
 	FVector Next = FMath::VInterpConstantTo(Cur, Goal, DeltaSeconds, Speed);
-	if (Alt < 10.f) Next.Z = GroundNear(Next).Z + 90.f;
+	if (Alt < 10.f) Next.Z = GroundNear(Next).Z + 2.f;
 	SetActorLocation(Next);
 	const FVector MoveDir = (Goal - Cur).GetSafeNormal2D();
 	if (!MoveDir.IsNearlyZero()) Body->SetWorldRotation(FMath::RInterpTo(Body->GetComponentRotation(), MoveDir.Rotation(), DeltaSeconds, 4.f));
@@ -397,7 +457,75 @@ static UMaterialInterface* VA_FxMat()
 
 void ACBVehicleAssist::AddAirExtras(float L)
 {
-	if (!IsAir()) return;
+	if (!IsAir())
+	{
+		// ground vehicle: headlights, tail lights, emergency beacons, engine rumble
+		const FVector E = ModelExt;
+		auto Head = [&](float Side)
+		{
+			USpotLightComponent* H = NewObject<USpotLightComponent>(this);
+			H->SetupAttachment(Body);
+			H->SetRelativeLocation(FVector(E.X * 0.49f, Side * E.Y * 0.33f, E.Z * 0.33f));
+			H->SetRelativeRotation(FRotator(-7.f, Side * 3.f, 0.f));
+			H->SetIntensityUnits(ELightUnits::Candelas);
+			H->SetIntensity(2600.f);
+			H->SetOuterConeAngle(32.f);
+			H->SetInnerConeAngle(16.f);
+			H->SetAttenuationRadius(3200.f);
+			H->SetLightColor(FLinearColor(1.f, 0.95f, 0.85f));
+			H->SetCastShadows(false);
+			H->RegisterComponent();
+		};
+		Head(-1.f); Head(1.f);
+		UPointLightComponent* Tail = NewObject<UPointLightComponent>(this);
+		Tail->SetupAttachment(Body);
+		Tail->SetRelativeLocation(FVector(-E.X * 0.5f - 20.f, 0.f, E.Z * 0.3f));
+		Tail->SetIntensityUnits(ELightUnits::Candelas);
+		Tail->SetIntensity(20.f);
+		Tail->SetAttenuationRadius(350.f);
+		Tail->SetLightColor(FLinearColor(1.f, 0.05f, 0.02f));
+		Tail->SetCastShadows(false);
+		Tail->RegisterComponent();
+		if (Kind == ECBVehicleAssistKind::Ambulance || Kind == ECBVehicleAssistKind::FireTruck || Kind == ECBVehicleAssistKind::BucketTruck)
+		{
+			const bool bAmber = Kind == ECBVehicleAssistKind::BucketTruck;
+			auto Beac = [&](float Side, const FLinearColor& C) -> UPointLightComponent*
+			{
+				UPointLightComponent* P = NewObject<UPointLightComponent>(this);
+				P->SetupAttachment(Body);
+				P->SetRelativeLocation(FVector(E.X * 0.25f, Side * E.Y * 0.3f, E.Z + 25.f));
+				P->SetIntensityUnits(ELightUnits::Candelas);
+				P->SetIntensity(0.f);
+				P->SetAttenuationRadius(1400.f);
+				P->SetLightColor(C);
+				P->SetCastShadows(false);
+				P->RegisterComponent();
+				return P;
+			};
+			Strobe = Beac(-1.f, bAmber ? FLinearColor(1.f, 0.55f, 0.05f) : FLinearColor(0.1f, 0.25f, 1.f));
+			Beacon = Beac(1.f, bAmber ? FLinearColor(1.f, 0.55f, 0.05f) : FLinearColor(1.f, 0.05f, 0.05f));
+		}
+		if (UCBAudio* A = GetGameInstance() ? GetGameInstance()->GetSubsystem<UCBAudio>() : nullptr)
+		{
+			if (USoundBase* S = A->Get(TEXT("support/jet")))
+			{
+				USoundAttenuation* Att2 = NewObject<USoundAttenuation>(this);
+				FSoundAttenuationSettings& St = Att2->Attenuation;
+				St.bAttenuate = true;
+				St.bSpatialize = true;
+				St.AttenuationShape = EAttenuationShape::Sphere;
+				St.AttenuationShapeExtents = FVector(500.f, 0.f, 0.f);
+				St.FalloffDistance = 6000.f;
+				St.bAttenuateWithLPF = true;
+				St.LPFRadiusMin = 1500.f;
+				St.LPFRadiusMax = 6000.f;
+				const float EnginePitch = Kind == ECBVehicleAssistKind::Harvester ? 0.3f : (Kind == ECBVehicleAssistKind::RoadRam || Kind == ECBVehicleAssistKind::FireTruck ? 0.34f : 0.42f);
+				RotorSound = UGameplayStatics::SpawnSoundAttached(S, Body, NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true,
+					0.55f, EnginePitch, 0.f, Att2, nullptr, false);
+			}
+		}
+		return;
+	}
 	const bool bHeli = Kind != ECBVehicleAssistKind::ArmedDrone;
 	UStaticMesh* Sph = VA_Shape(TEXT("Sphere"));
 	UMaterialInterface* Fx = VA_FxMat();

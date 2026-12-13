@@ -52,7 +52,8 @@ public:
 	static const TCHAR* ModelFor(ECBVehicleAssistKind K);
 
 private:
-	void Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset);
+	bool Begin(ACBCharacter* InCaller, ECBVehicleAssistKind InKind, bool bActiveIn, float LaneOffset);
+	bool PickRoadLane(float HalfLen, float HalfWidth);
 	void BuildBody();
 	UStaticMeshComponent* Part(UStaticMesh* M, const FVector& Loc, const FRotator& Rot, const FVector& ScaleM, const FLinearColor& Color);
 	void CrushNearby(float Radius, float Damage);
@@ -97,6 +98,7 @@ private:
 	float MaxAccel = 520.f;
 	float Seed = 0.f;
 	float ModelLenCm = 1650.f;
+	FVector ModelExt = FVector(600.f, 220.f, 250.f);
 	int32 BurstLeft = 0;
 	float NextRound = 0.f;
 	float NextBurst = 0.f;
