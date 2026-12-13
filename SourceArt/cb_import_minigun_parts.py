@@ -6,6 +6,10 @@ import unreal
 NAMES = ["sfw_minigun_body", "sfw_minigun_barrel"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 tasks = []
+for n in NAMES:  # drop the half-saved first attempt (MID material / empty mesh) before importing again
+    d = "/Game/CB/Weapons/Parts/" + n
+    if unreal.EditorAssetLibrary.does_directory_exist(d):
+        unreal.EditorAssetLibrary.delete_directory(d)
 for n in NAMES:
     t = unreal.AssetImportTask()
     t.set_editor_property("filename", os.path.join(PROJECT, "SourceArt", "Weapons", "Parts", n + ".glb"))
