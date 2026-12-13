@@ -1,10 +1,12 @@
 # A11.3: one voice per weapon. Every gun in the game gets its own real recording from
 # The Free Firearm Sound Library (CC0) - matched by calibre/action - plus a little EQ/pitch so
 # no two guns sound alike. Output: Weapons/g/<variant>{,2,3}.wav (near) and <variant>_far{,2}.wav.
-# Run from SourceArt/Audio:  python3 cb_make_weapon_voices.py   (numpy only)
+# Run from SourceArt/Audio:  python3 cb_make_weapon_voices.py [library dir]   (numpy + scipy)
+# DSP is causal (biquad shelves, butterworth) - a zero-phase FFT EQ smeared every shot with pre-echo.
 import os, struct, numpy as np
 
-SRC = 'FreeFirearm/Prepared SFX Library'
+import sys
+SRC = sys.argv[1] if len(sys.argv) > 1 else 'FreeFirearm/Prepared SFX Library'
 OUT = 'Weapons/g'
 SR = 48000
 
@@ -58,17 +60,36 @@ def shots(path, maxlen):
     return out
 
 
-def shape(y, pitch, low, high, lp, maxlen):
+def biquad_shelf(kind, f0, db, q=0.707):
+    """RBJ cookbook low/high shelf -> (b, a). Causal: no pre-echo before the shot."""
+    A = 10 ** (db / 40.0); w = 2 * np.pi * f0 / SR; cw, sw = np.cos(w), np.sin(w); al = sw / (2 * q)
+    sA = 2 * np.sqrt(A) * al
+    if kind == 'low':
+        b = [A*((A+1)-(A-1)*cw+sA), 2*A*((A-1)-(A+1)*cw), A*((A+1)-(A-1)*cw-sA)]
+        a = [(A+1)+(A-1)*cw+sA, -2*((A-1)+(A+1)*cw), (A+1)+(A-1)*cw-sA]
+    else:
+        b = [A*((A+1)+(A-1)*cw+sA), -2*A*((A-1)+(A+1)*cw), A*((A+1)+(A-1)*cw-sA)]
+        a = [(A+1)-(A-1)*cw+sA, 2*((A-1)-(A+1)*cw), (A+1)-(A-1)*cw-sA]
+    return np.array(b) / a[0], np.array(a) / a[0]
+
+
+def shape(y, pitch, low, high, lp, maxlen, sub=0.0):
+    from scipy.signal import lfilter, butter, sosfilt
     if pitch != 1.0: y = resample(y, 1.0 / pitch)
-    n = len(y)
-    F = np.fft.rfftfreq(n, 1.0 / SR)
-    g_db = low / (1 + (F / 180.0) ** 2) + high / (1 + (4500.0 / np.maximum(F, 1)) ** 2)
-    g = 10 ** (g_db / 20)
-    if lp: g *= 1 / np.sqrt(1 + (F / lp) ** 4)
-    y = np.stack([np.fft.irfft(np.fft.rfft(y[:, c]) * g, n) for c in range(y.shape[1])], 1)
+    if low: b, a = biquad_shelf('low', 160.0, low); y = lfilter(b, a, y, axis=0)
+    if high: b, a = biquad_shelf('high', 5000.0, high); y = lfilter(b, a, y, axis=0)
+    if lp: y = sosfilt(butter(2, lp, fs=SR, output='sos'), y, axis=0)
+    if sub > 0:
+        # chest thump of a heavy calibre: short decaying low sine locked to the onset (causal)
+        on = int(np.argmax(np.abs(y).max(1) > 0.3 * np.abs(y).max()))
+        n = int(SR * 0.25); t = np.arange(n) / SR
+        th = np.sin(2 * np.pi * (58 - 18 * t / 0.25) * t) * np.exp(-t * 22) * (1 - np.exp(-t * 900))
+        pk = np.abs(y).max()
+        seg = y[on:on + n]
+        seg += (th[:len(seg)] * sub * pk * 0.9)[:, None]
     y = y[: int(SR * maxlen)]
-    f = int(len(y) * 0.35); y[-f:] *= np.linspace(1, 0, f)[:, None] ** 2
-    y[: int(SR * 0.002)] *= np.linspace(0, 1, int(SR * 0.002))[:, None]
+    f = int(len(y) * 0.3); y[-f:] *= np.linspace(1, 0, f)[:, None] ** 2
+    y[: int(SR * 0.001)] *= np.linspace(0, 1, int(SR * 0.001))[:, None]
     return y * (0.89 / max(1e-6, np.abs(y).max()))
 
 
@@ -86,58 +107,58 @@ G = {
 # variant: (recording, pitch, low-shelf dB, high-shelf dB, low-pass Hz or 0, max seconds)
 V = {
     # handguns
-    'pistol': ('ppq', 1.00, 0, 0, 0, 1.2),           # 9 mm service pistol
-    'viper9': ('bersa', 1.05, -1, 2, 0, 1.0),        # light compact
-    'magnum44': ('1911', 0.90, 4, -1, 0, 1.5),       # heavy .45
-    'altin_kartal': ('sw642', 0.80, 6, -2, 0, 1.7),  # .50 hand cannon
-    'arc_pistol': ('mk3', 1.00, 1, 3, 0, 1.0),
-    'flare': ('six', 0.72, 4, -6, 3500, 1.2),        # flare pop
-    'civi_tabancasi': ('mk3', 1.30, -3, 1, 6000, 0.6),  # nail gun
+    'pistol': ('ppq', 1.00, 0, 0, 0, 1.3, 0),           # 9 mm M9
+    'viper9': ('bersa', 1.00, -1, 1, 0, 1.1, 0),        # light .380
+    'magnum44': ('1911', 0.98, 2, 0, 0, 1.6, 0.35),     # heavy .45
+    'altin_kartal': ('sw642', 0.97, 3, 0, 0, 1.8, 0.6), # .50 hand cannon
+    'arc_pistol': ('mk3', 1.00, 0, 1, 0, 1.1, 0),
+    'flare': ('six', 0.80, 2, -6, 3500, 1.2, 0.3),      # flare pop
+    'civi_tabancasi': ('mk3', 1.25, -3, 0, 6000, 0.6, 0),  # nail gun
     # SMGs
-    'smg': ('m45', 1.00, 0, 0, 0, 1.0),
-    'vector': ('m45', 1.12, -1, 2, 0, 0.9),
-    'compact_mp': ('ppsh', 1.12, -1, 1, 0, 0.9),
-    'cryo_smg': ('m45', 0.95, 1, -2, 7000, 1.0),
-    'bulldog_pdw': ('ppsh', 0.95, 2, 0, 0, 1.0),
-    'toxin_smg': ('m45', 1.05, 0, -3, 6000, 0.9),
-    'sirt_pompasi': ('ppsh', 1.04, 0, -1, 0, 0.9),
-    'nazar_puskurtucu': ('m45', 1.18, -2, 1, 0, 0.8),
-    'sok_pdw': ('ppsh', 1.20, -2, 2, 0, 0.8),
+    'smg': ('m45', 1.00, 0, 0, 0, 1.1, 0),
+    'vector': ('m45', 1.03, -1, 1, 0, 1.0, 0),
+    'compact_mp': ('ppsh', 1.03, 0, 1, 0, 1.0, 0),
+    'cryo_smg': ('m45', 0.98, 1, -2, 9000, 1.1, 0),
+    'bulldog_pdw': ('ppsh', 0.98, 1, 0, 0, 1.1, 0),
+    'toxin_smg': ('m45', 1.01, 0, -2, 9000, 1.0, 0),
+    'sirt_pompasi': ('ppsh', 1.00, 0, 0, 0, 1.0, 0),
+    'nazar_puskurtucu': ('m45', 1.04, -1, 1, 0, 0.9, 0),
+    'sok_pdw': ('ppsh', 1.04, -1, 1, 0, 0.9, 0),
     # rifles
-    'rifle': ('ar15', 1.00, 0, 0, 0, 1.5),           # M4 5.56
-    'carbine_m4': ('ar15', 0.96, 1, 1, 0, 1.5),
-    'sahin_karabina': ('ar15', 1.05, -1, 1, 0, 1.4),
-    'ak_ravager': ('ak', 1.00, 1, 0, 0, 1.6),        # 7.62x39
-    'bullpup_f2': ('ak', 1.07, 0, 2, 0, 1.4),        # short-barrel Krinkov crack
-    'inferno_ar': ('sks', 1.00, 1, 0, 0, 1.5),
-    'buzul_bullpup': ('sks', 1.06, 0, 1, 0, 1.4),
-    'dmr_burst': ('marlin', 0.97, 2, 0, 0, 1.8),
-    'g3_avci': ('w94', 0.90, 3, 0, 0, 1.9),          # 7.62 NATO battle rifle
+    'rifle': ('ar15', 1.00, 0, 0, 0, 1.6, 0),           # M4 5.56
+    'carbine_m4': ('ar15', 0.99, 1, 0, 0, 1.6, 0.15),
+    'sahin_karabina': ('ar15', 1.02, 0, 1, 0, 1.5, 0),
+    'ak_ravager': ('ak', 1.00, 1, 0, 0, 1.7, 0.25),     # 7.62x39
+    'bullpup_f2': ('ak', 1.02, 0, 2, 0, 1.5, 0.15),     # short-barrel crack
+    'inferno_ar': ('sks', 1.00, 1, 0, 0, 1.6, 0.2),
+    'buzul_bullpup': ('sks', 1.02, 0, 1, 0, 1.5, 0.1),
+    'dmr_burst': ('marlin', 1.00, 1, 0, 0, 1.9, 0.3),
+    'g3_avci': ('w94', 0.98, 2, 0, 0, 2.0, 0.4),        # 7.62 NATO
     # shotguns
-    'shotgun': ('nova', 1.00, 0, 0, 0, 1.8),
-    'double_barrel': ('mossberg', 0.90, 3, -1, 0, 2.0),
-    'saiga_auto': ('cd', 1.05, 0, 1, 0, 1.5),
-    'dragons_breath': ('m12', 0.90, 2, -2, 0, 2.0),
-    'mezbaha': ('m12', 0.96, 3, 0, 0, 1.9),
-    'frag12': ('cd', 0.92, 4, -1, 0, 1.9),
-    'boru_havan': ('mossberg', 0.70, 6, -6, 2500, 2.2),  # pipe mortar thump
-    'thumper_gl': ('mossberg', 0.60, 6, -8, 1800, 1.8),  # 40 mm bloop
+    'shotgun': ('nova', 1.00, 0, 0, 0, 1.9, 0.3),
+    'double_barrel': ('mossberg', 0.98, 2, 0, 0, 2.1, 0.5),
+    'saiga_auto': ('cd', 1.01, 0, 1, 0, 1.6, 0.25),
+    'dragons_breath': ('m12', 0.98, 1, -1, 0, 2.0, 0.4),
+    'mezbaha': ('m12', 1.00, 2, 0, 0, 2.0, 0.45),
+    'frag12': ('cd', 0.98, 2, 0, 0, 2.0, 0.5),
+    'boru_havan': ('mossberg', 0.75, 4, -6, 2500, 2.2, 0.8),  # pipe mortar thump
+    'thumper_gl': ('mossberg', 0.65, 4, -8, 1800, 1.8, 0.8),  # 40 mm bloop
     # precision
-    'sniper': ('tikka', 1.00, 0, 0, 0, 2.3),
-    'hunter_bolt': ('mosin', 0.92, 2, 0, 0, 2.4),    # .338
-    'anti_materiel': ('m1917', 0.75, 7, -2, 0, 2.6), # .50 BMG
-    'rail_tufegi': ('arisaka', 0.82, 4, 3, 0, 2.3),
+    'sniper': ('tikka', 1.00, 0, 0, 0, 2.4, 0.4),
+    'hunter_bolt': ('mosin', 0.98, 1, 0, 0, 2.5, 0.5),  # .338
+    'anti_materiel': ('m1917', 0.94, 3, 0, 0, 2.8, 1.0),# .50 BMG
+    'rail_tufegi': ('arisaka', 0.97, 2, 2, 0, 2.4, 0.6),
     # machine guns
-    'lmg': ('akb', 0.94, 2, 0, 0, 1.4),              # RPK
-    'shredder': ('ar15', 0.90, 2, 1, 0, 0.7),        # minigun: short, dense
-    'kara_tufek': ('sks', 0.88, 3, 0, 0, 1.4),
-    'cehennem_m60': ('mosin', 1.08, 2, 0, 0, 1.3),   # 7.62x51 belt-fed
+    'lmg': ('akb', 0.99, 1, 0, 0, 1.5, 0.25),           # RPK
+    'shredder': ('ar15', 0.98, 1, 0, 0, 0.8, 0.1),      # minigun: short, dense
+    'kara_tufek': ('sks', 0.97, 2, 0, 0, 1.5, 0.3),
+    'cehennem_m60': ('mosin', 1.02, 1, 0, 0, 1.4, 0.4), # 7.62x51 belt-fed
 }
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     cache = {}
-    for name, (rec, pitch, low, high, lp, maxlen) in V.items():
+    for name, (rec, pitch, low, high, lp, maxlen, sub) in V.items():
         if rec not in cache:
             near, far = G[rec]
             cache[rec] = (shots(f'{SRC}/{near}.wav', 2.8), shots(f'{SRC}/{far}.wav', 3.0))
@@ -145,9 +166,9 @@ if __name__ == '__main__':
         # each weapon sharing a recording starts on a different take
         off = sum(ord(c) for c in name)
         for i in range(min(3, len(ns))):
-            y = shape(ns[(off + i) % len(ns)], pitch, low, high, lp, maxlen)
+            y = shape(ns[(off + i) % len(ns)], pitch, low, high, lp, maxlen, sub)
             writewav(f'{OUT}/{name}{"" if i == 0 else i + 1}.wav', y)
         for i in range(min(2, len(fs))):
-            y = shape(fs[(off + i) % len(fs)], pitch, low, high - 2, lp, maxlen + 0.6) * 0.8
+            y = shape(fs[(off + i) % len(fs)], pitch, low, high - 1, lp, maxlen + 0.6, sub * 0.5) * 0.8
             writewav(f'{OUT}/{name}_far{"" if i == 0 else i + 1}.wav', y)
         print(name, rec, len(ns), 'near', len(fs), 'far', flush=True)
