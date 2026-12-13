@@ -319,6 +319,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 11.4 | **A11.4 kovan sesi**: şarjör düşerken `LineTraceByChannel` (zemin) ile `PhysicalMaterial` tespiti; `UCBAudio::SelectCasingSound` beton/taşı/demir/toprak/su/ahşap/cam yüzeylerine göre `weapons/casing_Concrete`, `_Dirt`, `_Metal`, `_Water`, `_Wood`, `_Glass` varyantlarını seçer; geriye `weapons/casing` fallback. Derleme ✅ | Claude |
 | 2026-12-13 | 10B.2/10B.3 | **A10B.2 nişangah fade + A10B.3 red dot fallback**: `CBCharacter::GetAimAlpha()` eklendi; `CBHUD.cpp` AimAlpha'ya göre 50 ms fade-in/out ile nişangah çizer. Gerçek modelde `SightFor` varsa hafif daire + ön post göstergesi, yoksa basit kırmızı nokta (red dot) çizer. Derleme ✅ | Claude |
 | 2026-12-13 | 11.7 | **A11.7 oyuncu sesleri**: `TakeDamage` hasar şiddetine göre 3 varyant (hafif/orta/ağır: `hurt_light`, `hurt`, `hurt_heavy`); `Die` ayrı ölüm sesi (`player/death`); `UpdateVitalAudio` düşük canda (≤35%) ağır nefes (`player/breath`) + kalp atışı (`player/heartbeat`, lub-dub). Cinsiyet pitch (`PlayerVoicePitch`). Derleme ✅ | Claude |
+| 2026-12-13 | 22.8 | **A22.8 ayak sesleri zemine göre**: `UCBAudio::SelectFootstepSound` fiziksel malzeme (beton/taşı, toprak/çimen, metal/ızgara, su/çamur, ahşap, cam) tespit ederek `player/footstep_Concrete`, `_Dirt`, `_Metal`, `_Water`, `_Wood`, `_Glass` varyantlarını seçer; geriye `player/footstep` fallback. `UpdateFootsteps` trace ile `PhysMaterial`/`Material` adını alır. Derleme ✅ | Claude |
 
 
 ---

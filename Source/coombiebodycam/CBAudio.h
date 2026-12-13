@@ -26,6 +26,8 @@ public:
 	static FString VariantSeeded(const UObject* WorldContext, const FString& Name, int32 MaxVariants, int32 Seed);
 	/** A11.4: pick casing/hull sound variant based on surface physical material. */
 	static FString SelectCasingSound(const UObject* WorldContext, const FString& BaseName, FName SurfaceType);
+	/** A22.8: pick footstep sound variant based on surface physical material. */
+	static FString SelectFootstepSound(const UObject* WorldContext, FName SurfaceType);
 
 	USoundBase* Get(const FString& Name);
 

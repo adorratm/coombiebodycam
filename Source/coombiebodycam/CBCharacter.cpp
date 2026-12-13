@@ -2251,30 +2251,34 @@ void ACBCharacter::UpdateFootsteps(float Dt)
 		FootstepDistance = 0.f;
 		float Vol = bIsCrouched ? 0.25f : (IsSprinting() ? 0.7f : 0.45f);
 		float Pitch = LimpAlpha > 0.05f ? FMath::FRandRange(0.82f, 1.12f) : 1.f;
-		// A22.8: surface from floor hit (material / physmat name → pitch/vol)
+
+		// A22.8: surface from floor hit → use surface-specific footstep sounds
 		FHitResult FloorHit;
 		const FVector TraceStart = GetActorLocation();
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBFootstep), false, this);
+		FName SurfaceType = NAME_None;
 		if (GetWorld()->LineTraceSingleByChannel(FloorHit, TraceStart, TraceStart - FVector(0.f, 0.f, 120.f), ECC_Visibility, Q))
 		{
-			FString Surf;
-			if (FloorHit.PhysMaterial.IsValid()) Surf = FloorHit.PhysMaterial->GetName().ToLower();
-			if (Surf.IsEmpty() && FloorHit.Component.IsValid())
+			if (FloorHit.PhysMaterial.IsValid())
 			{
-				if (UMaterialInterface* Mat = FloorHit.Component->GetMaterial(0)) Surf = Mat->GetName().ToLower();
+				SurfaceType = FloorHit.PhysMaterial->GetFName();
 			}
-			if (Surf.IsEmpty() && FloorHit.GetActor()) Surf = FloorHit.GetActor()->GetName().ToLower();
-			if (Surf.Contains(TEXT("metal")) || Surf.Contains(TEXT("steel")) || Surf.Contains(TEXT("grate")))
-			{ Pitch *= 1.18f; Vol *= 1.05f; }
-			else if (Surf.Contains(TEXT("water")) || Surf.Contains(TEXT("mud")) || Surf.Contains(TEXT("wet")))
-			{ Pitch *= 0.72f; Vol *= 0.7f; }
-			else if (Surf.Contains(TEXT("dirt")) || Surf.Contains(TEXT("grass")) || Surf.Contains(TEXT("soil")) || Surf.Contains(TEXT("sand")) || Surf.Contains(TEXT("ground")))
-			{ Pitch *= 0.88f; Vol *= 0.85f; }
-			else if (Surf.Contains(TEXT("wood")) || Surf.Contains(TEXT("plank")))
-			{ Pitch *= 1.05f; Vol *= 0.9f; }
-			// concrete / asphalt / default: leave as-is
+			else if (FloorHit.Component.IsValid())
+			{
+				if (UMaterialInterface* Mat = FloorHit.Component->GetMaterial(0))
+				{
+					SurfaceType = Mat->GetFName();
+				}
+			}
+			if (SurfaceType == NAME_None && FloorHit.GetActor())
+			{
+				SurfaceType = FloorHit.GetActor()->GetFName();
+			}
 		}
-		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation() - FVector(0.f, 0.f, 85.f), Vol * (1.f + LimpAlpha * 0.15f), Pitch);
+
+		// Use surface-specific footstep sound
+		const FString FootstepSound = UCBAudio::SelectFootstepSound(this, SurfaceType);
+		UCBAudio::Play(this, FootstepSound, GetActorLocation() - FVector(0.f, 0.f, 85.f), Vol * (1.f + LimpAlpha * 0.15f), Pitch);
 	}
 }
 
