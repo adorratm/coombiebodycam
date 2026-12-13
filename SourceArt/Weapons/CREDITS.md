@@ -16,3 +16,5 @@
 - `sfw_shotgun_m4super.glb` — "M4 Super 90 (JW2) Brand-Friendly version" by haoliu95 — https://sketchfab.com/3d-models/7e472e24152246708cac8b6f1613c7a8
 - `sfw_sniper_hunting.glb` — "Hunting Rifle" by Tnkii — https://sketchfab.com/3d-models/5df7cc598b134b1cb19d41669df05c4b
 Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol grip, loose display parts (spare M9 magazine, deployed M249 bipod) removed, all primitives in one mesh.
+- `sfw_smg_mp5.glb` — "HK MP5 SMG" by dani-zzz (CC BY 4.0) — https://sketchfab.com/3d-models/fad0226e1dcf4af180f707a5509d3a4e (muzzle +Z, 70 cm, origin at the grip top)
+- `sfw_smg_mp7.glb` — "H&K MP7 A1" by Trinitite_Studio (CC BY 4.0) — https://sketchfab.com/3d-models/27cd4b48fb14451c86adad4c559082d6 (muzzle +Z, origin at the grip top, stray part removed)

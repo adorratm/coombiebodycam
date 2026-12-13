@@ -3,7 +3,7 @@ Edit NAMES when a weapon glb changes."""
 import os
 import unreal
 
-NAMES = ["sfw_rifle_ak"]
+NAMES = ["sfw_smg_mp5", "sfw_smg_mp7"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 tasks = []
 for n in NAMES:
