@@ -1145,7 +1145,7 @@ TSharedRef<SWidget> ACBPlayerController::BuildPause()
 	// CC BY 4.0 credits (Sketchfab models, SourceArt/Sketchfab/CREDITS.md)
 	V->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 0.f)
 	[
-		T(TEXT("Modeller (CC BY 4.0, Sketchfab): Riot Shield \u2013 FoxxAssets \u00B7 Chainsaw \u2013 thesidekick \u00B7 Flamethrower \u2013 ZachWilkins1997 \u00B7 Taser \u2013 richardsp8.2 \u00B7 FPV drone \u2013 Viktor.Zhuravlev \u00B7 Drone \u2013 PolytricityLtd \u00B7 C4 \u2013 Maha_Knox \u00B7 GP-5 gas mask \u2013 frankthefish \u00B7 Ka-Bar \u2013 vitvitskyi \u00B7 Beretta M9 \u2013 emran.bayati \u00B7 AK-47S \u2013 Frostoise \u00B7 M249 \u2013 Buce \u00B7 Remington 870 \u2013 milinam2002 \u00B7 M4 Super 90 \u2013 haoliu95 \u00B7 Hunting Rifle \u2013 Tnkii \u00B7 Wooden door \u2013 7ASSAN. Poly Haven, OpenGameArt, Free Firearm Library: CC0."), Body(10.5f), PCHex(0x9aa3ad, 0.7f), true)
+		T(TEXT("Modeller (CC BY 4.0, Sketchfab): Riot Shield \u2013 FoxxAssets \u00B7 Chainsaw \u2013 thesidekick \u00B7 Flamethrower \u2013 ZachWilkins1997 \u00B7 Taser \u2013 richardsp8.2 \u00B7 FPV drone \u2013 Viktor.Zhuravlev \u00B7 Drone \u2013 PolytricityLtd \u00B7 C4 \u2013 Maha_Knox \u00B7 GP-5 gas mask \u2013 frankthefish \u00B7 Ka-Bar \u2013 vitvitskyi \u00B7 Beretta M9 \u2013 emran.bayati \u00B7 AK-47S \u2013 Frostoise \u00B7 M249 \u2013 Buce \u00B7 Remington 870 \u2013 milinam2002 \u00B7 M4 Super 90 \u2013 haoliu95 \u00B7 Hunting Rifle \u2013 Tnkii \u00B7 Wooden door \u2013 7ASSAN \u00B7 AH-64D Apache, F-16D \u2013 MirzaArrafiERV_45. Poly Haven, OpenGameArt, Free Firearm Library: CC0."), Body(10.5f), PCHex(0x9aa3ad, 0.7f), true)
 	];
 	return SNew(SOverlay)
 		+ SOverlay::Slot()[SNew(SImage).Image(Solid(PCHex(0x000000, 0.55f)))]

@@ -949,11 +949,11 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 		UCBAudio::Play(this, TEXT("support/whistle"), StartAt, 0.8f);
 		if (D.Id == TEXT("h_sahin"))
 		{
-			// UH-1 passes low along the aim line
-			const FVector A0 = SelfGround - Dir * 3500.f + FVector(0.f, 0.f, 1500.f);
-			const FVector A1 = SelfGround + Dir * (D.Count * D.Spacing + 4500.f) + FVector(0.f, 0.f, 1700.f);
+			// AH-64 gun run along the aim line, just over the rooftops
+			const FVector A0 = SelfGround - Dir * 4500.f + FVector(0.f, 0.f, 2800.f);
+			const FVector A1 = SelfGround + Dir * (D.Count * D.Spacing + 5000.f) + FVector(0.f, 0.f, 3000.f);
 			const float Pass = D.Delay + D.Count * 0.12f + 2.5f;
-			if (ACBPropActor* Heli = ACBPropActor::Place(W, TEXT("sf_huey"), A0, 0.f, -1750.f, Pass + 0.1f))
+			if (ACBPropActor* Heli = ACBPropActor::Place(W, TEXT("sf_apache"), A0, 0.f, -1550.f, Pass + 0.1f))
 			{
 				Heli->FlyTo(A0, A1, Pass, 10.f);
 				Heli->AddGlow(FVector(0.f, 0.f, -150.f), 300.f, 1200.f, FLinearColor(1.f, 0.3f, 0.2f));

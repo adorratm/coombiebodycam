@@ -121,7 +121,7 @@ const TCHAR* ACBVehicleAssist::ModelFor(ECBVehicleAssistKind K)
 {
 	switch (K)
 	{
-	case ECBVehicleAssistKind::PatrolHeli:
+	case ECBVehicleAssistKind::PatrolHeli: return TEXT("sf_apache");
 	case ECBVehicleAssistKind::MedHeli: return TEXT("sf_huey");
 	case ECBVehicleAssistKind::ArmedDrone: return TEXT("sf_recon_drone");
 	default: return nullptr;
@@ -148,12 +148,12 @@ void ACBVehicleAssist::BuildBody()
 	CBProps::AddParts(C, Name);
 	if (bHeli)
 	{
-		Alt = bActive ? 650.f : 900.f;
+		Alt = bActive ? 2600.f : 3000.f; // above the rooftops
 		Speed = bActive ? 1500.f : 1100.f;
 	}
 	else
 	{
-		Alt = bActive ? 900.f : 1100.f;
+		Alt = bActive ? 2800.f : 3200.f;
 		Speed = 1600.f;
 	}
 }

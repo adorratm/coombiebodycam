@@ -4,6 +4,7 @@
 #include "CBAudio.h"
 #include "CBCharacter.h"
 #include "CBPickup.h"
+#include "CBPropActor.h"
 #include "CBVfx.h"
 #include "CBZombie.h"
 
@@ -165,6 +166,26 @@ UStaticMeshComponent* ACBSupport::Part(UStaticMesh* M, const FVector& Loc, const
 	return C;
 }
 
+// Real aircraft (Sketchfab CC BY, see SourceArt/Sketchfab/CREDITS.md): nose +X, centred on the vehicle pivot.
+static bool SupportRealBody(USceneComponent* Vehicle, AActor* Owner, const TCHAR* Prop, float LengthCm)
+{
+	UStaticMesh* M = CBProps::Load(Prop);
+	if (!M || !Vehicle || !Owner) return false;
+	const FBox B = CBProps::Bounds(Prop);
+	const float S = LengthCm / FMath::Max(1.f, B.GetSize().GetMax());
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+	C->SetStaticMesh(M);
+	C->SetupAttachment(Vehicle);
+	C->SetRelativeScale3D(FVector(S));
+	C->SetRelativeLocation(-B.GetCenter() * S);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetGenerateOverlapEvents(false);
+	C->SetCastShadow(true);
+	C->RegisterComponent();
+	CBProps::AddParts(C, Prop);
+	return true;
+}
+
 void ACBSupport::BuildVehicle()
 {
 	UStaticMesh* Cube = Shape(TEXT("Cube"));
@@ -194,7 +215,9 @@ void ACBSupport::BuildVehicle()
 
 	switch (Kind)
 	{
-	case ECBSupportKind::Jet: Plane(FLinearColor(0.3f, 0.32f, 0.34f), false); break;
+	case ECBSupportKind::Jet:
+		if (!SupportRealBody(Vehicle, this, TEXT("sf_f16"), 1500.f)) Plane(FLinearColor(0.3f, 0.32f, 0.34f), false);
+		break;
 	case ECBSupportKind::Supply: Plane(FLinearColor(0.28f, 0.31f, 0.24f), true); break;
 	case ECBSupportKind::Duster:
 	{
@@ -213,6 +236,7 @@ void ACBSupport::BuildVehicle()
 	}
 	case ECBSupportKind::Heli:
 	{
+		if (SupportRealBody(Vehicle, this, TEXT("sf_apache"), 1550.f)) break; // AH-64D gunship
 		const FLinearColor O(0.19f, 0.22f, 0.15f);
 		Part(Sph, FVector(0, 0, 0), FRotator::ZeroRotator, FVector(4.2f, 2.0f, 2.1f), O);
 		Part(Sph, FVector(1.3f, 0, 0.2f), FRotator::ZeroRotator, FVector(1.9f, 1.7f, 1.4f), Glass);
@@ -394,14 +418,14 @@ void ACBSupport::TickVehicle(float T, float Dt)
 	case ECBSupportKind::Duster:
 	{
 		// A16.3: jet flies low enough to read on screen (was 2600 cm / invisible)
-		const float Speed = Kind == ECBSupportKind::Jet ? 7200.f : (Kind == ECBSupportKind::Supply ? 5200.f : 4200.f);
-		const float Alt = Kind == ECBSupportKind::Jet ? 780.f : (Kind == ECBSupportKind::Supply ? 2200.f : 750.f);
+		const float Speed = Kind == ECBSupportKind::Jet ? 9500.f : (Kind == ECBSupportKind::Supply ? 5200.f : 4200.f);
+		// clear the rooftops (city blocks reach ~25 m): attack run at 45 m, bombs fall the rest
+		const float Alt = Kind == ECBSupportKind::Jet ? 4500.f : (Kind == ECBSupportKind::Supply ? 3200.f : 3000.f);
 		const FVector Pos = Target + Dir * (T * Speed) + FVector(0.f, 0.f, Alt);
 		const bool bOn = T > -2.8f && T < 3.0f;
 		Show(bOn);
 		const float Bank = Kind == ECBSupportKind::Jet ? FMath::Sin(T * 1.4f) * 18.f : 0.f;
 		Vehicle->SetWorldLocationAndRotation(Pos, FRotator(Kind == ECBSupportKind::Jet ? -6.f : 0.f, Face.Yaw, Bank));
-		if (Kind == ECBSupportKind::Jet) Vehicle->SetRelativeScale3D(FVector(2.4f));
 		if (bOn && NextTick <= Age)
 		{
 			NextTick = Age + 0.035f;
@@ -499,7 +523,7 @@ void ACBSupport::TickVehicle(float T, float Dt)
 	{
 		const float Stay = 12.f;
 		const float Ang = T * 0.33f;
-		const FVector Orbit = Target + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * 1350.f + FVector(0.f, 0.f, 1650.f);
+		const FVector Orbit = Target + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * 1500.f + FVector(0.f, 0.f, 3000.f);
 		FVector Pos;
 		if (T < 0.f) Pos = FMath::Lerp(Orbit - Dir * 7000.f + FVector(0.f, 0.f, 900.f), Orbit, FMath::Clamp(1.f + T / 3.f, 0.f, 1.f));
 		else if (T < Stay) Pos = Orbit;
