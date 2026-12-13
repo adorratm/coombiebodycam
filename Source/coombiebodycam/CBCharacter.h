@@ -196,6 +196,9 @@ public:
 	bool IsWeaponWheelOpen() const { return bWeaponWheel; }
 	int32 GetWeaponWheelHover() const { return WheelHover; }
 	float GetWeaponWheelAlpha() const { return WheelAlpha; }
+	FVector2D GetWeaponWheelCursor() const { return WheelCursor; }
+	int32 GetSlotAmmo(int32 i) const { return Ammo.IsValidIndex(i) ? Ammo[i] : 0; }
+	int32 GetSlotReserve(int32 i) const { return Reserve.IsValidIndex(i) ? Reserve[i] : 0; }
 	bool HasBody() const;
 
 	const TArray<FVector>& GetTrail() const { return Trail; }

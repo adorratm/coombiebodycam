@@ -307,6 +307,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-13 | 10.4 | Balistik kalkan ekranın solunu kaplıyor ve yamuk duruyordu: elde ekipman yönü artık iki eksenle (kalkan: en ince eksen ileri, en uzun yukarı; alet: en uzun ileri, yassı yüz yana), kalkan sol önkolda daha alçak ve uzakta, 115→95 cm 🧪 | Claude |
 | 2026-12-13 | 10.4 | Kalkan "iki parça" görünüyordu: Sketchfab dosyasında yan yana 3 farklı kalkan varyantı vardı (hepsi birlikte çiziliyordu). Yalnız ortadaki bırakıldı (`riot_shield.glb`, gitignore'da), `py:cb_reimport_prop.py` ile yeniden içe aktarıldı. Diğer çok parçalı propların (testere, taser, huey) parçaları üst üste — tek nesne, sorun yok 🧪 | Claude |
 | 2026-12-13 | 16.3/16.4 | Gerçek hava araçları: jet desteği kutu-silindir yerine F-16D (iniş takımı/merdiven çıkarıldı), helikopterler (Warden desteği, devriye helikopterleri, Şahin'in yeteneği) Huey/kutu yerine AH-64D Apache. Binaların içinden geçmesin diye irtifalar çatıların üstüne alındı: jet 7,8→45 m ve daha hızlı, helikopter yörüngesi 16,5→30 m, devriye 26–32 m, Şahin geçişi 28–30 m. Ambulans helikopteri Huey kaldı. Rotorlar sabit (modelde ayrı parça değil) 🧪 | Claude |
+| 2026-12-13 | 16.3/16.5 | Helikopter uçuş modeli: sabit hızla kayma yerine ivmelenip yavaşlama, hızla burun aşağı / dururken burun yukarı, dönüşte yatış, havada salınım; hedefin çevresinde yavaş tur atıp burnu hedefe çevirerek 30 mm top atışı (kısa seriler, alan hasarı, iz mermisi) + aktifte 2 salvo Hydra roket. Üst üste binme düzeltildi: pasif geçiş başka uçak varken gelmez, aktif çağrı pasifi geri gönderir, Warden'ın ikinci helikopteri hedefin karşı tarafında. Seyir ışıkları (kırmızı/yeşil, beyaz strobe, kırmızı beacon), burun projektörü, gövdeyle giden rotor sesi. Rotor dönüşü RotatingMovement aktive edilerek garanti edildi. Silah başına kendi atış sesi (11.3) ve Tab çarkı yeniden tasarımı (17.1) 🧪 | Claude |
 | 2026-12-13 | 16.4 | Dönen rotorlar: Apache ve Huey modellerinden ana rotor + kuyruk rotoru ayrı mesh (`rotor_main`/`rotor_tail`) olarak ayrıldı; `CBProps::AddParts` bunları göbek merkezine pivot koyup `URotatingMovementComponent` ile döndürüyor (ana 660°/sn, kuyruk 1500°/sn — kare hızında geri dönüyormuş gibi görünmesin diye). Rotor diski artık ana mesh seçilmiyor. İçe aktarma: `py:cb_reimport_prop.py` 🧪 | Claude |
 
 
@@ -368,7 +369,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 |---|---|---|---|
 | 11.1 | **Reload sesleri bazen gelmiyor:** M4 kitinde ses kendi animasyonuna bağlı, prosedürel yolda `Sound(stage)` sadece belirli zaman dilimlerinde çalıyor → anim notify / zaman tabanlı sağlam tetik | 🧪 | `UpdateHandActionAudio()` kit açıkken de mag_out/in/slide/pump çalar; derlendi |
 | 11.2 | **Yetenek sesleri bazen gelmiyor:** her yeteneğe başlangıç + etki + bitiş sesi tablosu (`AbilitySounds`) | 🧪 | `AbilitySfxFor(Id)` — start/impact mevcut bankalardan; derlendi |
-| 11.3 | **Silah sesleri aynı:** veri tablosunda pompalının ses sınıfı bile `rifle`. Her silaha kendi atış sesi (yakın + uzak + kuyruk) + kendi kovan/fişek düşme sesi | 🧪 | Variant→bank+pitch + `VariantSeeded`; kovan pitch kalibreye göre. Ayrı WAV bankası ⏳ |
+| 11.3 | **Silah sesleri aynı:** veri tablosunda pompalının ses sınıfı bile `rifle`. Her silaha kendi atış sesi (yakın + uzak + kuyruk) + kendi kovan/fişek düşme sesi | 🧪 | Variant→bank+pitch + `VariantSeeded`; kovan pitch kalibreye göre. Claude 12-13: ayrı WAV bankası — `SourceArt/Audio/cb_make_weapon_voices.py` 41 silaha Free Firearm (CC0) kütüphanesinden kalibresine uygun kendi kaydını + EQ/pitch verir (`/Game/CB/Audio/weapons/g/<variant>`, 3 yakın + 2 uzak); doldurma mekanizma sesleri silah başına pitch, LMG'de şerit sesi |
 | 11.4 | Kovan düşme: zemine göre (beton, toprak, metal) + kalibre (9 mm, 5.56, 7.62, 12 cal fişek) | ⏳ | Kalibre pitch kısmen 11.3'te; zemin tipi sonra |
 | 11.5 | Yetenek silahlarına özgü sesler: testere (çalıştırma, rölanti, kesme döngüsü), alev makinesi (ateşleme, akış döngüsü), taser (tık-tık ark), dron pervanesi, helikopter rotoru, jet geçişi | 🧪 | HeldGear start+loop (testere/alev/taser mevcut bankalarla). Özel WAV ⏳ |
 | 11.6 | Melee: her silaha savurma (whoosh) + et / kemik / metal isabet sesi; balyoz ve sopa için tok ses | 🧪 | whoosh pitch stile göre; isabet `hit_flesh` / `hit_melee` |
@@ -444,13 +445,13 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 16.2 | Pasif döngü: her karakterin aracı `PassiveInterval` ile görünür bir yardım yapar | 🧪 | `NextPassiveAssist` + `SpawnFor(false)` · Warden: 2 helikopter yan yana (700 cm şerit) |
 | 16.3 | Jet / topçu gibi gökyüzü destekleri **görünür** olsun: jet gerçek modelle alçaktan girer, bombalar, çıkar; ses Doppler | 🧪 | jet alt 780cm, scale 2.4; B ayrıca VehicleAssist |
 | 16.4 | Modeller: Sketchfab CC0/CC BY araçlar (MRAP, pikap, biçerdöver, minibüs, sepetli kamyon, tarım uçağı, ambulans, itfaiye, saldırı helikopteri, İHA). Parçalı (tekerlek, rotor ayrı) olanlar tercih | ⏳ | 👤 Sketchfab oturumu açık olmalı |
-| 16.5 | Araç sesleri: motor, rotor, korna, siren, frenler | ⏳ | |
+| 16.5 | Araç sesleri: motor, rotor, korna, siren, frenler | 🔄 | Claude 12-13: helikopterde gövdeye bağlı sürekli rotor sesi (14 m'den duyulur, uzakta LPF); kara araçları ⏳ |
 | 16.6 | Co-op: araç çağrısı herkes için aynı yerde/zamanda (sunucu yetkili) | ⏳ | |
 
 ## AŞAMA 17 — Silah seçme çarkı (Tab)
 | # | İş | Durum | Not |
 |---|---|---|---|
-| 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | 🧪 | `CBHUD` radial + silah isimleri |
+| 17.1 | Tab basılı → GTA tarzı daire menü (birincil, ikincil, melee, el bombası/yetenek ekipmanı) | 🧪 | `CBHUD` radial + silah isimleri · Claude 12-13: yeniden tasarım — dolu halka dilimleri (üçgen), seçili dilim amber + dışa taşar, eldeki yeşil şerit, dilimde slot no/isim/mermi, ortada sınıf + HSR/HIZ/ŞJR çubukları + mermi, fare yön göstergesi |
 | 17.2 | Seçim: fare yönü ile (mouse'u silaha götür), tıklayarak, ya da Tab basılıyken tekerlek | 🧪 | mouse/stick açı + tekerlek hover · Claude 12-11: fare imleci oyunda gizli olduğundan seçim hep aynı dilime düşüyordu → ham fare hareketi sanal çubuk, Tab açıkken bakış kilitli, sol tık seçer |
 | 17.3 | Menü açıkken oyun yavaşlar (tek oyunculuda), co-op'ta yavaşlamaz | 🧪 | standalone `TimeDilation=0.22` |
 | 17.4 | Tekerlek tek başına silah değiştirmesin (ayarlardan açılabilir), 1-2-3 kısayolları kalsın mı? (1/2/3 şu an yetenek) | 🧪 | `cb.wheel.ScrollSwitch` default 0; 1-2-3 yetenek |

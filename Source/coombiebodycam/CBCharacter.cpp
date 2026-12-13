@@ -3,6 +3,7 @@
 #include "CBAbilityComponent.h"
 #include "CBAnimInstance.h"
 #include "CBAudio.h"
+#include "Engine/GameInstance.h"
 #include "CBFx.h"
 #include "CBGameMode.h"
 #include "CBOperatorKit.h"
@@ -1537,10 +1538,17 @@ void ACBCharacter::FireOnce()
 		else if (Weapon.Archetype == ECBWeaponArchetype::Shotgun) Pitch = 0.96f;
 		else if (Weapon.Archetype == ECBWeaponArchetype::Sniper) Pitch = 0.94f;
 		else if (Weapon.Archetype == ECBWeaponArchetype::LMG) Pitch = 0.9f;
-		const FString Cls = FString(TEXT("weapons/")) + Bank;
+		FString Cls = FString(TEXT("weapons/")) + Bank;
+		int32 MaxVar = 8, MaxFar = 4;
+		// A11.3: every gun has its own recording (SourceArt/Audio/cb_make_weapon_voices.py) - use it when imported
+		const FString Own = FString(TEXT("weapons/g/")) + V;
+		if (UCBAudio* AudioSys = GetGameInstance() ? GetGameInstance()->GetSubsystem<UCBAudio>() : nullptr)
+		{
+			if (AudioSys->Get(Own)) { Cls = Own; Pitch = 1.f; MaxVar = 3; MaxFar = 2; }
+		}
 		const int32 Seed = GetTypeHash(V) + ShotCount;
-		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls, 8, Seed), Vol, Pitch);
-		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls + TEXT("_far"), 4, Seed + 17), 0.22f, Pitch * 0.98f);
+		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls, MaxVar, Seed), Vol, Pitch);
+		UCBAudio::Play2D(this, UCBAudio::VariantSeeded(this, Cls + TEXT("_far"), MaxFar, Seed + 17), 0.22f, Pitch * 0.98f);
 		++ShotCount;
 		if (bKitActive) KitPlay(TEXT("M4Fire"), 1.f, false);
 		const bool bShell = Weapon.Archetype == ECBWeaponArchetype::Shotgun || Bank == TEXT("shotgun");
@@ -2496,9 +2504,22 @@ void ACBCharacter::UpdateHandActionAudio()
 	if (!GetWorld() || HandAct == ECBHandAct::None) return;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float t = (Now - HandActStart) / HandActDur;
-	auto Sound = [this](int32 Stage, const TCHAR* Name, float Vol, float Pitch)
+	// A11.3: each gun's mechanism sounds a little different: heavier actions lower, small ones higher,
+	// plus a fixed per-weapon offset so two rifles of the same class never share the exact same clack
+	float MechPitch = 1.f;
+	switch (Weapon.Archetype)
 	{
-		if (HandSoundStage < Stage) { HandSoundStage = Stage; UCBAudio::Play2D(this, Name, Vol, Pitch); }
+	case ECBWeaponArchetype::Pistol: MechPitch = 1.04f; break;
+	case ECBWeaponArchetype::SMG: MechPitch = 1.1f; break;
+	case ECBWeaponArchetype::LMG: MechPitch = 0.8f; break;
+	case ECBWeaponArchetype::Sniper: MechPitch = 0.9f; break;
+	case ECBWeaponArchetype::Shotgun: MechPitch = 0.92f; break;
+	default: break;
+	}
+	MechPitch *= 0.95f + 0.1f * static_cast<float>(GetTypeHash(Weapon.Variant) % 11u) / 10.f;
+	auto Sound = [this, MechPitch](int32 Stage, const TCHAR* Name, float Vol, float Pitch)
+	{
+		if (HandSoundStage < Stage) { HandSoundStage = Stage; UCBAudio::Play2D(this, Name, Vol, Pitch * MechPitch); }
 	};
 	switch (HandAct)
 	{
@@ -2506,9 +2527,11 @@ void ACBCharacter::UpdateHandActionAudio()
 		// tube pump shells play in TickTubeReload (+1 ammo); box-mag path keeps stage cues here
 		if (!bTubeReload)
 		{
+			const bool bBelt = Weapon.Archetype == ECBWeaponArchetype::LMG;
 			if (t >= 0.12f) Sound(1, Grips.bPistol ? TEXT("weapons/mag_out") : TEXT("weapons/rifle_mag_out"), 0.8f, 1.f);
-			if (t >= 0.62f) Sound(2, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
-			if (!bTacReload && t >= 0.78f) Sound(3, Grips.bPistol ? TEXT("weapons/slide") : TEXT("weapons/rifle_bolt"), 0.85f, 1.f);
+			if (bBelt && t >= 0.4f) Sound(2, TEXT("weapons/reload"), 0.55f, 0.85f); // belt-fed: feed-tray cover + belt rattle
+			if (t >= 0.62f) Sound(3, Grips.bPistol ? TEXT("weapons/mag_in") : TEXT("weapons/rifle_mag_in"), 0.9f, 1.f);
+			if (!bTacReload && t >= 0.78f) Sound(4, Grips.bPistol ? TEXT("weapons/slide") : TEXT("weapons/rifle_bolt"), 0.85f, 1.f);
 		}
 		break;
 	case ECBHandAct::Jam:

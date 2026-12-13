@@ -1,4 +1,4 @@
-# A11.4: one voice per weapon. Every gun in the game gets its own real recording from
+# A11.3: one voice per weapon. Every gun in the game gets its own real recording from
 # The Free Firearm Sound Library (CC0) - matched by calibre/action - plus a little EQ/pitch so
 # no two guns sound alike. Output: Weapons/g/<variant>{,2,3}.wav (near) and <variant>_far{,2}.wav.
 # Run from SourceArt/Audio:  python3 cb_make_weapon_voices.py   (numpy only)

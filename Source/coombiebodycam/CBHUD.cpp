@@ -4,6 +4,8 @@
 #include "CBGameMode.h"
 #include "CBAbilityComponent.h"
 
+#include "CanvasItem.h"
+#include "RenderUtils.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -268,46 +270,127 @@ void ACBHUD::DrawHUD()
 		DrawRect(FLinearColor(1.f, 0.55f, 0.15f, 0.95f), SX * 0.5f - BW * 0.5f, SY * 0.5f, BW * FMath::Clamp(G, 0.f, 1.f), 14.f * UI);
 	}
 
-	// ---- A17 Tab weapon wheel ----
+	// ---- A17 Tab weapon wheel (A17.2 redesign: filled ring, slot info, centre read-out) ----
 	if (Player->IsWeaponWheelOpen() || Player->GetWeaponWheelAlpha() > 0.02f)
 	{
 		const float A = Player->GetWeaponWheelAlpha();
 		const TArray<FCBWeaponStats>& Ws = Player->GetWeapons();
 		const int32 N = FMath::Max(1, Ws.Num());
 		const int32 Hover = Player->GetWeaponWheelHover();
+		const int32 Cur = Player->GetWeaponSlot();
 		const float Cx = SX * 0.5f, Cy = SY * 0.5f;
-		const float ROut = 190.f * UI, RIn = 70.f * UI;
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f * A), 0.f, 0.f, SX, SY);
+		const float Pop = 1.f - FMath::Pow(1.f - FMath::Clamp(A, 0.f, 1.f), 3.f); // ease-out scale-in
+		const float ROut = 250.f * UI * (0.9f + 0.1f * Pop), RIn = 118.f * UI * (0.9f + 0.1f * Pop);
+		const float Gap = 1.6f; // degrees between slices
+
+		auto Ring = [&](float R0, float R1, float D0, float D1, const FLinearColor& C)
+		{
+			const int32 Steps = FMath::Max(2, FMath::CeilToInt((D1 - D0) / 4.f));
+			FCanvasTriangleItem Tri(FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector, GWhiteTexture);
+			Tri.TriangleList.Reset();
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const float T0 = FMath::DegreesToRadians(FMath::Lerp(D0, D1, float(k) / Steps));
+				const float T1 = FMath::DegreesToRadians(FMath::Lerp(D0, D1, float(k + 1) / Steps));
+				const FVector2D I0(Cx + FMath::Cos(T0) * R0, Cy + FMath::Sin(T0) * R0), O0(Cx + FMath::Cos(T0) * R1, Cy + FMath::Sin(T0) * R1);
+				const FVector2D I1(Cx + FMath::Cos(T1) * R0, Cy + FMath::Sin(T1) * R0), O1(Cx + FMath::Cos(T1) * R1, Cy + FMath::Sin(T1) * R1);
+				FCanvasUVTri T; T.V0_Color = T.V1_Color = T.V2_Color = C;
+				T.V0_Pos = I0; T.V1_Pos = O0; T.V2_Pos = O1; Tri.TriangleList.Add(T);
+				T.V0_Pos = I0; T.V1_Pos = O1; T.V2_Pos = I1; Tri.TriangleList.Add(T);
+			}
+			Tri.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Tri);
+		};
+		auto Kind = [](const FCBWeaponStats& W) -> const TCHAR*
+		{
+			switch (W.Archetype)
+			{
+			case ECBWeaponArchetype::Pistol: return TEXT("TABANCA");
+			case ECBWeaponArchetype::SMG: return TEXT("HAFİF MAKİNELİ");
+			case ECBWeaponArchetype::Shotgun: return TEXT("POMPALI");
+			case ECBWeaponArchetype::Sniper: return TEXT("KESKİN NİŞANCI");
+			case ECBWeaponArchetype::LMG: return TEXT("MAKİNELİ TÜFEK");
+			case ECBWeaponArchetype::Carbine: return TEXT("KARABİNA");
+			case ECBWeaponArchetype::Melee: return TEXT("YAKIN DÖVÜŞ");
+			default: return TEXT("PİYADE TÜFEĞİ");
+			}
+		};
+
+		// backdrop: darken + soft disc behind the ring so text reads over any scene
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.42f * A), 0.f, 0.f, SX, SY);
+		Ring(0.f, ROut + 26.f * UI, 0.f, 360.f, FLinearColor(0.f, 0.f, 0.f, 0.35f * A));
+
 		for (int32 i = 0; i < N; ++i)
 		{
-			const float A0 = (-90.f + 360.f * float(i) / float(N)) * PI / 180.f;
-			const float A1 = (-90.f + 360.f * float(i + 1) / float(N)) * PI / 180.f;
-			const float Am = (A0 + A1) * 0.5f;
+			const float D0 = -90.f + 360.f * float(i) / float(N) + Gap * 0.5f;
+			const float D1 = -90.f + 360.f * float(i + 1) / float(N) - Gap * 0.5f;
+			const float Dm = FMath::DegreesToRadians((D0 + D1) * 0.5f);
 			const bool bHot = (i == Hover);
-			const FLinearColor SliceCol = bHot
-				? FLinearColor(1.f, 0.78f, 0.25f, 0.55f * A)
-				: FLinearColor(0.12f, 0.12f, 0.11f, 0.5f * A);
-			// approximate pie with radial quads
-			const int32 Steps = 8;
-			for (int32 s = 0; s < Steps; ++s)
-			{
-				const float T0 = FMath::Lerp(A0, A1, float(s) / Steps);
-				const float T1 = FMath::Lerp(A0, A1, float(s + 1) / Steps);
-				const FVector2D P0(Cx + FMath::Cos(T0) * RIn, Cy + FMath::Sin(T0) * RIn);
-				const FVector2D P1(Cx + FMath::Cos(T0) * ROut, Cy + FMath::Sin(T0) * ROut);
-				const FVector2D P2(Cx + FMath::Cos(T1) * ROut, Cy + FMath::Sin(T1) * ROut);
-				const FVector2D P3(Cx + FMath::Cos(T1) * RIn, Cy + FMath::Sin(T1) * RIn);
-				DrawLine(P0.X, P0.Y, P1.X, P1.Y, SliceCol, (bHot ? 10.f : 6.f) * UI);
-				DrawLine(P1.X, P1.Y, P2.X, P2.Y, SliceCol, (bHot ? 10.f : 6.f) * UI);
-			}
-			const float Lx = Cx + FMath::Cos(Am) * (RIn + ROut) * 0.5f;
-			const float Ly = Cy + FMath::Sin(Am) * (RIn + ROut) * 0.5f;
-			const FString Label = Ws.IsValidIndex(i) ? Ws[i].Name : TEXT("?");
-			DrawCentered(Label, Lx, Ly - 8.f * UI, bHot ? FLinearColor(1.f, 0.95f, 0.7f, A) : FLinearColor(0.85f, 0.85f, 0.82f, 0.75f * A), Medium, (bHot ? 1.15f : 1.f) * UI);
-			if (i == Player->GetWeaponSlot())
-				DrawCentered(TEXT("●"), Lx, Ly + 14.f * UI, FLinearColor(0.4f, 1.f, 0.5f, A), Small, UI);
+			const bool bCur = (i == Cur);
+			const float R1 = ROut + (bHot ? 14.f * UI : 0.f);
+			const FLinearColor Fill = bHot ? FLinearColor(0.93f, 0.63f, 0.17f, 0.92f * A)
+				: (bCur ? FLinearColor(0.07f, 0.11f, 0.08f, 0.82f * A) : FLinearColor(0.045f, 0.05f, 0.055f, 0.8f * A));
+			Ring(RIn, R1, D0, D1, Fill);
+			// outer accent band / equipped band on the inner edge
+			Ring(R1, R1 + 3.f * UI, D0, D1, bHot ? FLinearColor(1.f, 0.85f, 0.45f, A) : FLinearColor(0.6f, 0.6f, 0.55f, 0.25f * A));
+			if (bCur) Ring(RIn, RIn + 4.f * UI, D0, D1, FLinearColor(0.35f, 1.f, 0.45f, 0.9f * A));
+
+			const float Rm = (RIn + R1) * 0.5f;
+			const float Lx = Cx + FMath::Cos(Dm) * Rm, Ly = Cy + FMath::Sin(Dm) * Rm;
+			const FLinearColor Ink = bHot ? FLinearColor(0.06f, 0.04f, 0.02f, A) : FLinearColor(0.92f, 0.92f, 0.88f, 0.9f * A);
+			const FLinearColor Sub = bHot ? FLinearColor(0.15f, 0.1f, 0.03f, 0.85f * A) : FLinearColor(0.75f, 0.75f, 0.7f, 0.6f * A);
+			// slot number near the outer edge
+			const float Nx = Cx + FMath::Cos(Dm) * (R1 - 20.f * UI), Ny = Cy + FMath::Sin(Dm) * (R1 - 20.f * UI);
+			DrawText(FString::FromInt(i + 1), Sub, Nx - 4.f * UI, Ny - 7.f * UI, Small, UI);
+			if (!Ws.IsValidIndex(i)) continue;
+			const FCBWeaponStats& W = Ws[i];
+			FString Label = W.Name;
+			if (Label.Len() > 16) Label = Label.Left(15) + TEXT("…");
+			const float NameScale = (N > 6 ? 0.82f : 0.95f) * UI;
+			float TW = 0.f, TH = 0.f;
+			GetTextSize(Label, TW, TH, Medium, NameScale);
+			DrawText(Label, Ink, Lx - TW * 0.5f, Ly - TH * 0.75f, Medium, NameScale);
+			const FString Ammo = W.bMelee ? FString(TEXT("—")) : FString::Printf(TEXT("%d / %d"), Player->GetSlotAmmo(i), Player->GetSlotReserve(i));
+			GetTextSize(Ammo, TW, TH, Small, UI);
+			DrawText(Ammo, Sub, Lx - TW * 0.5f, Ly + 6.f * UI, Small, UI);
 		}
-		DrawCentered(TEXT("Fareyi kayd\u0131r / tekerlek \u00B7 T\u0131kla veya Tab b\u0131rak = se\u00E7"), Cx, Cy + ROut + 28.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.7f * A), Small, UI);
+
+		// centre read-out for the highlighted weapon
+		Ring(0.f, RIn - 8.f * UI, 0.f, 360.f, FLinearColor(0.02f, 0.025f, 0.03f, 0.9f * A));
+		Ring(RIn - 10.f * UI, RIn - 8.f * UI, 0.f, 360.f, FLinearColor(0.93f, 0.63f, 0.17f, 0.6f * A));
+		const int32 Show = Ws.IsValidIndex(Hover) ? Hover : Cur;
+		if (Ws.IsValidIndex(Show))
+		{
+			const FCBWeaponStats& W = Ws[Show];
+			const FLinearColor Amber(1.f, 0.72f, 0.25f, A);
+			DrawCentered(Kind(W), Cx, Cy - 62.f * UI, FLinearColor(0.75f, 0.75f, 0.7f, 0.75f * A), Small, UI);
+			FString Big = W.Name;
+			if (Big.Len() > 18) Big = Big.Left(17) + TEXT("…");
+			DrawCentered(Big, Cx, Cy - 44.f * UI, FLinearColor(1.f, 0.97f, 0.9f, A), Medium, 1.05f * UI);
+			if (!W.bMelee)
+			{
+				const float BW = 120.f * UI, BX = Cx - BW * 0.5f + 18.f * UI;
+				auto Bar = [&](const TCHAR* Lbl, float V, float RowY)
+				{
+					DrawText(Lbl, FLinearColor(0.7f, 0.7f, 0.66f, 0.8f * A), Cx - BW * 0.5f - 34.f * UI, RowY - 5.f * UI, Small, 0.85f * UI);
+					DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.12f * A), BX, RowY, BW, 5.f * UI);
+					DrawRect(Amber, BX, RowY, BW * FMath::Clamp(V, 0.05f, 1.f), 5.f * UI);
+				};
+				Bar(TEXT("HSR"), W.Damage * FMath::Max(1, W.Pellets) / 120.f, Cy - 8.f * UI);
+				Bar(TEXT("HIZ"), W.RPM / 900.f, Cy + 8.f * UI);
+				Bar(TEXT("ŞJR"), W.MagSize / 100.f, Cy + 24.f * UI);
+				DrawCentered(FString::Printf(TEXT("%d / %d"), Player->GetSlotAmmo(Show), Player->GetSlotReserve(Show)), Cx, Cy + 40.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.85f * A), Small, UI);
+			}
+			if (Show == Cur) DrawCentered(TEXT("ELDE"), Cx, Cy + 58.f * UI, FLinearColor(0.35f, 1.f, 0.45f, 0.9f * A), Small, UI);
+		}
+		// pointer: where the mouse is steering
+		const FVector2D Cursor = Player->GetWeaponWheelCursor();
+		if (Cursor.Size() > 0.35f)
+		{
+			const float Ang = FMath::RadiansToDegrees(FMath::Atan2(Cursor.Y, Cursor.X));
+			Ring(RIn - 7.f * UI, RIn - 1.f * UI, Ang - 9.f, Ang + 9.f, FLinearColor(1.f, 0.85f, 0.45f, A));
+		}
+		DrawCentered(TEXT("Fareyi kaydır / tekerlek · Tıkla veya Tab bırak = seç"), Cx, Cy + ROut + 42.f * UI, FLinearColor(0.9f, 0.9f, 0.85f, 0.7f * A), Small, UI);
 	}
 
 	// ---- interaction prompt (hold F) ----
