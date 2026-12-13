@@ -795,7 +795,7 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	FTransform LyraRoot;
 	if (bLyraHold && !bLobbyGunMelee && !bLobbyReloadGesture && LobbyLyraGunRoot(LyraRoot))
 	{
-		const FTransform LocalL(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
+		const FTransform LocalL(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(1.f));
 		PreviewGun->SetWorldTransform(LocalL * LyraRoot);
 		FCBHandPose LL = CBGunHold::LeftOnGun(LyraRoot, LobbyGrips);
 		FCBHandPose RR = CBGunHold::RightOnGun(LyraRoot, LobbyGrips);
@@ -829,12 +829,13 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	}
 	GripW += Breath;
 	const FRotator GunRot = FRotationMatrix::MakeFromXZ(Barrel, Up).Rotator() + FRotator(0.f, 0.f, bLobbyGunMelee ? 0.f : -12.f);
-	// GunRoot scale = 1.0: grip positions from CBGunHold::Make are already in world units (cm).
-	// Mesh scale is applied by the Local transform (LobbyGunScale) when setting PreviewGun world transform.
-	const FTransform GunRoot(GunRot, GripW, FVector(1.f));
+	// GunRoot scale = LobbyGunScale: grip positions from CBGunHold::Make are in gun space units.
+	// With this scale, 1 gun unit = LobbyGunScale cm in world, matching the mesh visual scale.
+	// Local transform scale = 1.0 to avoid double-scaling.
+	const FTransform GunRoot(GunRot, GripW, FVector(LobbyGunScale));
 
 	// mesh under the gun root exactly like the first-person WeaponMesh (origin = grip)
-	const FTransform Local(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(LobbyGunScale));
+	const FTransform Local(LobbyGunAlign, LobbyGunGripShift * LobbyGunScale, FVector(1.f));
 	PreviewGun->SetWorldTransform(Local * GunRoot);
 
 	FCBHandPose R = CBGunHold::RightOnGun(GunRoot, LobbyGrips);
@@ -1105,6 +1106,8 @@ bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 	const FVector Off = LobbyGrips.bPistol ? FVector(-6.f, 1.5f, -8.f) : FVector(-7.f, 1.5f, -8.5f);
 	// Scale = 1.0: grip positions from CBGunHold::Make are already in world units (cm).
 	// Mesh scale is applied by the LocalL transform (LobbyGunScale) when setting PreviewGun world transform.
-	Out = FTransform(Q, Wr - Q.RotateVector(LobbyGrips.Grip + Off * 0.6f), FVector(1.f));
+	// Scale = LobbyGunScale: grip positions from CBGunHold::Make are in gun space units.
+	// With this scale, 1 gun unit = LobbyGunScale cm in world, matching the mesh visual scale.
+	Out = FTransform(Q, Wr - Q.RotateVector(LobbyGrips.Grip + Off * 0.6f), FVector(LobbyGunScale));
 	return true;
 }

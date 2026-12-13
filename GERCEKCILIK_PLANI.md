@@ -1,7 +1,7 @@
 # COOMBIE BODYCAM — Gerçekçilik & Arayüz Yenileme Planı
 
 > Oluşturma: 2026-12-10 · Motor: UE 5.8 · Repo: `adorratm/coombiebodycam`
-> Son güncelleme: 2026-12-11 — Görsel bozulmalar geri alındı (lobi/M4/bıçak/şarjör/HeldGear/HUD/aim). Oynanış A19–A22 ses/limp/occlusion kaldı.
+> Son güncelleme: 2026-12-14 — Minigun spin-up + gerçek namlu mesh, zombi kaçış auto-mash, yetenek upgrade pause kaldırıldı, lobi tutuş çift ölçek düzeltildi (GunRoot scale = LobbyGunScale, Local = 1.0), lobi BarrelAxis yönlü. Derleme ✅
 
 > **Başka araçla çalışırken (Cursor vb.):** Bu plana sadık kal. Kurallar `AGENTS.md` ve `.cursor/rules/plan.mdc` dosyalarında: durum işaretlerini güncelle, değişiklik günlüğüne "yapan" bilgisiyle satır ekle, başkalarının satırlarını silme. Claude geri döndüğünde buradan devam edecek.
 > Bu dosya **tek takip kaynağıdır**. Her iş bitince durum sütunu güncellenir, atlanan işin sebebi yazılır.
@@ -330,6 +330,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 19 | **Yetenek upgrade menüsü oyun durdurmuyor**: `CBPlayerController.cpp::ShowLevelUp` → `SetUiMode(true, false)` (bPause=false). Minigun spin-up artık level-up sonrası da kaldığı yerden devam ediyor. Derleme ✅ | Claude |
 | 2026-12-14 | 21/15 | **Minigun BarrelMesh görünürlüğü**: `UpdateKit` içinde `bKitOwnGun` iken `BarrelMesh` visibility yönetiliyor (prosedürel kollar + M4 kiti her ikisinde de namlu döner). **Lobi tutuşu**: `ApplyLobbyRifleHold` + `LobbyLyraGunRoot` artık `LobbyGunScale`'i `GunRoot` transformuna ekliyor (FVector(LobbyGunScale)). **Grab escape**: manuel mash değerleri artırıldı (varsayılan 0.35→0.5, güçlü 0.5→0.7, orta 0.4→0.6). Derleme ✅ | Claude |
 | 2026-12-14 | 21/16/19 | **Minigun oyun içinde görünmüyor (prosedürel kollar)**: `Tick`'e `UpdateMinigunBarrel(DeltaSeconds, Now)` çağrısı eklendi (M4 kiti olmadan da namlu döner). **Lobi çift ölçek düzeltildi**: `ApplyLobbyRifleHold` + `LobbyLyraGunRoot` `GunRoot` scale = 1.0 (mesh ölçeği `LocalL` transformunda `LobbyGunScale` ile uygulanıyor). Derleme ✅ | Claude |
+| 2026-12-14 | 10/21 | **Lobi tutuş çift ölçek düzeltildi (tekrar)**: `GunRoot` scale = `LobbyGunScale`, `Local` transform scale = 1.0 (önceki commit yanlıştı: GunRoot 1.0 + Local LobbyGunScale → mesh doğru ama avuç pozisyonları 1.0 ölçekliydı). `LobbyLyraGunRoot` da aynı düzeltme (Out scale = LobbyGunScale, LocalL scale = 1.0). Derleme ✅ | Claude |
 
 
 ---

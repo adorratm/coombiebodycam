@@ -1,0 +1,115 @@
+MSBuild version 18.12.3-1.26559.12+8df097b6f for .NET Framework
+
+  Using bundled DotNet SDK version: 10.0 win-x64
+  Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" coombiebodycam Win64 Development -Project="C:\Users\adorr\Downloads\coombiebodycam\coombiebodycam.uproject" -WaitMutex -FromMsBuild -architecture=x64 -Rebuild
+  Log file: C:\Users\adorr\AppData\Local\UnrealBuildTool\Log.txt
+  Cleaning coombiebodycam binaries...
+  Determining max actions to execute in parallel (8 physical cores, 16 logical cores)
+    Executing up to 8 processes, one per physical core
+  Using 'git status' to determine working set for adaptive non-unity build (C:\Users\adorr\Downloads\coombiebodycam).
+  Creating makefile for coombiebodycam (no existing makefile)
+  UbaServer - Listening on 0.0.0.0:1345
+  Building coombiebodycam...
+  ===== Toolchain Information =====
+  Using ISPC compiler (C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+    Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+  Using Visual Studio 14.50.35740 toolchain (C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.50.35717) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+  [Adaptive Build] Excluded from coombiebodycam unity file: CBLobbyStage.cpp
+  ===== End Toolchain Information =====
+  Using Unreal Build Accelerator local executor to run 9 action(s)
+    CPU 8 physical cores, 16 logical cores
+    Memory 31.92 GB physical, 35.43 GB/77.36 GB committed
+    UBA Storage capacity 40 GB
+  [1/9] Copy coombiebodycam-Default.rc2
+  [2/9] Compile Resource [x64] coombiebodycam-Default.rc2
+  [3/9] Compile [x64] SharedPCH.Engine.Project.ValApi.ValExpApi.Cpp20.cpp
+  [4/9] Compile [x64] CBLobbyStage.cpp
+  [5/9] Compile [x64] Module.coombiebodycam.3.cpp
+  [6/9] Compile [x64] Module.coombiebodycam.1.cpp
+  [7/9] Compile [x64] Module.coombiebodycam.2.cpp
+  [8/9] Link [x64] coombiebodycam.exe
+  [9/9] WriteMetadata coombiebodycam.target [NoUba]
+  
+  Total time in Unreal Build Accelerator local executor: 53.73 seconds
+  Output binary: C:\Users\adorr\Downloads\coombiebodycam\Binaries\Win64\coombiebodycam.exe
+  
+  Result: Succeeded
+  Total execution time: 58.73 seconds
+  Trace written to file C:\Users\adorr\AppData\Local\UnrealBuildTool\Trace.uba with size 11.1kb
+  EpicGames.Core -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Core\bin\Development\net10.0\EpicGames.Core.dll
+  EpicGames.IoHash -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.IoHash\bin\Development\net10.0\EpicGames.IoHash.dll
+  EpicGames.MsBuild -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.MsBuild\bin\Development\net10.0\EpicGames.MsBuild.dll
+  EpicGames.Build -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Build\bin\Development\net10.0\EpicGames.Build.dll
+  EpicGames.Analytics.Telemetry -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Analytics.Telemetry\bin\Development\net10.0\EpicGames.Analytics.Telemetry.dll
+  EpicGames.OIDC -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.OIDC\bin\Development\net10.0\EpicGames.OIDC.dll
+  EpicGames.Oodle -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Oodle\bin\Development\net10.0\EpicGames.Oodle.dll
+  EpicGames.Serialization -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Serialization\bin\Development\net10.0\EpicGames.Serialization.dll
+  EpicGames.Horde -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Horde\bin\Development\net10.0\EpicGames.Horde.dll
+  EpicGames.LogMatchers -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.LogMatchers\bin\Development\net10.0\EpicGames.LogMatchers.dll
+  EpicGames.UBA -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.UBA\bin\Development\net10.0\EpicGames.UBA.dll
+  EpicGames.UHT -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.UHT\bin\Development\net10.0\EpicGames.UHT.dll
+  UnrealBuildTool -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\UnrealBuildTool\bin\Development\net10.0\UnrealBuildTool.dll
+  AutomationTool -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\AutomationTool\bin\Development\net10.0-windows\AutomationTool.dll
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\coremod\coremod.Build.cs(6,14): warning CS8981: The type name 'coremod' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\heapprofd\heapprofd.Build.cs(6,14): warning CS8981: The type name 'heapprofd' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\libpas\src\libpas\libpas.Build.cs(7,14): warning CS8981: The type name 'libpas' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\libstrophe\libstrophe.Build.cs(6,14): warning CS8981: The type name 'libstrophe' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\jemalloc\jemalloc.Build.cs(5,14): warning CS8981: The type name 'jemalloc' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\libzip\libzip.Build.cs(6,14): warning CS8981: The type name 'libzip' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\portmidi\portmidi.Build.cs(5,14): warning CS8981: The type name 'portmidi' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\pugixml\pugixml.Build.cs(6,14): warning CS8981: The type name 'pugixml' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\simde\simde.Build.cs(6,14): warning CS8981: The type name 'simde' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\abseil\abseil.Build.cs(7,14): warning CS8981: The type name 'abseil' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\astcenc\astcenc.Build.cs(6,14): warning CS8981: The type name 'astcenc' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\xxhash\xxhash.Build.cs(6,14): warning CS8981: The type name 'xxhash' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\zlib\zlib.Build.cs(6,14): warning CS8981: The type name 'zlib' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\libav\libav.Build.cs(7,14): warning CS8981: The type name 'libav' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\libcurl\libcurl.Build.cs(6,14): warning CS8981: The type name 'libcurl' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\metis\metis.Build.cs(6,14): warning CS8981: The type name 'metis' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\mimalloc\mimalloc.Build.cs(6,14): warning CS8981: The type name 'mimalloc' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\ThirdParty\nanoflann\nanoflann.Build.cs(6,14): warning CS8981: The type name 'nanoflann' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\UE5Rules.csproj]
+  UE5Rules -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5Rules\bin\Development\net10.0\UE5Rules.dll
+  UE5ProgramRules -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\UE5ProgramRules\bin\Development\net10.0\UE5ProgramRules.dll
+  MarketplaceRules -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Intermediate\Build\BuildRulesProjects\MarketplaceRules\bin\Development\net10.0\MarketplaceRules.dll
+C:\Users\adorr\Downloads\coombiebodycam\Source\coombiebodycam\coombiebodycam.Build.cs(5,14): warning CS8981: The type name 'coombiebodycam' only contains lower-cased ascii characters. Such names may become reserved for the language. [C:\Users\adorr\Downloads\coombiebodycam\Intermediate\Build\BuildRulesProjects\coombiebodycamModuleRules\coombiebodycamModuleRules.csproj]
+  coombiebodycamModuleRules -> C:\Users\adorr\Downloads\coombiebodycam\Intermediate\Build\BuildRulesProjects\coombiebodycamModuleRules\bin\Development\net10.0\coombiebodycamModuleRules.dll
+  EpicGames.Perforce -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Perforce\bin\Development\net10.0\EpicGames.Perforce.dll
+  EpicGames.ProjectStore -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.ProjectStore\bin\Development\net10.0\EpicGames.ProjectStore.dll
+  AutomationUtils.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\AutomationTool\AutomationUtils\bin\Development\net10.0\AutomationUtils.Automation.dll
+  Localization.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Localization\net10.0\Localization.Automation.dll
+  AutomationScripts.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Scripts\net10.0\AutomationScripts.Automation.dll
+  Apple.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Apple\net10.0\Apple.Automation.dll
+  IOS.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\IOS\net10.0\IOS.Automation.dll
+  VisionOS.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Platforms\VisionOS\Binaries\DotNET\AutomationTool\AutomationScripts\net10.0\VisionOS.Automation.dll
+  Android.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Android\net10.0\Android.Automation.dll
+  EpicGames.BuildGraph -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.BuildGraph\bin\Development\net10.0\EpicGames.BuildGraph.dll
+  BuildGraph.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\BuildGraph\net10.0\BuildGraph.Automation.dll
+  SteamDeck.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\SteamDeck\net10.0\SteamDeck.Automation.dll
+  Linux.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Linux\net10.0\Linux.Automation.dll
+  Mac.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Mac\net10.0\Mac.Automation.dll
+  Microsoft.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Microsoft\net10.0\Microsoft.Automation.dll
+  Win.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\Windows\net10.0\Win.Automation.dll
+  CookedEditor.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\CookedEditor\net10.0\CookedEditor.Automation.dll
+  CrowdinLocalization.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\CrowdinLocalization\net10.0\CrowdinLocalization.Automation.dll
+  OneSkyLocalization.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\OneSkyLocalization\net10.0\OneSkyLocalization.Automation.dll
+  XLocLocalization.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\XLocLocalization\net10.0\XLocLocalization.Automation.dll
+  Gauntlet.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Gauntlet\net10.0\Gauntlet.Automation.dll
+  Insights.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Insights\net10.0\Insights.Automation.dll
+  LiveLinkHub.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\LiveLinkHub\net10.0\LiveLinkHub.Automation.dll
+  LowLevelTests.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\LowLevelTests\net10.0\LowLevelTests.Automation.dll
+  Mutable.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Mutable\net10.0\Mutable.Automation.dll
+  SmartlingLocalization.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\SmartlingLocalization\net10.0\SmartlingLocalization.Automation.dll
+  Turnkey.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Turnkey\net10.0\Turnkey.Automation.dll
+  TVOS.Automation -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\AutomationTool\AutomationScripts\Platforms\TVOS\net10.0\TVOS.Automation.dll
+  EpicGames.Analytics.Generators -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Analytics.Generators\bin\Development\netstandard2.0\EpicGames.Analytics.Generators.dll
+  EpicGames.Analytics.PerformanceTrends -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Analytics.PerformanceTrends\bin\Development\net10.0\EpicGames.Analytics.PerformanceTrends.dll
+  EpicGames.AspNet -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.AspNet\bin\Development\net10.0\EpicGames.AspNet.dll
+  EpicGames.Benchmarks -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Benchmarks\bin\Development\net10.0\EpicGames.Benchmarks.dll
+  EpicGames.MongoDB -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.MongoDB\bin\Development\net10.0\EpicGames.MongoDB.dll
+  EpicGames.Perforce.Managed -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Perforce.Managed\bin\Development\net10.0\EpicGames.Perforce.Managed.dll
+  EpicGames.Perforce.Fixture -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Perforce.Fixture\bin\Development\net10.0\EpicGames.Perforce.Fixture.dll
+  EpicGames.Redis -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Redis\bin\Development\net10.0\EpicGames.Redis.dll
+  EpicGames.ScriptBuild -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.ScriptBuild\bin\Development\net10.0\EpicGames.ScriptBuild.dll
+  EpicGames.Slack -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Slack\bin\Development\net10.0\EpicGames.Slack.dll
+  EpicGames.Tracing -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Source\Programs\Shared\EpicGames.Tracing\bin\Development\net10.0\EpicGames.Tracing.dll
+  ScriptGeneratorUbtPlugin.ubtplugin -> C:\Users\adorr\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\Plugins\ScriptGeneratorUbtPlugin\ScriptGeneratorUbtPlugin.dll
