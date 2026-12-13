@@ -23,3 +23,9 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_minigun.glb` — "M134 handheld (Minigun)" by boriseviav (CC BY 4.0) — https://sketchfab.com/3d-models/8f008c3e18934707a834cde8c72364f5
 - `sfw_deagle.glb` — "golden desert eagle" by javadbayat (CC BY 4.0) — https://sketchfab.com/3d-models/557806c2e7ba476085281a94b91cfc89 (spare magazines, rounds, suppressor and loose parts removed)
 - `sfw_p90.glb` — "P90" by Rotuma (CC BY 4.0) — https://sketchfab.com/3d-models/82d8b9f1e02b48f9b012698dcfa3352b
+- `sfw_magnum.glb` — "revolver magnum 44 smith wesson" by Hafed.72 (CC BY 4.0) — https://sketchfab.com/3d-models/8e16eb621da3430a8d7d2bebe5cd1ca2
+- `sfw_usp.glb` — "Heckler & Koch USP Pistol" by Urpo (CC BY 4.0) — https://sketchfab.com/3d-models/972e3643000246e8959a6df509557bcc
+- `sfw_m1911.glb` — "Colt 1911" by hungdo (CC BY 4.0) — https://sketchfab.com/3d-models/e9c4fa703b6f4b388d84068c417da642
+- `sfw_flare.glb` — "Flare Gun" by soidev (CC BY 4.0) — https://sketchfab.com/3d-models/ca3695b7ecaf4e35a8b3f2e1ffb84c2c (loose flares removed, barrel levelled)
+- `sfw_nailgun.glb` — "Silent Nail Gun" by kutejnikov (CC BY 4.0) — https://sketchfab.com/3d-models/92469b95a180407e87d2eb7dbc12c6f1
+- `sfw_hk416.glb` — "HK 416 A7 (free download)" by r4m (CC BY 4.0) — https://sketchfab.com/3d-models/a16768f0ffa24737a4fe324a411cfbd9 (loose magazine and rounds removed)
