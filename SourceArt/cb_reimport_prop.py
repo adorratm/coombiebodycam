@@ -2,7 +2,7 @@
 import os
 import unreal
 
-NAMES = ["mrap", "technical", "minibus", "ambulance", "firetruck", "harvester", "bucket_truck"]
+NAMES = ["apache", "huey"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 eal = unreal.EditorAssetLibrary
 for n in NAMES:

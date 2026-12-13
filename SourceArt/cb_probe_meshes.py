@@ -1,6 +1,6 @@
 """Print vertex count + bounds of every static mesh in some prop folders (editor job: py:cb_probe_meshes.py)."""
 import unreal
-for n in ["apache", "huey", "mrap"]:
+for n in ["apache", "huey"]:
     for a in sorted(unreal.EditorAssetLibrary.list_assets("/Game/CB/Env/Props/sf_" + n, recursive=True)):
         m = unreal.EditorAssetLibrary.load_asset(a)
         if not isinstance(m, unreal.StaticMesh): continue
