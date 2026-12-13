@@ -6,10 +6,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/RotatingMovementComponent.h"
 #include "Modules/ModuleManager.h"
 
 namespace CBProps
 {
+	// meshes named rotor_main / rotor_tail (split out of helicopter models) spin around their own hub
+	static bool CBPropIsRotor(const UStaticMesh* M) { return M && M->GetName().Contains(TEXT("rotor_"), ESearchCase::IgnoreCase); }
+
 	const TArray<UStaticMesh*>& LoadAll(const TCHAR* Name)
 	{
 		static TMap<FString, TArray<UStaticMesh*>> Cache;
@@ -20,7 +24,13 @@ namespace CBProps
 		AR.GetAssetsByPath(FName(*FString::Printf(TEXT("/Game/CB/Env/Props/%s"), Name)), Assets, true);
 		for (const FAssetData& D : Assets)
 			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset())) { M->AddToRoot(); All.Add(M); }
-		All.Sort([](const UStaticMesh& A, const UStaticMesh& B) { return A.GetBoundingBox().GetSize().Size() > B.GetBoundingBox().GetSize().Size(); });
+		// body parts first (biggest first), rotors last so a rotor disc never becomes the main mesh
+		All.Sort([](const UStaticMesh& A, const UStaticMesh& B)
+		{
+			const bool RA = CBPropIsRotor(&A), RB = CBPropIsRotor(&B);
+			if (RA != RB) return !RA;
+			return A.GetBoundingBox().GetSize().Size() > B.GetBoundingBox().GetSize().Size();
+		});
 		return Cache.Add(Name, All);
 	}
 
@@ -39,7 +49,31 @@ namespace CBProps
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Main->GetOwner());
 			C->SetStaticMesh(All[i]);
-			C->SetupAttachment(Main);
+			if (CBPropIsRotor(All[i]))
+			{
+				// pivot on the hub (centre of the blade disc), spin around the disc's thin axis
+				const FBox RB = All[i]->GetBoundingBox();
+				const FVector Hub = RB.GetCenter(), Ext = RB.GetSize();
+				USceneComponent* Pivot = NewObject<USceneComponent>(Main->GetOwner());
+				Pivot->SetMobility(EComponentMobility::Movable);
+				Pivot->SetupAttachment(Main);
+				Pivot->SetRelativeLocation(Hub);
+				Pivot->RegisterComponent();
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Pivot);
+				C->SetRelativeLocation(-Hub);
+				const bool bTail = All[i]->GetName().Contains(TEXT("tail"), ESearchCase::IgnoreCase);
+				const float Deg = bTail ? 1500.f : 660.f; // deg/s, slow enough not to strobe backwards at 30-60 fps
+				FRotator Rate(0.f, Deg, 0.f);                     // thin along Z: main rotor (yaw)
+				if (Ext.X <= Ext.Y && Ext.X <= Ext.Z) Rate = FRotator(0.f, 0.f, Deg); // thin along X: roll
+				else if (Ext.Y <= Ext.X && Ext.Y <= Ext.Z) Rate = FRotator(Deg, 0.f, 0.f); // thin along Y: pitch
+				URotatingMovementComponent* Spin = NewObject<URotatingMovementComponent>(Main->GetOwner());
+				Spin->RotationRate = Rate;
+				Spin->bRotationInLocalSpace = true;
+				Spin->SetUpdatedComponent(Pivot);
+				Spin->RegisterComponent();
+			}
+			else C->SetupAttachment(Main);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(Main->CastShadow);
 			C->LightingChannels = Main->LightingChannels;
@@ -59,7 +93,7 @@ namespace CBProps
 		float Best = -1.f;
 		for (const FAssetData& D : Assets)
 		{
-			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset()))
+			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset()); M && !CBPropIsRotor(M))
 			{
 				const float S = M->GetBoundingBox().GetSize().Size();
 				if (S > Best) { Best = S; Found = M; }
