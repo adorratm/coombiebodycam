@@ -1,6 +1,7 @@
 """Import SourceArt/Audio/Weapons/g/*.wav (one voice per weapon, cb_make_weapon_voices.py) -> /Game/CB/Audio/weapons/g. Editor job: py:cb_import_weapon_voices.py"""
 import os, unreal
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Audio', 'Weapons', 'g')
+PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+SRC = os.path.join(PROJECT, 'SourceArt', 'Audio', 'Weapons', 'g')
 tasks = []
 for f in sorted(os.listdir(SRC)):
     if not f.endswith('.wav'): continue
