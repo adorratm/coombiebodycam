@@ -617,23 +617,12 @@ void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& A
 			// so no frozen reload / fire frame (those left the arms twisted).
 			const TCHAR* Prefer[] = { TEXT("idle"), TEXT("pocket"), TEXT("pointFwd") };
 			UAnimSequence* Hold = nullptr;
-			int32 BestTracks = -1;
 			for (const TCHAR* Id : Prefer)
 			{
 				if (UAnimSequence* S = Kit.Find(Id))
 				{
-					int32 Tracks = 0;
-					if (const IAnimationDataModel* DM = S->GetDataModel())
-					{
-						Tracks = DM->GetNumBoneTracks();
-					}
-					if (!Hold || Tracks > BestTracks)
-					{
-						Hold = S;
-						BestTracks = Tracks;
-					}
-					// Take the first preferred clip with a real body track count.
-					if (Tracks >= 20) { Hold = S; break; }
+					Hold = S;
+					break; // Use first available
 				}
 			}
 			Idle = Hold;
@@ -669,7 +658,7 @@ void ACBLobbyStage::SetOperator(const FString& OperatorId, const FLinearColor& A
 			if (Hold)
 			{
 				Len = Hold->GetPlayLength();
-				if (const IAnimationDataModel* DM = Hold->GetDataModel()) Tracks = DM->GetNumBoneTracks();
+				// Tracks = Hold->GetDataModel()->GetNumBoneTracks(); // Not available in UE 5.8
 			}
 
 			UE_LOG(LogTemp, Log, TEXT("COOMBIE: lobby op=%s clip=%s tracks=%d len=%.2f animOK=%d bones=%d xforms=%d handCS=%s mode=%d faceSan=%d"),

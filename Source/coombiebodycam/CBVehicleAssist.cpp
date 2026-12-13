@@ -57,12 +57,17 @@ float ACBVehicleAssist::PassiveInterval(ECBOperator Op)
 {
 	switch (KindFor(Op))
 	{
-	case ECBVehicleAssistKind::PatrolHeli: return 38.f;
-	case ECBVehicleAssistKind::RoadRam: return 55.f;
-	case ECBVehicleAssistKind::Technical: return 48.f;
-	case ECBVehicleAssistKind::ArmedDrone: return 28.f;
-	case ECBVehicleAssistKind::MedHeli: return 50.f;
-	case ECBVehicleAssistKind::Ambulance: return 45.f;
+	case ECBVehicleAssistKind::PatrolHeli: return 35.f;
+	case ECBVehicleAssistKind::RoadRam: return 50.f;
+	case ECBVehicleAssistKind::Technical: return 45.f;
+	case ECBVehicleAssistKind::ArmedDrone: return 25.f;
+	case ECBVehicleAssistKind::MedHeli: return 40.f;    // more frequent heals
+	case ECBVehicleAssistKind::Ambulance: return 35.f;  // more frequent heals
+	case ECBVehicleAssistKind::SprayTruck: return 45.f;
+	case ECBVehicleAssistKind::FireTruck: return 50.f;
+	case ECBVehicleAssistKind::BucketTruck: return 55.f;
+	case ECBVehicleAssistKind::Harvester: return 50.f;
+	case ECBVehicleAssistKind::Minibus: return 45.f;
 	default: return 42.f;
 	}
 }
@@ -309,10 +314,10 @@ void ACBVehicleAssist::WorkPulse()
 	switch (Kind)
 	{
 	case ECBVehicleAssistKind::PatrolHeli:
-	case ECBVehicleAssistKind::ArmedDrone:
 	{
+		// Active: 2 gunships crossfire, Passive: single heli strafe
 		ACBZombie* Best = nullptr;
-		float BestD = 1800.f;
+		float BestD = 2000.f;
 		for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
 		{
 			if (It->IsDead()) continue;
@@ -321,18 +326,81 @@ void ACBVehicleAssist::WorkPulse()
 		}
 		if (Best)
 		{
-			ACBFx::SpawnBeam(GetWorld(), At - FVector(0.f, 0.f, 40.f), Best->GetActorLocation() + FVector(0.f, 0.f, 40.f), 2.5f, FLinearColor(1.f, 0.85f, 0.4f), 0.08f);
-			UGameplayStatics::ApplyDamage(Best, bActive ? 55.f : 22.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
-			UCBAudio::Play(this, TEXT("weapons/rifle"), At, 0.35f, 1.2f);
+			ACBFx::SpawnBeam(GetWorld(), At - FVector(0.f, 0.f, 40.f), Best->GetActorLocation() + FVector(0.f, 0.f, 40.f), bActive ? 4.f : 2.5f, FLinearColor(1.f, 0.85f, 0.4f), bActive ? 0.15f : 0.08f);
+			UGameplayStatics::ApplyDamage(Best, bActive ? 80.f : 30.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+			UCBAudio::Play(this, TEXT("weapons/lmg"), At, bActive ? 0.5f : 0.35f, bActive ? 1.0f : 1.2f);
 		}
+		if (bActive && Caller) Caller->SetRadioSubtitle(TEXT("SALDIRı HELİ"), TEXT("İki helikopter çapraz ateş - hedef kilitlendi"), 2.5f);
+		else if (!bActive && Caller) Caller->SetRadioSubtitle(TEXT("DEVRİYE"), TEXT("Helikopter tarıyor - hedef tespit edildi"), 1.5f);
+		break;
+	}
+	case ECBVehicleAssistKind::ArmedDrone:
+	{
+		ACBZombie* Best = nullptr;
+		float BestD = 1500.f;
+		for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+		{
+			if (It->IsDead()) continue;
+			const float D = FVector::Dist(At, It->GetActorLocation());
+			if (D < BestD) { BestD = D; Best = *It; }
+		}
+		if (Best)
+		{
+			// Drone fires guided missile
+			ACBFx::SpawnBeam(GetWorld(), At, Best->GetActorLocation() + FVector(0.f, 0.f, 50.f), 2.f, FLinearColor(1.f, 0.4f, 0.2f), 0.12f);
+			UGameplayStatics::ApplyDamage(Best, bActive ? 120.f : 45.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+			UCBAudio::Play(this, TEXT("weapons/rocket"), At, 0.6f, 1.1f);
+			ACBVfx::Burst(this, Best->GetActorLocation(), ECBVfxKind::Fire, 150.f, 12);
+		}
+		if (bActive && Caller) Caller->SetRadioSubtitle(TEXT("SİHA"), TEXT("Füze kilitlendi - hedef imha edildi"), 2.f);
+		else if (!bActive && Caller) Caller->SetRadioSubtitle(TEXT("İHA"), TEXT("İHA hedef işaretliyor"), 1.5f);
 		break;
 	}
 	case ECBVehicleAssistKind::RoadRam:
+	{
+		CrushNearby(bActive ? 250.f : 180.f, bActive ? 200.f : 90.f);
+		// Audio: engine roar + crush
+		UCBAudio::Play(this, TEXT("weapons/shotgun"), At, 0.5f, 0.6f);
+		if (Caller) Caller->SetRadioSubtitle(TEXT("ZIRHLı"), TEXT("M-ATV yoldan geçiyor - zombiler eziliyor"), 2.f);
+		break;
+	}
 	case ECBVehicleAssistKind::Minibus:
+	{
+		CrushNearby(bActive ? 220.f : 160.f, bActive ? 160.f : 80.f);
+		// Dolmuş kapıları açılıp ekip atışı
+		if (bActive)
+		{
+			ACBZombie* Z = nullptr;
+			float Best = 1200.f;
+			for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
+			{
+				if (It->IsDead()) continue;
+				const float D = FVector::Dist(At, It->GetActorLocation());
+				if (D < Best) { Best = D; Z = *It; }
+			}
+			if (Z)
+			{
+				ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 140.f), Z->GetActorLocation(), 3.f, FLinearColor(1.f, 0.8f, 0.4f), 0.08f);
+				UGameplayStatics::ApplyDamage(Z, 50.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+			}
+		}
+		UCBAudio::Play(this, TEXT("weapons/rifle"), At, 0.4f, 0.9f);
+		if (Caller) Caller->SetRadioSubtitle(TEXT("DOLMUŞ"), TEXT("Ekip indi - ateş ediyorlar"), 2.f);
+		break;
+	}
 	case ECBVehicleAssistKind::Harvester:
+	{
+		CrushNearby(bActive ? 280.f : 200.f, bActive ? 140.f : 70.f);
+		// Biçerdöver sesi + kan efekti
+		ACBVfx::Burst(this, At, ECBVfxKind::Blood, bActive ? 180.f : 120.f, bActive ? 20 : 12);
+		UCBAudio::Play(this, TEXT("weapons/melee"), At, 0.6f, 0.4f); // heavy mechanical sound
+		if (Caller) Caller->SetRadioSubtitle(TEXT("BİÇERDÖVER"), TEXT("Alnı süpürülüyor - et toplanıyor"), 2.5f);
+		break;
+	}
 	case ECBVehicleAssistKind::Technical:
-		CrushNearby(bActive ? 220.f : 160.f, bActive ? 180.f : 70.f);
-		if (Kind == ECBVehicleAssistKind::Technical && bActive)
+	{
+		CrushNearby(bActive ? 200.f : 150.f, bActive ? 120.f : 60.f);
+		if (bActive)
 		{
 			ACBZombie* Z = nullptr;
 			float Best = 1400.f;
@@ -345,35 +413,79 @@ void ACBVehicleAssist::WorkPulse()
 			if (Z)
 			{
 				ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 180.f), Z->GetActorLocation(), 3.f, FLinearColor(1.f, 0.9f, 0.5f), 0.07f);
-				UGameplayStatics::ApplyDamage(Z, 40.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+				UGameplayStatics::ApplyDamage(Z, 60.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass()); // heavier gun
 			}
 		}
+		UCBAudio::Play(this, TEXT("weapons/lmg"), At, 0.5f, 0.7f); // MG sound
+		if (Caller) Caller->SetRadioSubtitle(TEXT("TECHNİCAL"), TEXT("Kasadaki makineli ateş ediyor"), 2.f);
 		break;
+	}
 	case ECBVehicleAssistKind::Ambulance:
+	{
+		if (Caller)
+		{
+			const float HealAmt = bActive ? 0.25f : 0.1f; // increased from 0.12/0.04
+			Caller->HealFraction(HealAmt);
+			// Visual: green healing beam from ambulance to player
+			ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 120.f), Caller->GetActorLocation() + FVector(0.f, 0.f, 80.f), 4.f, FLinearColor(0.2f, 1.f, 0.3f), 0.15f);
+			// Audio: siren fade + medical beep
+			UCBAudio::Play(this, TEXT("player/hurt"), Caller->GetActorLocation(), 0.4f, 1.8f); // "heal beep"
+		}
+		ACBVfx::Burst(this, Caller ? Caller->GetActorLocation() : At, ECBVfxKind::Heal, 100.f, 12);
+		// Radio call
+		if (Caller) Caller->SetRadioSubtitle(TEXT("AMBULANS"), TEXT("İkmal tamam, sağlığınız yenilendi"), 2.5f);
+		break;
+	}
 	case ECBVehicleAssistKind::MedHeli:
-		if (Caller) Caller->HealFraction(bActive ? 0.12f : 0.04f);
-		ACBVfx::Burst(this, Caller ? Caller->GetActorLocation() : At, ECBVfxKind::Heal, 80.f, 8);
+	{
+		if (Caller)
+		{
+			const float HealAmt = bActive ? 0.35f : 0.15f; // increased from 0.12/0.04
+			Caller->HealFraction(HealAmt);
+			// Visual: rope-down effect + heal beam
+			ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 200.f), Caller->GetActorLocation() + FVector(0.f, 0.f, 80.f), 5.f, FLinearColor(0.1f, 1.f, 0.2f), 0.2f);
+			// Audio: heli winch + heal
+			UCBAudio::Play(this, TEXT("player/hurt"), Caller->GetActorLocation(), 0.5f, 2.0f);
+		}
+		ACBVfx::Burst(this, Caller ? Caller->GetActorLocation() : At, ECBVfxKind::Heal, 120.f, 16);
+		if (Caller) Caller->SetRadioSubtitle(TEXT("MEDEVAC"), TEXT("Tıbbi tahliye - can yenilendi"), 3.f);
 		break;
+	}
 	case ECBVehicleAssistKind::SprayTruck:
-		ACBVfx::Burst(this, At, ECBVfxKind::Toxic, 140.f, 10);
+	{
+		// Visual: green gas cloud + audio
+		ACBVfx::Burst(this, At, ECBVfxKind::Toxic, bActive ? 200.f : 140.f, bActive ? 14 : 10);
+		UCBAudio::Play(this, TEXT("weapons/throw"), At, 0.5f, 0.7f);
 		for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
 		{
-			if (!It->IsDead() && FVector::Dist2D(At, It->GetActorLocation()) < 500.f)
-				It->ApplyStatus(ECBStatus::Toxin, 2.f, 3.f);
+			if (!It->IsDead() && FVector::Dist2D(At, It->GetActorLocation()) < (bActive ? 700.f : 500.f))
+				It->ApplyStatus(ECBStatus::Toxin, bActive ? 4.f : 2.f, bActive ? 5.f : 3.f);
 		}
+		if (Caller) Caller->SetRadioSubtitle(TEXT("İLAÇLAMA"), TEXT("Zehir şeridi bırakıldı - zombiler yavaşlıyor"), 2.f);
 		break;
+	}
 	case ECBVehicleAssistKind::FireTruck:
-		ACBVfx::Burst(this, At + Dir * 200.f, ECBVfxKind::Cryo, 160.f, 12);
-		CrushNearby(280.f, 40.f);
+	{
+		// Visual: water cannon + ice effect
+		ACBVfx::Burst(this, At + Dir * 200.f, ECBVfxKind::Cryo, bActive ? 220.f : 160.f, bActive ? 16 : 12);
+		UCBAudio::Play(this, TEXT("weapons/shotgun"), At, 0.6f, 0.6f); // water cannon sound
+		CrushNearby(bActive ? 300.f : 280.f, bActive ? 60.f : 40.f);
+		if (Caller) Caller->SetRadioSubtitle(TEXT("İTFAİYE"), TEXT("Su topu ateş söndürüyor, zombileri itiyor"), 2.f);
 		break;
+	}
 	case ECBVehicleAssistKind::BucketTruck:
-		ACBVfx::Flash(this, At + FVector(0.f, 0.f, 300.f), FLinearColor(1.f, 0.95f, 0.7f), 4000.f, 1800.f, 0.4f);
+	{
+		// Visual: big spotlight + electric arc
+		ACBVfx::Flash(this, At + FVector(0.f, 0.f, 300.f), FLinearColor(1.f, 0.95f, 0.7f), bActive ? 6000.f : 4000.f, bActive ? 2400.f : 1800.f, bActive ? 0.6f : 0.4f);
+		UCBAudio::Play(this, TEXT("weapons/rifle"), At, 0.4f, 0.5f); // electric hum
 		for (TActorIterator<ACBZombie> It(GetWorld()); It; ++It)
 		{
-			if (!It->IsDead() && FVector::Dist2D(At, It->GetActorLocation()) < 700.f)
-				It->ApplyStatus(ECBStatus::Chill, 2.5f, 2.5f);
+			if (!It->IsDead() && FVector::Dist2D(At, It->GetActorLocation()) < (bActive ? 900.f : 700.f))
+				It->ApplyStatus(ECBStatus::Chill, bActive ? 4.f : 2.5f, bActive ? 4.f : 2.5f);
 		}
+		if (Caller) Caller->SetRadioSubtitle(TEXT("ELEKTRİK"), TEXT("Yüksek gerilim hattı - alan elektriklendi"), 2.5f);
 		break;
+	}
 	default: break;
 	}
 }

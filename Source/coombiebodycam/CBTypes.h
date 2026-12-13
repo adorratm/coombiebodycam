@@ -120,6 +120,12 @@ struct FCBWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FLinearColor FlashColor = FLinearColor(1.f, 0.8f, 0.45f);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Tier = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Cost = 0;
+	/** Minigun: sağ tık tut = spin-up, sol tık = sadece spin-up tamamlanınca ateş */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bMinigunSpinUp = false;
+	/** Spin-up süresi (saniye) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SpinUpTime = 0.7f;
+	/** Spin-down süresi (saniye) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SpinDownTime = 0.5f;
 };
 
 USTRUCT(BlueprintType)

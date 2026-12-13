@@ -347,6 +347,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> IA_WeaponWheel;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Melee;
 	UPROPERTY() TObjectPtr<UInputAction> IA_Pause;
+	UPROPERTY() TObjectPtr<UInputAction> IA_GrabMash; // Space/F hold for grab escape
 
 	UPROPERTY() TObjectPtr<UCBAnimInstance> BodyAnim;
 	bool bKitBody = false;
@@ -517,4 +518,15 @@ private:
 	/** top of the sights above the weapon root (cm), from the mesh bounds */
 	float AdsSightHeight = 0.f;
 	float SwitchAlpha = 0.f;
+
+	// A16/A21: Minigun spin-up state
+	bool bMinigunSpinUp = false;
+	float MinigunSpinAlpha = 0.f;
+	float MinigunSpinStartTime = 0.f;
+
+	// A19: grab escape auto-mash (Space/F hold)
+	bool bGrabMashHeld = false;
+	void TickGrabAutoMash(float Dt);
+	void OnGrabMashPressed(const FInputActionValue& Value);
+	void OnGrabMashReleased(const FInputActionValue& Value);
 };

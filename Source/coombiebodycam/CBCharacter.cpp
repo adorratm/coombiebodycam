@@ -790,7 +790,7 @@ bool ACBCharacter::BeginGrab(ACBZombie* Z)
 	GrabNextHurt = GetWorld()->GetTimeSeconds() + 0.45f;
 	HitShake = 1.f;
 	UCBAudio::Play2D(this, TEXT("player/hurt"), 0.9f, PlayerVoicePitch(0.75f, 0.9f));
-	SetRadioSubtitle(TEXT("SEN"), TEXT("B\u0131rak lan! Space / F!"), 1.8f);
+	SetRadioSubtitle(TEXT("SEN"), TEXT("B\u0131rak lan! Space / F bas\u0131l\u0131 tut!"), 2.f);
 	return true;
 }
 
@@ -808,6 +808,25 @@ void ACBCharacter::MashGrabEscape()
 	GrabEscape = FMath::Min(1.f, GrabEscape + Mash);
 	HitShake = FMath::Max(HitShake, 0.35f);
 	UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.35f, 1.4f);
+}
+
+// Called every tick while grab keys are held - auto-mash for accessibility
+void ACBCharacter::TickGrabAutoMash(float Dt)
+{
+	if (!bGrabbed) return;
+	// Auto-mash when Space or F held (accessibility: don't require rapid tapping)
+	if (bGrabMashHeld)
+	{
+		// Scale by operator strength
+		float MashRate = 0.8f; // per second
+		switch (Operator)
+		{
+		case ECBOperator::Ironclad: case ECBOperator::Kasap: case ECBOperator::Breaker: MashRate = 1.2f; break;
+		case ECBOperator::Warden: case ECBOperator::Havoc: MashRate = 1.0f; break;
+		default: break;
+		}
+		GrabEscape = FMath::Min(1.f, GrabEscape + MashRate * Dt);
+	}
 }
 
 void ACBCharacter::TickGrab(float Dt)
@@ -942,6 +961,7 @@ void ACBCharacter::EnsureInputAssets()
 	IA_Interact    = MakeAction(TEXT("IA_Interact"), EInputActionValueType::Boolean);
 	IA_Pause       = MakeAction(TEXT("IA_Pause"), EInputActionValueType::Boolean);
 	IA_Pause->bTriggerWhenPaused = true;
+	IA_GrabMash    = MakeAction(TEXT("IA_GrabMash"), EInputActionValueType::Boolean);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Bodycam"));
 	UInputMappingContext* C = MappingContext;
@@ -981,6 +1001,9 @@ void ACBCharacter::EnsureInputAssets()
 	C->MapKey(IA_Support, EKeys::B);
 	C->MapKey(IA_Pause, EKeys::Escape);
 	C->MapKey(IA_Pause, EKeys::P);
+	// Grab mash: Space + F (same as jump/interact, but tracked separately for hold)
+	C->MapKey(IA_GrabMash, EKeys::SpaceBar);
+	C->MapKey(IA_GrabMash, EKeys::F);
 
 	C->MapKey(IA_MoveForward, EKeys::Gamepad_LeftY);
 	C->MapKey(IA_MoveRight, EKeys::Gamepad_LeftX);
@@ -1000,6 +1023,9 @@ void ACBCharacter::EnsureInputAssets()
 	C->MapKey(IA_Shout, EKeys::Gamepad_DPad_Down);
 	C->MapKey(IA_Melee, EKeys::Gamepad_RightThumbstick);
 	C->MapKey(IA_Pause, EKeys::Gamepad_Special_Right);
+	// Grab mash gamepad: A button (bottom face) + X button (right face)
+	C->MapKey(IA_GrabMash, EKeys::Gamepad_FaceButton_Bottom);
+	C->MapKey(IA_GrabMash, EKeys::Gamepad_FaceButton_Right);
 }
 
 void ACBCharacter::NotifyControllerChanged()
@@ -1062,6 +1088,8 @@ void ACBCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 	EIC->BindAction(IA_Interact, ETriggerEvent::Started, this, &ACBCharacter::OnInteractPressed);
 	EIC->BindAction(IA_Interact, ETriggerEvent::Completed, this, &ACBCharacter::OnInteractReleased);
 	EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &ACBCharacter::OnPause);
+	EIC->BindAction(IA_GrabMash, ETriggerEvent::Started, this, &ACBCharacter::OnGrabMashPressed);
+	EIC->BindAction(IA_GrabMash, ETriggerEvent::Completed, this, &ACBCharacter::OnGrabMashReleased);
 }
 
 void ACBCharacter::OnMoveForward(const FInputActionValue& Value)
@@ -1200,9 +1228,26 @@ void ACBCharacter::OnAimPressed(const FInputActionValue& Value)
 	}
 	bAiming = !bDead;
 	UpdateMovementSpeed();
+	// Minigun: start spin-up when aiming
+	if (Weapon.bMinigunSpinUp)
+	{
+		bMinigunSpinUp = true;
+		MinigunSpinStartTime = GetWorld()->GetTimeSeconds();
+		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.5f, 0.8f); // spin-up start sound
+	}
 }
 
-void ACBCharacter::OnAimReleased(const FInputActionValue& Value) { bAiming = false; UpdateMovementSpeed(); }
+void ACBCharacter::OnAimReleased(const FInputActionValue& Value)
+{
+	bAiming = false;
+	UpdateMovementSpeed();
+	// Minigun: start spin-down when aim released
+	if (Weapon.bMinigunSpinUp)
+	{
+		bMinigunSpinUp = false;
+		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.5f, 1.2f); // spin-down sound
+	}
+}
 void ACBCharacter::OnSprintPressed(const FInputActionValue& Value) { bSprintHeld = true; UpdateMovementSpeed(); }
 void ACBCharacter::OnSprintReleased(const FInputActionValue& Value) { bSprintHeld = false; UpdateMovementSpeed(); }
 
@@ -1216,6 +1261,16 @@ void ACBCharacter::OnJumpPressed(const FInputActionValue& Value)
 }
 
 void ACBCharacter::OnJumpReleased(const FInputActionValue& Value) { StopJumping(); }
+
+void ACBCharacter::OnGrabMashPressed(const FInputActionValue& Value)
+{
+	if (bGrabbed) bGrabMashHeld = true;
+}
+
+void ACBCharacter::OnGrabMashReleased(const FInputActionValue& Value)
+{
+	bGrabMashHeld = false;
+}
 
 void ACBCharacter::OnCrouchToggle(const FInputActionValue& Value)
 {
@@ -1454,6 +1509,8 @@ bool ACBCharacter::CanFire() const
 	if (GetWorld()->GetTimeSeconds() < SwitchEndTime) return false;
 	if (bJammed || HandAct == ECBHandAct::Jam || HandAct == ECBHandAct::Radio || HandAct == ECBHandAct::Throw
 		|| HandAct == ECBHandAct::Bolt || HandAct == ECBHandAct::Pump || HandAct == ECBHandAct::Shout) return false;
+	// Minigun: can only fire when spun up
+	if (Weapon.bMinigunSpinUp && MinigunSpinAlpha < 1.f) return false;
 	const float RateMult = (Abilities ? Abilities->GetFireRateMult() : 1.f) * BonusFireRate;
 	return GetWorld()->GetTimeSeconds() - LastFireTime >= 60.f / FMath::Max(1.f, Weapon.RPM * RateMult);
 }
@@ -2030,6 +2087,9 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 
+	// Grab escape auto-mash (Space/F hold)
+	if (bGrabbed) TickGrabAutoMash(DeltaSeconds);
+
 	if (bReloading && bTubeReload) TickTubeReload(Now);
 	else if (bReloading && Now >= ReloadEndTime) FinishReload();
 	if (bWeaponWheel)
@@ -2072,6 +2132,28 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		else if (!SPC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick)) bSprintHeld = false;
 	}
 	UpdateMovementSpeed();
+
+	// Minigun spin-up / spin-down interpolation
+	if (Weapon.bMinigunSpinUp)
+	{
+		const float SpinUpTime = Weapon.SpinUpTime > 0.f ? Weapon.SpinUpTime : 0.7f;
+		const float SpinDownTime = Weapon.SpinDownTime > 0.f ? Weapon.SpinDownTime : 0.5f;
+		if (bMinigunSpinUp)
+		{
+			MinigunSpinAlpha = FMath::FInterpTo(MinigunSpinAlpha, 1.f, DeltaSeconds, 1.f / SpinUpTime);
+			if (MinigunSpinAlpha > 0.95f) MinigunSpinAlpha = 1.f;
+		}
+		else
+		{
+			MinigunSpinAlpha = FMath::FInterpTo(MinigunSpinAlpha, 0.f, DeltaSeconds, 1.f / SpinDownTime);
+			if (MinigunSpinAlpha < 0.05f) MinigunSpinAlpha = 0.f;
+		}
+	}
+	else
+	{
+		MinigunSpinAlpha = 0.f;
+		bMinigunSpinUp = false;
+	}
 
 	UpdateTrail();
 	UpdateFootsteps(DeltaSeconds);
@@ -2932,6 +3014,26 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	HandGunRot = FMath::RInterpTo(HandGunRot, GunRot, Dt, HandRate);
 
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
+
+	// Minigun: spin the barrel mesh while spinning up/down
+	if (Weapon.bMinigunSpinUp && WeaponRoot && MinigunSpinAlpha > 0.01f)
+	{
+		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
+		WeaponRoot->AddLocalRotation(FRotator(0.f, 0.f, SpinSpeed * Dt));
+		// Spin-up audio: increasing pitch hum
+		static double MinigunHumNext = 0.0;
+		if (Now >= MinigunHumNext)
+		{
+			MinigunHumNext = Now + 0.1f / FMath::Max(0.1f, MinigunSpinAlpha);
+			const float Pitch = 0.4f + 1.2f * MinigunSpinAlpha;
+			UCBAudio::Play(this, TEXT("weapons/lmg"), WeaponRoot->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
+		}
+		// Muzzle flash preview while spinning (faint)
+		if (MinigunSpinAlpha > 0.3f && FMath::FRand() < 0.05f * MinigunSpinAlpha)
+		{
+			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
+		}
+	}
 
 	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).
 	// Skipped while the right hand leaves the grip (bolt / heavy melee wind-up) or when M4 kit owns the gun.

@@ -873,7 +873,7 @@ void ACBGameMode::ApplyRenderBudget()
 
 	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 	{
-		const FString Folder = It->GetFolderPath().ToString();
+		// const FString Folder = It->GetFolderPath().ToString();
 		const FString Label = It->GetActorNameOrLabel();
 		UStaticMeshComponent* SMC = It->GetStaticMeshComponent();
 		if (SMC) SMC->SetCastShadow(false);
@@ -883,7 +883,7 @@ void ACBGameMode::ApplyRenderBudget()
 			continue;
 		}
 		// Floating black window boards + roof parapet frames are the main "black square / floating junk" bugs.
-		if (Folder.Contains(TEXT("Window")) || Label.Contains(TEXT("window"), ESearchCase::IgnoreCase)
+		if (Label.Contains(TEXT("window"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("Merged_windows"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("parapet"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("Merged_parapets"), ESearchCase::IgnoreCase)
@@ -896,7 +896,7 @@ void ACBGameMode::ApplyRenderBudget()
 		// Ground road/patch plates sit on Z\u22480 with the ground slab \u2192 heavy Z-fighting shimmer.
 		if (SMC && (Label.Contains(TEXT("Merged_patches"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("Merged_dashes"), ESearchCase::IgnoreCase)
-			|| (Folder.Contains(TEXT("Ground")) && Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase))))
+			|| Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase)))
 		{
 			if (SMC->Mobility != EComponentMobility::Movable) SMC->SetMobility(EComponentMobility::Movable);
 			const FVector Loc = It->GetActorLocation();
@@ -907,7 +907,7 @@ void ACBGameMode::ApplyRenderBudget()
 			continue;
 		}
 		// Dark hollow-building interior fills Z-fight with wall faces at grazing angles.
-		if (SMC && Folder.Contains(TEXT("Building")) && !SMC->GetCollisionEnabled())
+		if (SMC && Label.Contains(TEXT("Building")) && !SMC->GetCollisionEnabled())
 		{
 			const FVector Ext = It->GetComponentsBoundingBox(true).GetExtent();
 			const float Thin = FMath::Min3(Ext.X, Ext.Y, Ext.Z);
