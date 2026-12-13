@@ -24,6 +24,8 @@ public:
 	static FString Variant(const UObject* WorldContext, const FString& Name, int32 MaxVariants = 3);
 	/** Deterministic pick from the same pool (per-weapon voice / shot index). */
 	static FString VariantSeeded(const UObject* WorldContext, const FString& Name, int32 MaxVariants, int32 Seed);
+	/** A11.4: pick casing/hull sound variant based on surface physical material. */
+	static FString SelectCasingSound(const UObject* WorldContext, const FString& BaseName, FName SurfaceType);
 
 	USoundBase* Get(const FString& Name);
 

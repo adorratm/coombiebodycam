@@ -1637,7 +1637,29 @@ void ACBCharacter::FireOnce()
 			const FVector Drop = GetActorLocation() + GetActorRightVector() * 45.f - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 5.f);
 			GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([Self, Drop, bShell, CasePitch]()
 			{
-				if (Self.IsValid()) UCBAudio::Play(Self.Get(), UCBAudio::Variant(Self.Get(), bShell ? TEXT("weapons/hull") : TEXT("weapons/casing"), 4), Drop, 0.35f, CasePitch * FMath::FRandRange(0.92f, 1.08f));
+				if (!Self.IsValid()) return;
+				// A11.4: detect surface type for casing/hull sound
+				const FVector TraceStart = Drop + FVector(0.f, 0.f, 20.f);
+				const FVector TraceEnd = Drop - FVector(0.f, 0.f, 100.f);
+				FHitResult Hit;
+				FCollisionQueryParams Params(SCENE_QUERY_STAT(CBCasing), true);
+				Params.AddIgnoredActor(Self.Get());
+				const bool bHit = Self->GetWorld()->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, Params);
+				FName SurfaceType = NAME_None;
+				if (bHit && Hit.PhysMaterial.IsValid())
+				{
+					SurfaceType = Hit.PhysMaterial->GetFName();
+				}
+				FString SoundName;
+				if (bShell)
+				{
+					SoundName = UCBAudio::SelectCasingSound(Self.Get(), TEXT("hull"), SurfaceType);
+				}
+				else
+				{
+					SoundName = UCBAudio::SelectCasingSound(Self.Get(), TEXT("casing"), SurfaceType);
+				}
+				UCBAudio::Play(Self.Get(), SoundName, Drop, 0.35f, CasePitch * FMath::FRandRange(0.92f, 1.08f));
 			}), FMath::FRandRange(0.38f, 0.6f), false);
 		}
 	}

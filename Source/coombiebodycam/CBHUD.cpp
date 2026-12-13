@@ -3,6 +3,7 @@
 #include "CBCharacter.h"
 #include "CBGameMode.h"
 #include "CBAbilityComponent.h"
+#include "CBWeaponModels.h"
 
 #include "CanvasItem.h"
 #include "RenderUtils.h"
@@ -435,6 +436,57 @@ void ACBHUD::DrawHUD()
 	{
 		const float D = 3.f * UI;
 		DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.55f), SX * 0.5f - D * 0.5f, SY * 0.5f - D * 0.5f, D, D);
+	}
+
+	// ---- A10B.2: ADS sight with fade (50ms) ----
+	if (!Player->IsDead())
+	{
+		const float AimA = Player->GetAimAlpha();
+		if (AimA > 0.001f)
+		{
+			// Fade in/out: 50ms = 0.05s -> sharp transition
+			const float SightAlpha = FMath::Clamp(AimA * 20.f, 0.f, 1.f);
+			if (SightAlpha > 0.01f)
+			{
+				const FCBWeaponStats& W = Player->GetWeapon();
+				const float CX = SX * 0.5f;
+				const float CY = SY * 0.5f;
+
+				// Look up the gun model to check for real sights
+				const FCBGunModel* Model = CBWeaponModels::Find(W.Variant, W.bMelee, static_cast<int32>(W.Archetype));
+				FVector2D SightPos;
+				const bool bHasRealSight = Model && CBWeaponModels::SightFor(Model->File, SightPos);
+
+				if (bHasRealSight)
+				{
+					// Real model has iron sights / optic - draw a subtle reticle indicating the sight picture
+					// Small circle at center with gap for front post
+					const float R = 12.f * UI;
+					const FLinearColor C(1.f, 1.f, 0.9f, 0.7f * SightAlpha);
+					DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f * SightAlpha), CX - R - 1.f, CY - R - 1.f, (R * 2.f) + 2.f, (R * 2.f) + 2.f);
+					// Circle outline
+					for (float Ang = 0.f; Ang < 360.f; Ang += 15.f)
+					{
+						const float Rad = FMath::DegreesToRadians(Ang);
+						const float X1 = CX + FMath::Cos(Rad) * (R * 0.7f);
+						const float Y1 = CY + FMath::Sin(Rad) * (R * 0.7f);
+						const float X2 = CX + FMath::Cos(Rad) * R;
+						const float Y2 = CY + FMath::Sin(Rad) * R;
+						DrawLine(X1, Y1, X2, Y2, C, 1.f * UI);
+					}
+					// Front post indicator (small dot at bottom of circle)
+					DrawRect(FLinearColor(1.f, 0.1f, 0.05f, 0.9f * SightAlpha), CX - 1.5f * UI, CY + R * 0.85f, 3.f * UI, 3.f * UI);
+				}
+				else
+				{
+					// A10B.3: No real sight - draw simple red dot fallback
+					const float DotSize = 4.f * UI;
+					const FLinearColor RedDot(1.f, 0.15f, 0.08f, 0.95f * SightAlpha);
+					DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f * SightAlpha), CX - DotSize - 1.f, CY - DotSize - 1.f, (DotSize * 2.f) + 2.f, (DotSize * 2.f) + 2.f);
+					DrawRect(RedDot, CX - DotSize * 0.5f, CY - DotSize * 0.5f, DotSize, DotSize);
+				}
+			}
+		}
 	}
 
 	// ---- announcements ----

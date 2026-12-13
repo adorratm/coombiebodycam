@@ -77,6 +77,72 @@ FString UCBAudio::VariantSeeded(const UObject* WorldContext, const FString& Name
 	return Options[static_cast<int32>(H % static_cast<uint32>(Options.Num()))];
 }
 
+FString UCBAudio::SelectCasingSound(const UObject* WorldContext, const FString& BaseName, FName SurfaceType)
+{
+	UCBAudio* A = From(WorldContext);
+	if (!A) return FString::Printf(TEXT("weapons/%s"), *BaseName);
+
+	// Map physical material names to surface type suffixes
+	FString Suffix;
+	if (SurfaceType == NAME_None)
+	{
+		Suffix = TEXT("");
+	}
+	else
+	{
+		const FString Surf = SurfaceType.ToString();
+		// Common physical material naming patterns
+		if (Surf.Contains(TEXT("Concrete")) || Surf.Contains(TEXT("Stone")) || Surf.Contains(TEXT("Brick")) || Surf.Contains(TEXT("Asphalt")) || Surf.Contains(TEXT("Cement")))
+		{
+			Suffix = TEXT("_Concrete");
+		}
+		else if (Surf.Contains(TEXT("Dirt")) || Surf.Contains(TEXT("Ground")) || Surf.Contains(TEXT("Soil")) || Surf.Contains(TEXT("Sand")) || Surf.Contains(TEXT("Gravel")) || Surf.Contains(TEXT("Grass")))
+		{
+			Suffix = TEXT("_Dirt");
+		}
+		else if (Surf.Contains(TEXT("Metal")) || Surf.Contains(TEXT("Steel")) || Surf.Contains(TEXT("Iron")) || Surf.Contains(TEXT("SheetMetal")))
+		{
+			Suffix = TEXT("_Metal");
+		}
+		else if (Surf.Contains(TEXT("Water")) || Surf.Contains(TEXT("Liquid")) || Surf.Contains(TEXT("Puddle")))
+		{
+			Suffix = TEXT("_Water");
+		}
+		else if (Surf.Contains(TEXT("Wood")) || Surf.Contains(TEXT("Timber")) || Surf.Contains(TEXT("Floor")) || Surf.Contains(TEXT("Parquet")))
+		{
+			Suffix = TEXT("_Wood");
+		}
+		else if (Surf.Contains(TEXT("Glass")) || Surf.Contains(TEXT("Window")))
+		{
+			Suffix = TEXT("_Glass");
+		}
+		else
+		{
+			Suffix = TEXT("");
+		}
+	}
+
+	// Try surface-specific variants first (e.g., "casing_Concrete", "casing2_Concrete", etc.)
+	const FString Base = FString::Printf(TEXT("weapons/%s%s"), *BaseName, *Suffix);
+	TArray<FString, TInlineAllocator<8>> Options;
+	CBAudioCollectVariants(A, Base, 4, Options);
+	if (Options.Num() > 0)
+	{
+		return Options[FMath::RandRange(0, Options.Num() - 1)];
+	}
+
+	// Fallback to generic variants
+	const FString GenericBase = FString::Printf(TEXT("weapons/%s"), *BaseName);
+	CBAudioCollectVariants(A, GenericBase, 4, Options);
+	if (Options.Num() > 0)
+	{
+		return Options[FMath::RandRange(0, Options.Num() - 1)];
+	}
+
+	// Ultimate fallback
+	return GenericBase;
+}
+
 void UCBAudio::Play(const UObject* WorldContext, const FString& Name, const FVector& Location, float Volume, float Pitch)
 {
 	UCBAudio* A = From(WorldContext);

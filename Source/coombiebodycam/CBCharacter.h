@@ -172,6 +172,7 @@ public:
 	void TickGrab(float Dt);
 	void MashGrabEscape();
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") bool IsAiming() const { return bAiming; }
+	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetAimAlpha() const { return AimAlpha; }
 	UFUNCTION(BlueprintPure, Category = "COOMBIE") float GetDamageFlash() const { return DamageFlash; }
 	const FCBOperatorDef& GetOperatorDef() const { return OperatorDef; }
 	ECBOperator GetOperator() const { return Operator; }
