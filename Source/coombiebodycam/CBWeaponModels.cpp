@@ -10,7 +10,7 @@
 namespace CBWeaponModels
 {
 	static const FCBGunModel Models[] = {
-		// sfw_ models are normalized: barrel along +X (BarrelAxis = 0)
+		// BarrelAxis is informational only; placement uses the bounds (sfw_ barrel = UE +Y)
 		{ TEXT("pistol"), TEXT("sfw_pistol_m9"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0650f, 0.1820f), 0 },
 		{ TEXT("viper9"), TEXT("sfw_usp"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0300f, 0.1550f), 0 },
 		{ TEXT("magnum44"), TEXT("sfw_magnum"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0450f, 0.2080f), 0 },

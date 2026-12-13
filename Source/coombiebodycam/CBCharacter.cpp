@@ -660,8 +660,8 @@ void ACBCharacter::ApplyWeaponMesh()
 		// origin = grip. Barrel/tip = long axis \u2192 align to +X (forward in WeaponRoot / aim space).
 		const FBox B = GunMesh->GetBoundingBox();
 		const FVector Size = B.GetSize();
-		// Use explicit BarrelAxis from model data (0=X, 1=Y, 2=Z). sfw_ models are normalized to +X (BarrelAxis=0).
-		const int32 Axis = Model ? Model->BarrelAxis : ((Size.X >= Size.Y) ? 0 : 1);
+		// A21.8: barrel lies along the longer horizontal axis (sfw_ models import barrel = UE +Y); the forced BarrelAxis=0 turned every gun 90 deg
+		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
 		// real (sfw_) models are normalised muzzle-forward (+X); for others, guess from bounding box
 		const bool bSfwModel = Model && FString(Model->File).StartsWith(TEXT("sfw_"));
 		const bool bPositive = bSfwModel ? true : FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
@@ -883,7 +883,6 @@ void ACBCharacter::TickGrab(float Dt)
 		Cur.Pitch = FMath::FInterpTo(Cur.Pitch, -8.f, Dt, 4.f);
 		Controller->SetControlRotation(Cur);
 	}
-	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.01f); // slower decay
 	if (Now >= GrabNextHurt)
 	{
 		GrabNextHurt = Now + 0.55f;
@@ -891,9 +890,12 @@ void ACBCharacter::TickGrab(float Dt)
 		HitShake = 1.f;
 		ACBVfx::BloodFromHit(this, GetActorLocation() + FVector(0.f, 0.f, 60.f), -ToZ, this, 0.7f);
 	}
-	if (GrabEscape >= 1.f)
+	// A21.8: test the full bar BEFORE the slow decay - decaying first left a full bar at 0.9998 forever
+	if (GrabEscape >= 0.995f)
 	{
 		bGrabbed = false;
+		bGrabMashHeld = false;
+		GrabEscape = 0.f;
 		Grabber.Reset();
 		GGrabImmuneUntil.FindOrAdd(this) = Now + 12.f;
 		Z->Stagger(1.1f);
@@ -901,7 +903,9 @@ void ACBCharacter::TickGrab(float Dt)
 		BeginHitStop(50.f);
 		HitShake = 0.7f;
 		UCBAudio::Play2D(this, TEXT("weapons/melee"), 0.8f, 0.75f);
+		return;
 	}
+	GrabEscape = FMath::Max(0.f, GrabEscape - Dt * 0.01f); // slow decay while still held
 }
 
 void ACBCharacter::ShoveHit()
