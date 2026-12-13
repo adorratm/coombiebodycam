@@ -195,6 +195,13 @@ ACBCharacter::ACBCharacter()
 		PlaceholderBarrel->SetRelativeLocation(FVector(34.f, 0.f, 1.5f));
 	}
 
+	// Separate rotating barrel for minigun (loaded from _barrel part)
+	BarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BarrelMesh"));
+	BarrelMesh->SetupAttachment(WeaponRoot);
+	SetupFPMesh(BarrelMesh);
+	BarrelMesh->LightingChannels.bChannel1 = true;
+	BarrelMesh->SetVisibility(false);
+
 	Muzzle = CreateDefaultSubobject<USceneComponent>(TEXT("Muzzle"));
 	Muzzle->SetupAttachment(WeaponRoot);
 	Muzzle->SetRelativeLocation(FVector(48.f, 0.f, 1.5f));
@@ -602,6 +609,11 @@ void ACBCharacter::ApplyWeaponMesh()
 	bMagDropped = false;
 	MagMesh->SetStaticMesh(nullptr);
 	MagMesh->EmptyOverrideMaterials();
+	// minigun: separate rotating barrel part
+	bool bHasBarrelPart = false;
+	BarrelMesh->SetStaticMesh(nullptr);
+	BarrelMesh->EmptyOverrideMaterials();
+	BarrelMesh->SetVisibility(false);
 	if (bWebModel && !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee))
 	{
 		UStaticMesh* Body = CBWeaponModels::LoadPart(Model->File, TEXT("_body"));
@@ -611,6 +623,16 @@ void ACBCharacter::ApplyWeaponMesh()
 			WeaponMesh->SetStaticMesh(Body);
 			MagMesh->SetStaticMesh(MagPart);
 			bHasMagPart = true;
+		}
+		// minigun barrel part (rotates during spin-up)
+		if (Weapon.bMinigunSpinUp)
+		{
+			UStaticMesh* BarrelPart = CBWeaponModels::LoadPart(Model->File, TEXT("_barrel"));
+			if (BarrelPart)
+			{
+				BarrelMesh->SetStaticMesh(BarrelPart);
+				bHasBarrelPart = true;
+			}
 		}
 	}
 	SetPropMesh(false);
@@ -623,6 +645,14 @@ void ACBCharacter::ApplyWeaponMesh()
 	MagMesh->SetRenderCustomDepth(true);
 	MagMesh->SetBoundsScale(2.f);
 	MagMesh->SetVisibility(bHasMagPart);
+	// Set up minigun barrel mesh if available
+	if (bHasBarrelPart && BarrelMesh)
+	{
+		BarrelMesh->SetRelativeScale3D(WeaponMesh->GetRelativeScale3D());
+		BarrelMesh->SetRelativeRotation(WeaponMesh->GetRelativeRotation());
+		BarrelMesh->SetRelativeLocation(WeaponMesh->GetRelativeLocation());
+		CBWeaponModels::PolishMesh(BarrelMesh, Model, false);
+	}
 	RefreshKit();
 
 	if (GunMesh && bWebModel)
@@ -630,10 +660,9 @@ void ACBCharacter::ApplyWeaponMesh()
 		// origin = grip. Barrel/tip = long axis \u2192 align to +X (forward in WeaponRoot / aim space).
 		const FBox B = GunMesh->GetBoundingBox();
 		const FVector Size = B.GetSize();
-		// barrel is always horizontal after import (Z is up): compact pistols are taller than long incl. the grip,
-		// so the old "longest of XYZ" test stood them on end
-		const int32 Axis = (Size.X >= Size.Y) ? 0 : 1;
-		// real (sfw_) models are normalised muzzle-forward; the "longer half is the barrel" guess flipped the MP7 (long stock)
+		// Use explicit BarrelAxis from model data (0=X, 1=Y, 2=Z). sfw_ models are normalized to +X (BarrelAxis=0).
+		const int32 Axis = Model ? Model->BarrelAxis : ((Size.X >= Size.Y) ? 0 : 1);
+		// real (sfw_) models are normalised muzzle-forward (+X); for others, guess from bounding box
 		const bool bSfwModel = Model && FString(Model->File).StartsWith(TEXT("sfw_"));
 		const bool bPositive = bSfwModel ? true : FMath::Abs(B.Max[Axis]) >= FMath::Abs(B.Min[Axis]);
 		FRotator Align = FRotator::ZeroRotator;
@@ -746,6 +775,7 @@ void ACBCharacter::ApplyWeaponMesh()
 	const bool bShowPlaceholder = !GunMesh && !Weapon.bMelee;
 	PlaceholderBody->SetVisibility(bShowPlaceholder);
 	PlaceholderBarrel->SetVisibility(bShowPlaceholder);
+	if (BarrelMesh) BarrelMesh->SetVisibility(false);
 }
 
 void ACBCharacter::AddAmmoFraction(float Fraction)
@@ -1139,6 +1169,7 @@ void ACBCharacter::SetLobbyDormant(bool bDormant)
 	if (MagMesh) MagMesh->SetVisibility(!bDormant && bHasMagPart);
 	if (PlaceholderBody) PlaceholderBody->SetVisibility(false);
 	if (PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
+	if (BarrelMesh) BarrelMesh->SetVisibility(false);
 	if (MuzzleFlash) MuzzleFlash->SetVisibility(false);
 	if (Flashlight) Flashlight->SetVisibility(false);
 	if (GetMesh()) GetMesh()->SetVisibility(!bDormant);
@@ -3082,18 +3113,19 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
 
 	// Minigun: spin the barrel mesh while spinning up/down
-	if (Weapon.bMinigunSpinUp && PlaceholderBarrel && MinigunSpinAlpha > 0.01f)
+	UStaticMeshComponent* SpinBarrel = BarrelMesh ? BarrelMesh : PlaceholderBarrel;
+	if (Weapon.bMinigunSpinUp && SpinBarrel && MinigunSpinAlpha > 0.01f)
 	{
 		const float SpinSpeed = 7200.f * MinigunSpinAlpha; // degrees/sec at full spin
-		PlaceholderBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
-		PlaceholderBarrel->SetVisibility(true);
+		SpinBarrel->AddLocalRotation(FRotator(SpinSpeed * Dt, 0.f, 0.f)); // rotate around local X (barrel axis)
+		SpinBarrel->SetVisibility(true);
 		// Spin-up audio: increasing pitch hum
 		static double MinigunHumNext = 0.0;
 		if (Now >= MinigunHumNext)
 		{
 			MinigunHumNext = Now + 0.1f / FMath::Max(0.1f, MinigunSpinAlpha);
 			const float Pitch = 0.4f + 1.2f * MinigunSpinAlpha;
-			UCBAudio::Play(this, TEXT("weapons/lmg"), PlaceholderBarrel->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
+			UCBAudio::Play(this, TEXT("weapons/lmg"), SpinBarrel->GetComponentLocation(), 0.15f * MinigunSpinAlpha, Pitch);
 		}
 		// Muzzle flash preview while spinning (faint)
 		if (MinigunSpinAlpha > 0.3f && FMath::FRand() < 0.05f * MinigunSpinAlpha)
@@ -3101,10 +3133,13 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			ACBVfx::MuzzleBurst(this, Muzzle->GetComponentLocation(), Camera->GetForwardVector(), FLinearColor(1.f, 0.9f, 0.5f), 0.4f * MinigunSpinAlpha);
 		}
 	}
-	else if (PlaceholderBarrel)
+	else if (SpinBarrel)
 	{
-		PlaceholderBarrel->SetVisibility(false);
+		SpinBarrel->SetVisibility(false);
 	}
+	// Hide the other barrel mesh
+	if (BarrelMesh && SpinBarrel != BarrelMesh) BarrelMesh->SetVisibility(false);
+	if (PlaceholderBarrel && SpinBarrel != PlaceholderBarrel) PlaceholderBarrel->SetVisibility(false);
 
 	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).
 	// Skipped while the right hand leaves the grip (bolt / heavy melee wind-up) or when M4 kit owns the gun.

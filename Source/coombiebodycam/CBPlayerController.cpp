@@ -395,7 +395,7 @@ void ACBPlayerController::ShowLevelUp()
 	if (Menu == ECBMenu::End) return;
 	Menu = ECBMenu::LevelUp;
 	Rebuild();
-	SetUiMode(true, true);
+	SetUiMode(true, false); // don't pause game - preserve minigun spin-up, aim state
 }
 
 void ACBPlayerController::ShowEndScreen()

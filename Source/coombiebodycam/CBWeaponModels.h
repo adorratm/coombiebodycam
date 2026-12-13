@@ -17,6 +17,8 @@ struct FCBGunModel
 	uint32 Glow;
 	float GripZ;
 	FVector Muzzle; // web: x right, y up, z barrel (metres)
+	// Barrel axis in the imported mesh: 0=+X, 1=+Y, 2=+Z, negative = flip (e.g. -1 = -Y)
+	int8 BarrelAxis = 0; // default +X
 };
 
 namespace CBWeaponModels

@@ -133,6 +133,8 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category = "COOMBIE|Weapon") float FPArmsScale = 1.24f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> PlaceholderBody;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> PlaceholderBarrel;
+	/** separate rotating barrel for minigun (loaded from sfw_minigun_barrel part) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UStaticMeshComponent> BarrelMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USceneComponent> Muzzle;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<UPointLightComponent> MuzzleFlash;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "COOMBIE") TObjectPtr<USpotLightComponent> Flashlight;
