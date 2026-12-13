@@ -29,3 +29,9 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_flare.glb` — "Flare Gun" by soidev (CC BY 4.0) — https://sketchfab.com/3d-models/ca3695b7ecaf4e35a8b3f2e1ffb84c2c (loose flares removed, barrel levelled)
 - `sfw_nailgun.glb` — "Silent Nail Gun" by kutejnikov (CC BY 4.0) — https://sketchfab.com/3d-models/92469b95a180407e87d2eb7dbc12c6f1
 - `sfw_hk416.glb` — "HK 416 A7 (free download)" by r4m (CC BY 4.0) — https://sketchfab.com/3d-models/a16768f0ffa24737a4fe324a411cfbd9 (loose magazine and rounds removed)
+- `sfw_krinkov.glb` — "Krinkov - AKS-74u" by fdfxd2 (CC BY 4.0) — https://sketchfab.com/3d-models/9f88c016b5524e36850e1961a249dbf1
+- `sfw_scar.glb` — "FN Scar-L Assault Rifle" by Hitansh_3DArtist (CC BY 4.0) — https://sketchfab.com/3d-models/ea1823de59684fd596d9f6726382f948
+- `sfw_g36c.glb` — "H&K G36C SMG" by itsmeskylar (CC BY 4.0) — https://sketchfab.com/3d-models/c47b2d33ed4d4627bc681f5c3f58e272 (straightened, was modelled at an angle)
+- `sfw_aug.glb` — "Steyr AUG A3" by mobzver3d (CC BY 4.0) — https://sketchfab.com/3d-models/62ca412c88a64c0287774496b7f351fc
+- `sfw_m14.glb` — "M14 eBR" by gergilin (CC BY 4.0) — https://sketchfab.com/3d-models/c2f9be5c343242bba8791067768906b9
+- `sfw_g3.glb` — "Hk G3 Rifle / Game ready" by best3deu (CC BY 4.0) — https://sketchfab.com/3d-models/2cd63366353b4e8fbc9eff81b1fe922f (duplicate copy, suppressor/bipod, smoke plane and loose magazine removed)
