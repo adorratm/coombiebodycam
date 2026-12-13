@@ -163,13 +163,15 @@ void ACBVehicleAssist::BuildBody()
 	// ground vehicles were normalised to their real size (metres -> cm on import): keep it
 	const float SizeCm = bHeli ? 1650.f : (bAirKind ? 260.f : B.GetSize().GetMax());
 	const float S = SizeCm / FMath::Max(1.f, B.GetSize().GetMax());
-	ModelExt = B.GetSize() * S;
+	const FRotator Nose(0.f, CBProps::NoseYaw(Name), 0.f);
+	ModelExt = Nose.RotateVector(B.GetSize() * S).GetAbs(); // body frame: X = length, Y = width
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetupAttachment(Body);
 	C->SetStaticMesh(M);
 	C->SetRelativeScale3D(FVector(S));
+	C->SetRelativeRotation(Nose);
 	// aircraft: centred on the actor; ground vehicles: actor = centre of the wheelbase on the road
-	C->SetRelativeLocation(bAirKind ? -B.GetCenter() * S : -FVector(B.GetCenter().X, B.GetCenter().Y, B.Min.Z) * S);
+	C->SetRelativeLocation(Nose.RotateVector(bAirKind ? -B.GetCenter() * S : -FVector(B.GetCenter().X, B.GetCenter().Y, B.Min.Z) * S));
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCastShadow(true);
 	C->RegisterComponent();
@@ -578,12 +580,13 @@ void ACBVehicleAssist::AddAirExtras(float L)
 		Search->SetupAttachment(Body);
 		Search->SetRelativeLocation(FVector(0.30f * L, 0.f, -0.12f * L));
 		Search->SetIntensityUnits(ELightUnits::Candelas);
-		Search->SetIntensity(bActive ? 9000.f : 5000.f);
+		Search->SetIntensity(bActive ? 2200.f : 1400.f);
 		Search->SetOuterConeAngle(9.f);
 		Search->SetInnerConeAngle(5.f);
 		Search->SetAttenuationRadius(9000.f);
 		Search->SetLightColor(FLinearColor(1.f, 0.96f, 0.88f));
 		Search->SetCastShadows(true);
+		Search->SetVolumetricScatteringIntensity(0.25f); // rain fog made the beam a white wall
 		Search->SetAbsolute(false, true, false); // world rotation: aimed by hand
 		Search->RegisterComponent();
 	}

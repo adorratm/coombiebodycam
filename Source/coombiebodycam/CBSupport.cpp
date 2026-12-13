@@ -176,8 +176,10 @@ static bool SupportRealBody(USceneComponent* Vehicle, AActor* Owner, const TCHAR
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
 	C->SetStaticMesh(M);
 	C->SetupAttachment(Vehicle);
+	const FRotator Nose(0.f, CBProps::NoseYaw(Prop), 0.f);
 	C->SetRelativeScale3D(FVector(S));
-	C->SetRelativeLocation(-B.GetCenter() * S);
+	C->SetRelativeRotation(Nose);
+	C->SetRelativeLocation(Nose.RotateVector(-B.GetCenter() * S));
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
 	C->SetCastShadow(true);

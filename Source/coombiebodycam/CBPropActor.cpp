@@ -84,6 +84,14 @@ namespace CBProps
 		}
 	}
 
+	float NoseYaw(const TCHAR* Name)
+	{
+		static const TCHAR* NoseY[] = { TEXT("sf_apache"), TEXT("sf_huey"), TEXT("sf_f16"), TEXT("sf_mrap"), TEXT("sf_technical"), TEXT("sf_minibus"),
+			TEXT("sf_ambulance"), TEXT("sf_firetruck"), TEXT("sf_harvester"), TEXT("sf_bucket_truck") };
+		for (const TCHAR* N : NoseY) if (FCString::Stricmp(N, Name) == 0) return -90.f;
+		return 0.f;
+	}
+
 	UStaticMesh* Load(const TCHAR* Name)
 	{
 		static TMap<FString, UStaticMesh*> Cache;
@@ -186,7 +194,7 @@ void ACBPropActor::AddGlow(const FVector& LocalPos, float Candelas, float Radius
 void ACBPropActor::FlyTo(const FVector& From, const FVector& To, float Duration, float Bank)
 {
 	FlyA = From; FlyB = To; FlyDur = FMath::Max(0.05f, Duration); FlyT = 0.f; FlyBank = Bank;
-	SetActorLocationAndRotation(From, FRotator(0.f, (To - From).Rotation().Yaw, 0.f));
+	SetActorLocationAndRotation(From, FRotator(0.f, (To - From).Rotation().Yaw + FlyYawOffset, 0.f));
 	SetActorTickEnabled(true);
 }
 
@@ -197,7 +205,9 @@ void ACBPropActor::Tick(float DeltaSeconds)
 	FlyT += DeltaSeconds / FlyDur;
 	const float A = FMath::Clamp(FlyT, 0.f, 1.f);
 	const FVector Dir = (FlyB - FlyA).GetSafeNormal();
-	SetActorLocationAndRotation(FMath::Lerp(FlyA, FlyB, A), FRotator(Dir.Rotation().Pitch, Dir.Rotation().Yaw, FlyBank * FMath::Sin(A * PI)));
+	// pitch / bank about the flight path, then turn the model so its nose leads
+	const FQuat Q = FRotator(Dir.Rotation().Pitch, Dir.Rotation().Yaw, FlyBank * FMath::Sin(A * PI)).Quaternion() * FRotator(0.f, FlyYawOffset, 0.f).Quaternion();
+	SetActorLocationAndRotation(FMath::Lerp(FlyA, FlyB, A), Q);
 	if (FlyT >= 1.f) { FlyT = -1.f; SetActorTickEnabled(false); }
 }
 

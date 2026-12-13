@@ -955,6 +955,7 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 			const float Pass = D.Delay + D.Count * 0.12f + 2.5f;
 			if (ACBPropActor* Heli = ACBPropActor::Place(W, TEXT("sf_apache"), A0, 0.f, -1550.f, Pass + 0.1f))
 			{
+				Heli->FlyYawOffset = CBProps::NoseYaw(TEXT("sf_apache"));
 				Heli->FlyTo(A0, A1, Pass, 10.f);
 				Heli->AddGlow(FVector(0.f, 0.f, -150.f), 300.f, 1200.f, FLinearColor(1.f, 0.3f, 0.2f));
 			}

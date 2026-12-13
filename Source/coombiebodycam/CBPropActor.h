@@ -21,6 +21,8 @@ namespace CBProps
 	COOMBIEBODYCAM_API FBox Bounds(const TCHAR* Name);
 	/** put the other parts of Name on Main as child components (same transform) */
 	COOMBIEBODYCAM_API void AddParts(UStaticMeshComponent* Main, const TCHAR* Name);
+	/** yaw that turns the model's nose onto the actor's +X (vehicles/aircraft normalised nose +Z in glTF import with the nose on +Y) */
+	COOMBIEBODYCAM_API float NoseYaw(const TCHAR* Name);
 }
 
 UCLASS(NotPlaceable)
@@ -49,4 +51,7 @@ public:
 private:
 	FVector FlyA = FVector::ZeroVector, FlyB = FVector::ZeroVector;
 	float FlyT = -1.f, FlyDur = 1.f, FlyBank = 0.f;
+public:
+	/** added to the travel heading in FlyTo (model nose not on +X) */
+	float FlyYawOffset = 0.f;
 };
