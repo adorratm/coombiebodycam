@@ -51,3 +51,5 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_vector.glb` — "KRISS VECTOR" by antoniocastro (CC BY 4.0) — https://sketchfab.com/3d-models/79c37c9eedc444d8a146043045e7cf3e
 - `sfw_mac10.glb` — "MAC-10 SMG" by steingames (CC BY 4.0) — https://sketchfab.com/3d-models/6088d10972c247db96297b13f3cccbb1
 - `sfw_barrett.glb` — "low-poly Barrett M82 A1" by DU1701 (CC BY 4.0) — https://sketchfab.com/3d-models/bb0831f237494699b6651da9177d36e4 (loose magazine and cartridges removed)
+- `melee_balyoz.glb` — "Sledgehammer" by dorbekdaw (CC BY 4.0) — https://sketchfab.com/3d-models/ea277f552249463a990466279dcffeaa
+- `melee_katana.glb` — "Katana" by SuperiorOne (CC BY 4.0) — https://sketchfab.com/3d-models/aec45be9d79d4c0885c2ec7fb106fd4b (scabbard removed)

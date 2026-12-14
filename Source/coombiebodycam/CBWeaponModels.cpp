@@ -56,8 +56,8 @@ namespace CBWeaponModels
 		{ TEXT("frag12"), TEXT("sfw_aa12"), 0xffffff, false, 1.00f, 0xff7a2a, 0.000f, FVector(0.0000f, 0.0550f, 0.6200f), 0 },
 		{ TEXT("rail_tufegi"), TEXT("sfw_railgun"), 0xffffff, false, 1.00f, 0x5ee0ff, 0.000f, FVector(0.0000f, 0.0450f, 0.7400f), 0 },
 		{ TEXT("cehennem_m60"), TEXT("sfw_m60"), 0xffffff, false, 1.00f, 0xff6a1a, 0.000f, FVector(0.0000f, 0.0300f, 0.7900f), 0 },
-		{ TEXT("katana"), TEXT("melee_machete"), 0xeef2f6, true, 1.30f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.4513f), 0 },
-		{ TEXT("balyoz"), TEXT("melee_bat"), 0x7a7a7a, true, 1.15f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.6857f), 0 },
+		{ TEXT("katana"), TEXT("melee_katana"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.7970f), 0 },
+		{ TEXT("balyoz"), TEXT("melee_balyoz"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.8000f), 0 },
 	};
 
 	const FCBGunModel* Find(const FString& Variant, bool bMelee, int32 ArchetypeIndex)

@@ -341,6 +341,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.6 | 7. grup: M32 altılı bombaatar (thumper_gl), Kriss Vector (vector). Hâlâ ortak model kullanan: compact_mp (MP7 — indirilen MAC-10 modeli sergi düzeninde dağınık, atlandı), anti_materiel (Barrett — dikey modellenmiş + açık çatal ayak, atlandı). 🧪 | Claude |
 | 2026-12-14 | 21.6 | 8. grup: MAC-10 (compact_mp), Barrett M82A1 (anti_materiel, gez-arpacıklı; yerdeki şarjör/fişekler temizlendi). Artık hiçbir özel silah başka bir silahın modelini paylaşmıyor — yalnız temel aile silahları (rifle/smg/shotgun/sniper/lmg/pistol) kendi temel modelinde. 🧪 | Claude |
 | 2026-12-14 | 21.6 | double_barrel oyunda "Kesik Namlu": çifte modelin namluları (~24 cm) ve dipçiği (tabanca kabzası kalacak şekilde) UV'ler korunarak kesildi. Namlu ucu 0.33 m. 🧪 | Claude |
+| 2026-12-14 | 21.6 | Yakın dövüş: balyoz (artık boyanmış sopa değil) ve katana (kını çıkarıldı, ağzı aşağı) kendi modelinde. **21.6 tamam: tablodaki her silah kendine ait modelde.** 🧪 | Claude |
 
 
 ---
