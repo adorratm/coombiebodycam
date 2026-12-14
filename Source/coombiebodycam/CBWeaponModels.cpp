@@ -20,7 +20,7 @@ namespace CBWeaponModels
 		{ TEXT("vector"), TEXT("sfw_vector"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0050f, 0.3750f), 0 },
 		{ TEXT("thumper_gl"), TEXT("sfw_m32"), 0xffffff, false, 1.00f, 0xffaa33, 0.000f, FVector(0.0000f, 0.0100f, 0.4800f), 0 },
 		{ TEXT("compact_mp"), TEXT("sfw_mac10"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0300f, 0.1850f), 0 },
-		{ TEXT("cryo_smg"), TEXT("sfw_ump"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0600f, 0.5200f), 0 },
+		{ TEXT("cryo_smg"), TEXT("sfw_ump"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0400f, 0.4300f), 0 },
 		{ TEXT("bulldog_pdw"), TEXT("sfw_p90"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2100f), 0 },
 		{ TEXT("toxin_smg"), TEXT("sfw_thompson"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0700f, 0.4250f), 0 },
 		{ TEXT("rifle"), TEXT("rifle_assault_west"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.1168f, 0.3992f), 0 },
@@ -101,7 +101,7 @@ namespace CBWeaponModels
 			{ TEXT("sfw_aug"), 0.040f, 0.165f },              // scope
 			{ TEXT("sfw_m14"), 0.065f, 0.075f },
 			{ TEXT("sfw_g3"), 0.045f, 0.150f },               // scope
-			{ TEXT("sfw_ump"), 0.270f, 0.170f },              // red-dot
+			{ TEXT("sfw_ump"), 0.030f, 0.095f },              // red-dot
 			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
 			{ TEXT("sfw_uzi"), -0.090f, 0.110f },

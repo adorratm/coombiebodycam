@@ -35,7 +35,7 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_aug.glb` — "Steyr AUG A3" by mobzver3d (CC BY 4.0) — https://sketchfab.com/3d-models/62ca412c88a64c0287774496b7f351fc
 - `sfw_m14.glb` — "M14 eBR" by gergilin (CC BY 4.0) — https://sketchfab.com/3d-models/c2f9be5c343242bba8791067768906b9
 - `sfw_g3.glb` — "Hk G3 Rifle / Game ready" by best3deu (CC BY 4.0) — https://sketchfab.com/3d-models/2cd63366353b4e8fbc9eff81b1fe922f (duplicate copy, suppressor/bipod, smoke plane and loose magazine removed)
-- `sfw_ump.glb` — "SMG_H&K UMP" by NanouJune (CC BY 4.0) — https://sketchfab.com/3d-models/3a23df833a0945c2bd1fc13c3c6c7887 (one of the two copies kept)
+- `sfw_ump.glb` — "SMG_H&K UMP" by NanouJune (CC BY 4.0) — https://sketchfab.com/3d-models/3a23df833a0945c2bd1fc13c3c6c7887 (grey copy kept - the other copy is a red skin)
 - `sfw_thompson.glb` — "M1A1 Thompson" by MaX3Dd (CC BY 4.0) — https://sketchfab.com/3d-models/bbeb0c969a084525940c27bbaccb666c (loose cartridge removed)
 - `sfw_skorpion.glb` — "Vz.61 Skorpion" by Maxim_Van_Daele (CC BY 4.0) — https://sketchfab.com/3d-models/403a48e300b944bfbee04b1dda17ff62
 - `sfw_uzi.glb` — "Uzi submachine gun" by emelyarules (CC BY 4.0) — https://sketchfab.com/3d-models/a171fe5e3cf74608a19d1566114ac1ec

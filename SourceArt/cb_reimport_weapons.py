@@ -9,7 +9,7 @@ if _les and _les.is_in_play_in_editor():
     unreal.log_error("[COOMBIE] PIE is running - stop the game, then run this import again")
     raise SystemExit
 
-NAMES = ["sfw_smg_mp7"]
+NAMES = ["sfw_ump"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 tasks = []
 for n in NAMES:
