@@ -49,3 +49,5 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_m60.glb` — "M60 Light Machine Gun" by Badboy17Aiden (CC BY 4.0) — https://sketchfab.com/3d-models/cbf408387dc94a30abe11afb3698ac13 (bipod legs and side ammo box removed)
 - `sfw_m32.glb` — "M32 GREANDE LAUNCHER Low Poly" by aBraM_ (CC BY 4.0) — https://sketchfab.com/3d-models/f583d2be3ca6474cb2c32cb485656d7b
 - `sfw_vector.glb` — "KRISS VECTOR" by antoniocastro (CC BY 4.0) — https://sketchfab.com/3d-models/79c37c9eedc444d8a146043045e7cf3e
+- `sfw_mac10.glb` — "MAC-10 SMG" by steingames (CC BY 4.0) — https://sketchfab.com/3d-models/6088d10972c247db96297b13f3cccbb1
+- `sfw_barrett.glb` — "low-poly Barrett M82 A1" by DU1701 (CC BY 4.0) — https://sketchfab.com/3d-models/bb0831f237494699b6651da9177d36e4 (loose magazine and cartridges removed)

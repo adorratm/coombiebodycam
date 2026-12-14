@@ -339,6 +339,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.6 | 5. grup pompalılar kendi modelinde: çifte (double_barrel), SPAS-12 (mezbaha), Saiga-12 (saiga_auto), AA-12 tamburlu (frag12), M79 (boru_havan, eski kutu modelin yerine). Kalan: thumper_gl → M32, keskin nişancılar, M60, vector/compact_mp. 🧪 | Claude |
 | 2026-12-14 | 21.6 | 6. grup: AWM (hunter_bolt), raylı tüfek (rail_tufegi, eski kutu modelin yerine), M60 tabanca kabzalı (cehennem_m60, artık M249 değil). Barrett adayı kasanın içinde eğik modellenmiş — atlandı, anti_materiel için başka model aranacak. Kalan: anti_materiel, thumper_gl (M32), vector, compact_mp (MAC-10). 🧪 | Claude |
 | 2026-12-14 | 21.6 | 7. grup: M32 altılı bombaatar (thumper_gl), Kriss Vector (vector). Hâlâ ortak model kullanan: compact_mp (MP7 — indirilen MAC-10 modeli sergi düzeninde dağınık, atlandı), anti_materiel (Barrett — dikey modellenmiş + açık çatal ayak, atlandı). 🧪 | Claude |
+| 2026-12-14 | 21.6 | 8. grup: MAC-10 (compact_mp), Barrett M82A1 (anti_materiel, gez-arpacıklı; yerdeki şarjör/fişekler temizlendi). Artık hiçbir özel silah başka bir silahın modelini paylaşmıyor — yalnız temel aile silahları (rifle/smg/shotgun/sniper/lmg/pistol) kendi temel modelinde. 🧪 | Claude |
 
 
 ---

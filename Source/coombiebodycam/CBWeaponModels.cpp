@@ -19,7 +19,7 @@ namespace CBWeaponModels
 		{ TEXT("smg"), TEXT("sfw_smg_mp5"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.4050f), 0 },
 		{ TEXT("vector"), TEXT("sfw_vector"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0050f, 0.3750f), 0 },
 		{ TEXT("thumper_gl"), TEXT("sfw_m32"), 0xffffff, false, 1.00f, 0xffaa33, 0.000f, FVector(0.0000f, 0.0100f, 0.4800f), 0 },
-		{ TEXT("compact_mp"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
+		{ TEXT("compact_mp"), TEXT("sfw_mac10"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0300f, 0.1850f), 0 },
 		{ TEXT("cryo_smg"), TEXT("sfw_ump"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0600f, 0.5200f), 0 },
 		{ TEXT("bulldog_pdw"), TEXT("sfw_p90"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2100f), 0 },
 		{ TEXT("toxin_smg"), TEXT("sfw_thompson"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0700f, 0.4250f), 0 },
@@ -35,7 +35,7 @@ namespace CBWeaponModels
 		{ TEXT("dragons_breath"), TEXT("sfw_shotgun_m4super"), 0xffffff, false, 1.00f, 0xff5a1f, 0.000f, FVector(0.0000f, 0.0650f, 0.7100f), 0 },
 		{ TEXT("sniper"), TEXT("sfw_sniper_hunting"), 0xffffff, false, 1.00f, 0x88eeff, 0.000f, FVector(0.0000f, 0.0500f, 0.8600f), 0 },
 		{ TEXT("hunter_bolt"), TEXT("sfw_awm"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0400f, 0.8700f), 0 },
-		{ TEXT("anti_materiel"), TEXT("sniper_material_west"), 0x8a8f78, true, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0941f, 0.8110f), 0 },
+		{ TEXT("anti_materiel"), TEXT("sfw_barrett"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0450f, 1.0850f), 0 },
 		{ TEXT("lmg"), TEXT("sfw_rpk"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0400f, 0.7450f), 0 },
 		{ TEXT("shredder"), TEXT("sfw_minigun"), 0xffffff, false, 1.00f, 0xffd06a, 0.000f, FVector(0.0000f, -0.0500f, 0.8800f), 0 },
 		{ TEXT("knife"), TEXT("melee_knife"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2894f), 0 },
@@ -115,6 +115,8 @@ namespace CBWeaponModels
 			{ TEXT("sfw_m60"), 0.140f, 0.120f },
 			{ TEXT("sfw_m32"), 0.130f, 0.125f },              // red-dot
 			{ TEXT("sfw_vector"), 0.040f, 0.065f },           // red-dot
+			{ TEXT("sfw_mac10"), -0.010f, 0.060f },
+			{ TEXT("sfw_barrett"), -0.015f, 0.100f },         // iron sights (no scope on this model)
 			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line
