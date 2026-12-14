@@ -3,6 +3,12 @@ Edit NAMES when a weapon glb changes."""
 import os
 import unreal
 
+# importing while Play-In-Editor runs turns the new materials into MaterialInstanceDynamic and nothing saves
+_les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+if _les and _les.is_in_play_in_editor():
+    unreal.log_error("[COOMBIE] PIE is running - stop the game, then run this import again")
+    raise SystemExit
+
 NAMES = ["sfw_smg_mp7"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 tasks = []
