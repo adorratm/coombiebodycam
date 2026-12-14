@@ -36,6 +36,59 @@ void ACBHUD::DrawCentered(const FString& Text, float CenterX, float Y, const FLi
 	DrawShadowed(Text, CenterX - W * 0.5f, Y, Color, Font, Scale);
 }
 
+int32 CBGetOpticOverlay(const ACBCharacter* C, float& OutAlpha); // CBCharacter.cpp (A23.5)
+
+// A23.5: sight picture for optics (the gun + arms are hidden at full ADS)
+static void CBDrawOptic(UCanvas* Canvas, int32 Kind, float Alpha)
+{
+	if (!Canvas || Kind <= 0 || Alpha <= 0.01f) return;
+	const float SX = Canvas->ClipX, SY = Canvas->ClipY, Cx = SX * 0.5f, Cy = SY * 0.5f;
+	const float A = FMath::Clamp(Alpha, 0.f, 1.f);
+	auto Ring = [&](float R0, float R1, const FLinearColor& C, int32 Steps)
+	{
+		FCanvasTriangleItem Tri(FVector2D::ZeroVector, FVector2D::ZeroVector, FVector2D::ZeroVector, GWhiteTexture);
+		Tri.TriangleList.Reset();
+		for (int32 k = 0; k < Steps; ++k)
+		{
+			const float T0 = 2.f * PI * k / Steps, T1 = 2.f * PI * (k + 1) / Steps;
+			const FVector2D I0(Cx + FMath::Cos(T0) * R0, Cy + FMath::Sin(T0) * R0), O0(Cx + FMath::Cos(T0) * R1, Cy + FMath::Sin(T0) * R1);
+			const FVector2D I1(Cx + FMath::Cos(T1) * R0, Cy + FMath::Sin(T1) * R0), O1(Cx + FMath::Cos(T1) * R1, Cy + FMath::Sin(T1) * R1);
+			FCanvasUVTri T; T.V0_Color = T.V1_Color = T.V2_Color = C;
+			T.V0_Pos = I0; T.V1_Pos = O0; T.V2_Pos = O1; Tri.TriangleList.Add(T);
+			T.V0_Pos = I0; T.V1_Pos = O1; T.V2_Pos = I1; Tri.TriangleList.Add(T);
+		}
+		Tri.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tri);
+	};
+	if (Kind == 2)
+	{
+		// scope tube: everything outside the eyepiece black, soft dark rim, fine crosshair with a thicker outer post
+		const float R = SY * 0.44f, Far = FMath::Sqrt(SX * SX + SY * SY);
+		Ring(R, Far, FLinearColor(0.f, 0.f, 0.f, A), 72);
+		Ring(R * 0.9f, R, FLinearColor(0.f, 0.f, 0.f, 0.55f * A), 72);
+		const FLinearColor L(0.02f, 0.02f, 0.02f, 0.9f * A);
+		const float Gap = SY * 0.012f, Thin = FMath::Max(1.f, SY / 900.f), Post = Thin * 4.f;
+		Canvas->K2_DrawLine(FVector2D(Cx - R, Cy), FVector2D(Cx - R * 0.45f, Cy), Post, L);
+		Canvas->K2_DrawLine(FVector2D(Cx + R * 0.45f, Cy), FVector2D(Cx + R, Cy), Post, L);
+		Canvas->K2_DrawLine(FVector2D(Cx, Cy + R * 0.45f), FVector2D(Cx, Cy + R), Post, L);
+		Canvas->K2_DrawLine(FVector2D(Cx - R * 0.45f, Cy), FVector2D(Cx - Gap, Cy), Thin, L);
+		Canvas->K2_DrawLine(FVector2D(Cx + Gap, Cy), FVector2D(Cx + R * 0.45f, Cy), Thin, L);
+		Canvas->K2_DrawLine(FVector2D(Cx, Cy - R * 0.9f), FVector2D(Cx, Cy - Gap), Thin, L);
+		Canvas->K2_DrawLine(FVector2D(Cx, Cy + Gap), FVector2D(Cx, Cy + R * 0.45f), Thin, L);
+		Ring(0.f, FMath::Max(1.5f, SY / 700.f), FLinearColor(0.9f, 0.08f, 0.05f, A), 12); // lit centre dot
+	}
+	else
+	{
+		// reflex / red-dot: thin dark housing ring at the edge of view, lit dot (soft halo) in the middle
+		const float R = SY * 0.36f;
+		Ring(R, R + SY * 0.018f, FLinearColor(0.03f, 0.03f, 0.035f, 0.75f * A), 64);
+		Ring(R - SY * 0.006f, R, FLinearColor(0.2f, 0.25f, 0.3f, 0.18f * A), 64);       // faint glass edge tint
+		const float D = FMath::Max(2.f, SY / 420.f);
+		Ring(0.f, D * 2.4f, FLinearColor(1.f, 0.1f, 0.05f, 0.18f * A), 16);
+		Ring(0.f, D, FLinearColor(1.f, 0.15f, 0.08f, A), 16);
+	}
+}
+
 void ACBHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -57,6 +110,12 @@ void ACBHUD::DrawHUD()
 	ACBCharacter* Player = Cast<ACBCharacter>(GetOwningPawn());
 	ACBGameMode* GM = GetWorld()->GetAuthGameMode<ACBGameMode>();
 	if (GM && GM->IsMenuLevel()) return;
+	if (Player)
+	{
+		float OpticA = 0.f;
+		const int32 OpticK = CBGetOpticOverlay(Player, OpticA);
+		CBDrawOptic(Canvas, OpticK, OpticA);
+	}
 
 	// ---- body camera burn-in (top right) ----
 	const float Pad = 36.f * UI;

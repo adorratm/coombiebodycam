@@ -27,6 +27,28 @@ static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
 struct FCBRecoilState { int32 Burst = 0; float LastShot = -10.f; float Interval = 0.1f; FRotator Accum = FRotator::ZeroRotator; };
 static TMap<const ACBCharacter*, FCBRecoilState> GRecoil;
 
+// A23.5: optics. Model glass is opaque, so at full ADS the gun + arms are hidden and the HUD draws the sight picture
+// instead (scope: black tube vignette + crosshair + real zoom; red-dot / reflex: dot + thin housing ring).
+// 0 = iron sights (gun stays), 1 = red-dot / reflex / holo, 2 = magnified scope
+static TMap<const ACBCharacter*, FString> GWeaponFile;
+struct FCBOpticState { int32 Kind = 0; float Alpha = 0.f; bool bHidden = false; };
+static TMap<const ACBCharacter*, FCBOpticState> GOptic;
+static int32 CBOpticKindFor(const FString& File)
+{
+	static const TCHAR* Scopes[] = { TEXT("sfw_aug"), TEXT("sfw_g3"), TEXT("sfw_awm"), TEXT("sfw_sniper_hunting"), TEXT("sfw_lmg_m249"), TEXT("sfw_g36c") };
+	static const TCHAR* Dots[] = { TEXT("sfw_ump"), TEXT("sfw_aa12"), TEXT("sfw_m32"), TEXT("sfw_vector"), TEXT("sfw_smg_mp7"), TEXT("sfw_p90") };
+	for (const TCHAR* N : Scopes) if (File.Equals(N, ESearchCase::IgnoreCase)) return 2;
+	for (const TCHAR* N : Dots) if (File.Equals(N, ESearchCase::IgnoreCase)) return 1;
+	return 0;
+}
+/** read by the HUD (no header change): which sight picture to draw and how far in (0..1) */
+int32 CBGetOpticOverlay(const ACBCharacter* C, float& OutAlpha)
+{
+	const FCBOpticState* O = GOptic.Find(C);
+	OutAlpha = O ? O->Alpha : 0.f;
+	return O && O->Alpha > 0.01f ? O->Kind : 0;
+}
+
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
 static TAutoConsoleVariable<FString> CVarFPHold(TEXT("cb.fp.Hold"), TEXT(""), TEXT("extra hip-hold offset x,y,z (cm, camera space)"));
@@ -607,6 +629,7 @@ void ACBCharacter::ApplyWeaponMesh()
 	}
 	WeaponMesh->SetStaticMesh(GunMesh);
 	WeaponMesh->EmptyOverrideMaterials();
+	GWeaponFile.FindOrAdd(this) = Model ? FString(Model->File) : FString();
 	// split gun (body + separate magazine): same origin as the whole model, so the layout code below is unchanged
 	bHasMagPart = false;
 	bMagDropped = false;
@@ -2701,8 +2724,24 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		ViewDeltaRot = WRot - FMath::Lerp(HipRot, AdsRot, AimAlpha) - HandGunRot;
 	}
 
-	const float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
+	float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
 		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? FMath::Lerp(BaseFOV, AimFOV, 0.65f) : AimFOV);
+	{
+		// A23.5: switch to the sight picture over the last stretch of the ADS raise
+		FCBOpticState& OS = GOptic.FindOrAdd(this);
+		const FString* WF = GWeaponFile.Find(this);
+		OS.Kind = (!bKitActive && !bDead && WF) ? CBOpticKindFor(*WF) : 0;
+		OS.Alpha = OS.Kind > 0 ? FMath::Clamp((AimAlpha - 0.8f) / 0.18f, 0.f, 1.f) : 0.f;
+		const bool bHide = OS.Alpha > 0.55f;
+		if (bHide != OS.bHidden)
+		{
+			OS.bHidden = bHide;
+			if (WeaponRoot) WeaponRoot->SetHiddenInGame(bHide || bLobbyDormant, true);
+			if (FPArms) FPArms->SetHiddenInGame(bHide);
+		}
+		if (OS.Kind == 2) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.42f, OS.Alpha);      // ~2.5x over the hip view
+		else if (OS.Kind == 1) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.88f, OS.Alpha);
+	}
 	// AimAlpha already drives both gun pose and FOV — keep them on the same interp curve (A10B.1)
 	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f + DashFovPunch
 		- ShotPunch * (Weapon.Archetype == ECBWeaponArchetype::Shotgun ? 2.2f : 1.1f));
