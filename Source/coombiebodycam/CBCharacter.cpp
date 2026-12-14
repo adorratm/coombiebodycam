@@ -23,6 +23,9 @@
 static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
 // no new grab until this time (after every grab, escaped or not) - keeps the latch rare
 static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
+// A23.2: recoil state per character (kept out of the header so Live Coding still works)
+struct FCBRecoilState { int32 Burst = 0; float LastShot = -10.f; float Interval = 0.1f; FRotator Accum = FRotator::ZeroRotator; };
+static TMap<const ACBCharacter*, FCBRecoilState> GRecoil;
 
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
@@ -799,7 +802,22 @@ void ACBCharacter::Shove()
 	const float Now = World->GetTimeSeconds();
 	if (bDead || Now < NextShoveTime) return;
 	// winded: the strike still happens but recovers slower
-	NextShoveTime = Now + (SpendStamina(10.f) ? 0.85f : 1.25f);
+	NextShoveTime = Now + (SpendStamina(10.f) ? 0.7f : 1.15f);
+	// A23.2: step into the strike - a short lunge at the nearest zombie in front so the hit actually lands
+	{
+		const FVector Fwd = (Camera ? Camera->GetForwardVector() : GetActorForwardVector()).GetSafeNormal2D();
+		float BestD = 340.f;
+		bool bTarget = false;
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (It->IsDead()) continue;
+			const FVector To = It->GetActorLocation() - GetActorLocation();
+			const float D = To.Size2D();
+			if (D < BestD && D > 120.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.6f) { BestD = D; bTarget = true; }
+		}
+		if (bTarget && GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround())
+			LaunchCharacter(Fwd * FMath::Clamp((BestD - 110.f) * 3.2f, 200.f, 620.f), true, false);
+	}
 	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.55f, 0.72f);
 	if (BodyAnim && ShoveAnim) BodyAnim->PlayAction(ShoveAnim, 2.4f, true, 0.04f, 0.12f);
 	if (HandAct == ECBHandAct::None || HandAct == ECBHandAct::Melee) StartHandAction(ECBHandAct::Elbow, 0.55f);
@@ -923,7 +941,10 @@ void ACBCharacter::ShoveHit()
 
 	const FVector Origin = GetActorLocation();
 	const FVector Fwd = (Camera ? Camera->GetForwardVector() : GetActorForwardVector()).GetSafeNormal2D();
-	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.55f * BonusDamage;
+	// A23.2: pistol in hand = pistol-whip (sharper, more damage), long gun = buttstroke (more shove)
+	const bool bWhip = Weapon.Archetype == ECBWeaponArchetype::Pistol;
+	const bool bButt = !bWhip && !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Melee;
+	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.55f * BonusDamage * (bWhip ? 1.3f : 1.f);
 	bool bHit = false;
 	TArray<ACBZombie*> HitList;
 	for (TActorIterator<ACBZombie> It(World); It; ++It)
@@ -933,9 +954,19 @@ void ACBCharacter::ShoveHit()
 		// A18.4: longer reach so the elbow / buttstock actually lands
 		const float Reach = 220.f + 35.f * It->GetActorScale3D().X;
 		if (To.Size2D() > Reach || FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < 0.35f) continue;
-		UGameplayStatics::ApplyDamage(*It, Dmg, GetController(), this, UDamageType::StaticClass());
+		// same relative bite on every difficulty / wave: scale by how much this zombie's health was raised from base
+		const float Base = CBData::GetZombieStats(It->GetKind()).Health;
+		const float HpScale = Base > 1.f ? FMath::Clamp(It->Stats.Health / Base, 1.f, 10.f) : 1.f;
+		// finisher: a weakened ordinary zombie goes down for good
+		const bool bFinisher = !It->IsHeavy() && It->GetHealthFraction() < 0.35f;
+		UGameplayStatics::ApplyDamage(*It, bFinisher ? It->Stats.Health * 2.f : Dmg * HpScale, GetController(), this, UDamageType::StaticClass());
+		if (bFinisher)
+		{
+			ACBVfx::BloodFromHit(this, It->GetActorLocation() + FVector(0.f, 0.f, 60.f), Fwd, *It, 1.6f);
+			UCBAudio::Play(this, TEXT("combat/hit_melee"), It->GetActorLocation(), 1.f, 0.7f);
+		}
 		const float Heavy = It->IsBoss() || It->GetKind() == ECBZombieKind::Tank ? 0.35f : 1.f;
-		It->ApplyKnock(To.GetSafeNormal2D() * 900.f * Heavy + FVector(0.f, 0.f, 220.f * Heavy));
+		It->ApplyKnock(To.GetSafeNormal2D() * 900.f * Heavy * (bButt ? 1.25f : 1.f) + FVector(0.f, 0.f, 220.f * Heavy));
 		It->Stagger(Heavy < 1.f ? 0.45f : 0.85f);
 		UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("combat/hit_flesh"), 2), It->GetActorLocation(), 0.95f, 0.8f);
 		ACBVfx::Impact(this, It->GetActorLocation() + FVector(0.f, 0.f, 40.f), -To.GetSafeNormal2D(), true);
@@ -1618,9 +1649,20 @@ void ACBCharacter::FireOnce()
 		HitScan(Start, Dir, Weapon.Range, Weapon.Damage * DmgMul, Weapon.Pierce, Ignore);
 	}
 
-	const float RecoilMul = (bAiming ? 0.65f : 1.f) * (bIsCrouched ? 0.8f : 1.f);
-	const float P = Weapon.RecoilPitch * RecoilMul * FMath::FRandRange(0.8f, 1.2f);
-	const float Y = Weapon.RecoilYaw * RecoilMul * FMath::FRandRange(-1.f, 1.f);
+	// A23.2: recoil with a shape. First shot lighter, sustained fire climbs harder (capped), sideways drift follows a
+	// per-weapon wave instead of pure noise so a spray reads as a pattern the player can learn and pull against.
+	FCBRecoilState& RS = GRecoil.FindOrAdd(this);
+	RS.Interval = 60.f / FMath::Max(60.f, Weapon.RPM);
+	RS.Burst = (Now - RS.LastShot < RS.Interval * 1.8f + 0.06f) ? RS.Burst + 1 : 0;
+	RS.LastShot = Now;
+	const bool bPistolArch = Weapon.Archetype == ECBWeaponArchetype::Pistol;
+	const float FirstShot = RS.Burst == 0 ? (bPistolArch ? 0.85f : 0.7f) : 1.f;
+	const float Climb = 1.f + FMath::Min(RS.Burst, 14) * (Weapon.Archetype == ECBWeaponArchetype::LMG ? 0.025f : 0.045f);
+	const float RecoilMul = (bAiming ? 0.65f : 1.f) * (bIsCrouched ? 0.8f : 1.f) * FirstShot;
+	const float P = Weapon.RecoilPitch * RecoilMul * Climb * FMath::FRandRange(0.9f, 1.1f);
+	const float Seed = (float)(GetTypeHash(Weapon.Variant) % 1000) * 0.0137f;
+	const float Wave = FMath::Sin(RS.Burst * 0.85f + Seed) * 0.65f + FMath::FRandRange(-0.35f, 0.35f);
+	const float Y = Weapon.RecoilYaw * RecoilMul * Wave * (RS.Burst == 0 ? 0.5f : 1.f);
 	// recoil climbs toward the top of the screen even when the camera is canted (leaning): rotate the kick by the roll
 	if (Controller)
 	{
@@ -1628,6 +1670,7 @@ void ACBCharacter::FireOnce()
 		const float CP = P * FMath::Cos(Roll) + Y * FMath::Sin(Roll);
 		const float CY = Y * FMath::Cos(Roll) - P * FMath::Sin(Roll);
 		Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(CP, CY, 0.f));
+		RS.Accum += FRotator(CP, CY, 0.f);
 	}
 	// Pistols: snappy torque. Long guns: heavier muzzle climb + roll.
 	const float Mass = (Weapon.Archetype == ECBWeaponArchetype::Pistol) ? 0.7f
@@ -2461,6 +2504,19 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	const float DebugLean = CVarDebugLean.GetValueOnGameThread();
 	LeanAlpha = FMath::FInterpTo(LeanAlpha, bDead ? 0.f : (DebugLean != 0.f ? DebugLean : LeanTarget), Dt, 8.f);
 	RecoilKick = FMath::RInterpTo(RecoilKick, FRotator::ZeroRotator, Dt, 9.f);
+	// A23.2: once the trigger rests, the sights settle back part of the way (pistols fast, heavy guns slower)
+	if (FCBRecoilState* RS = GRecoil.Find(this))
+	{
+		if (Controller && Now - RS->LastShot > RS->Interval + 0.08f && !RS->Accum.IsNearlyZero(0.01f))
+		{
+			const float Rate = Weapon.Archetype == ECBWeaponArchetype::Pistol ? 13.f : (Weapon.Archetype == ECBWeaponArchetype::LMG ? 6.f : 8.f);
+			const FRotator Step = RS->Accum * (1.f - FMath::Exp(-Dt * Rate));
+			RS->Accum -= Step;
+			Controller->SetControlRotation(Controller->GetControlRotation() - Step * 0.6f);
+		}
+		else if (Now - RS->LastShot <= RS->Interval + 0.08f) { /* still firing */ }
+		if (Now - RS->LastShot > 1.5f) RS->Accum = FRotator::ZeroRotator;
+	}
 	LandDip = FMath::FInterpTo(LandDip, 0.f, Dt, 7.f);
 	HitShake = FMath::FInterpTo(HitShake, 0.f, Dt, 4.f);
 	DamageFlash = FMath::FInterpTo(DamageFlash, 0.f, Dt, 2.2f);
