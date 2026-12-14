@@ -44,3 +44,6 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_saiga12.glb` — "Saiga-12" by 42manako (CC BY 4.0) — https://sketchfab.com/3d-models/2f2cce6204f14a9e8f7812141e8d63a4
 - `sfw_aa12.glb` — "AA-12 Redesign" by Naudaff3D (CC BY 4.0) — https://sketchfab.com/3d-models/c68a127798084ca7b302d6066bc23a25
 - `sfw_m79.glb` — "M79 Grenade Launcher" by denis1.eremin (CC BY 4.0) — https://sketchfab.com/3d-models/f1309916894a45e3ae6eb24f17f728d4
+- `sfw_awm.glb` — "AWM" by erhanmatur (CC BY 4.0) — https://sketchfab.com/3d-models/bacc05ad5c074c9daa3aa7ca02766a6c
+- `sfw_railgun.glb` — "Rail Gun Rifle" by iedalton (CC BY 4.0) — https://sketchfab.com/3d-models/9e4dc746a5fe4adfb945caf37cf1dd78 (outline shell and sling removed)
+- `sfw_m60.glb` — "M60 Light Machine Gun" by Badboy17Aiden (CC BY 4.0) — https://sketchfab.com/3d-models/cbf408387dc94a30abe11afb3698ac13 (bipod legs and side ammo box removed)

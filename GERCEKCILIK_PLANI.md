@@ -337,6 +337,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.9 | **Minigun namlusu hâlâ dönmüyordu**: `CBWeaponModels::LoadPart/LoadMesh` bulunamayan parçayı da (nullptr) önbelleğe alıyordu; parçalar içe aktarılmadan önce oyun açıldığı için `_barrel` editör kapanana kadar 'yok' kaldı, tam model gösterildi. Artık sadece bulunan mesh önbellekte. 🧪 | Claude |
 | 2026-12-14 | 21.6 | 4. grup SMG'ler kendi modelinde: UMP45 (cryo_smg), M1A1 Thompson (toxin_smg), Vz.61 Skorpion (sirt_pompasi), Uzi (nazar_puskurtucu). Kalan ortak: vector, compact_mp (MP7), bulldog/smg (MP5). 🧪 | Claude |
 | 2026-12-14 | 21.6 | 5. grup pompalılar kendi modelinde: çifte (double_barrel), SPAS-12 (mezbaha), Saiga-12 (saiga_auto), AA-12 tamburlu (frag12), M79 (boru_havan, eski kutu modelin yerine). Kalan: thumper_gl → M32, keskin nişancılar, M60, vector/compact_mp. 🧪 | Claude |
+| 2026-12-14 | 21.6 | 6. grup: AWM (hunter_bolt), raylı tüfek (rail_tufegi, eski kutu modelin yerine), M60 tabanca kabzalı (cehennem_m60, artık M249 değil). Barrett adayı kasanın içinde eğik modellenmiş — atlandı, anti_materiel için başka model aranacak. Kalan: anti_materiel, thumper_gl (M32), vector, compact_mp (MAC-10). 🧪 | Claude |
 
 
 ---

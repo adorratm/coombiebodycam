@@ -33,7 +33,7 @@ namespace CBWeaponModels
 		{ TEXT("saiga_auto"), TEXT("sfw_saiga12"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0500f, 0.6950f), 0 },
 		{ TEXT("dragons_breath"), TEXT("sfw_shotgun_m4super"), 0xffffff, false, 1.00f, 0xff5a1f, 0.000f, FVector(0.0000f, 0.0650f, 0.7100f), 0 },
 		{ TEXT("sniper"), TEXT("sfw_sniper_hunting"), 0xffffff, false, 1.00f, 0x88eeff, 0.000f, FVector(0.0000f, 0.0500f, 0.8600f), 0 },
-		{ TEXT("hunter_bolt"), TEXT("sfw_sniper_hunting"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0500f, 0.8600f), 0 },
+		{ TEXT("hunter_bolt"), TEXT("sfw_awm"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0400f, 0.8700f), 0 },
 		{ TEXT("anti_materiel"), TEXT("sniper_material_west"), 0x8a8f78, true, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0941f, 0.8110f), 0 },
 		{ TEXT("lmg"), TEXT("sfw_rpk"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0400f, 0.7450f), 0 },
 		{ TEXT("shredder"), TEXT("sfw_minigun"), 0xffffff, false, 1.00f, 0xffd06a, 0.000f, FVector(0.0000f, -0.0500f, 0.8800f), 0 },
@@ -53,8 +53,8 @@ namespace CBWeaponModels
 		{ TEXT("buzul_bullpup"), TEXT("sfw_aug"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0700f, 0.3900f), 0 },
 		{ TEXT("g3_avci"), TEXT("sfw_g3"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0850f, 0.6250f), 0 },
 		{ TEXT("frag12"), TEXT("sfw_aa12"), 0xffffff, false, 1.00f, 0xff7a2a, 0.000f, FVector(0.0000f, 0.0550f, 0.6200f), 0 },
-		{ TEXT("rail_tufegi"), TEXT("sniper_material_west"), 0x5a6a7a, true, 1.08f, 0x5ee0ff, 0.000f, FVector(0.0000f, 0.0941f, 0.8110f), 0 },
-		{ TEXT("cehennem_m60"), TEXT("sfw_lmg_m249"), 0xffffff, false, 1.00f, 0xff6a1a, 0.000f, FVector(0.0000f, 0.0600f, 0.7200f), 0 },
+		{ TEXT("rail_tufegi"), TEXT("sfw_railgun"), 0xffffff, false, 1.00f, 0x5ee0ff, 0.000f, FVector(0.0000f, 0.0450f, 0.7400f), 0 },
+		{ TEXT("cehennem_m60"), TEXT("sfw_m60"), 0xffffff, false, 1.00f, 0xff6a1a, 0.000f, FVector(0.0000f, 0.0300f, 0.7900f), 0 },
 		{ TEXT("katana"), TEXT("melee_machete"), 0xeef2f6, true, 1.30f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.4513f), 0 },
 		{ TEXT("balyoz"), TEXT("melee_bat"), 0x7a7a7a, true, 1.15f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.6857f), 0 },
 	};
@@ -109,6 +109,9 @@ namespace CBWeaponModels
 			{ TEXT("sfw_saiga12"), 0.095f, 0.095f },
 			{ TEXT("sfw_aa12"), -0.030f, 0.160f },             // red-dot
 			{ TEXT("sfw_m79"), 0.245f, 0.070f },
+			{ TEXT("sfw_awm"), -0.050f, 0.115f },              // scope
+			{ TEXT("sfw_railgun"), 0.100f, 0.100f },
+			{ TEXT("sfw_m60"), 0.140f, 0.120f },
 			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line
