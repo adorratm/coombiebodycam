@@ -336,6 +336,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.9 | **Minigun ucu dönmüyor gibi**: 7200°/s = 60 FPS'te kare başına 120° → 6 namlu (60° aralık) her karede aynı pozda, stroboskopik olarak donuk görünüyordu. Görsel adım kare başına en çok 22° (≈1800°/s). Tetik (sol tık) basılıyken de namlu hızlanıyor; tam hızda ateş. 🧪 | Claude |
 | 2026-12-14 | 21.9 | **Minigun namlusu hâlâ dönmüyordu**: `CBWeaponModels::LoadPart/LoadMesh` bulunamayan parçayı da (nullptr) önbelleğe alıyordu; parçalar içe aktarılmadan önce oyun açıldığı için `_barrel` editör kapanana kadar 'yok' kaldı, tam model gösterildi. Artık sadece bulunan mesh önbellekte. 🧪 | Claude |
 | 2026-12-14 | 21.6 | 4. grup SMG'ler kendi modelinde: UMP45 (cryo_smg), M1A1 Thompson (toxin_smg), Vz.61 Skorpion (sirt_pompasi), Uzi (nazar_puskurtucu). Kalan ortak: vector, compact_mp (MP7), bulldog/smg (MP5). 🧪 | Claude |
+| 2026-12-14 | 21.6 | 5. grup pompalılar kendi modelinde: çifte (double_barrel), SPAS-12 (mezbaha), Saiga-12 (saiga_auto), AA-12 tamburlu (frag12), M79 (boru_havan, eski kutu modelin yerine). Kalan: thumper_gl → M32, keskin nişancılar, M60, vector/compact_mp. 🧪 | Claude |
 
 
 ---

@@ -39,3 +39,8 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_thompson.glb` — "M1A1 Thompson" by MaX3Dd (CC BY 4.0) — https://sketchfab.com/3d-models/bbeb0c969a084525940c27bbaccb666c (loose cartridge removed)
 - `sfw_skorpion.glb` — "Vz.61 Skorpion" by Maxim_Van_Daele (CC BY 4.0) — https://sketchfab.com/3d-models/403a48e300b944bfbee04b1dda17ff62
 - `sfw_uzi.glb` — "Uzi submachine gun" by emelyarules (CC BY 4.0) — https://sketchfab.com/3d-models/a171fe5e3cf74608a19d1566114ac1ec
+- `sfw_double_barrel.glb` — "Double Barrel Shotgun" by Pepego (CC BY 4.0) — https://sketchfab.com/3d-models/04741a40f2224cffafc343b0236d5bbe
+- `sfw_spas12.glb` — "The Franchi SPAS-12" by ecler (CC BY 4.0) — https://sketchfab.com/3d-models/dfb4e1671b5b49e7b8a54cd120fc4d9f (loose shell removed)
+- `sfw_saiga12.glb` — "Saiga-12" by 42manako (CC BY 4.0) — https://sketchfab.com/3d-models/2f2cce6204f14a9e8f7812141e8d63a4
+- `sfw_aa12.glb` — "AA-12 Redesign" by Naudaff3D (CC BY 4.0) — https://sketchfab.com/3d-models/c68a127798084ca7b302d6066bc23a25
+- `sfw_m79.glb` — "M79 Grenade Launcher" by denis1.eremin (CC BY 4.0) — https://sketchfab.com/3d-models/f1309916894a45e3ae6eb24f17f728d4
