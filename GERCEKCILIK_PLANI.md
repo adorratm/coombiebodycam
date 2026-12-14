@@ -343,6 +343,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.6 | double_barrel oyunda "Kesik Namlu": çifte modelin namluları (~24 cm) ve dipçiği (tabanca kabzası kalacak şekilde) UV'ler korunarak kesildi. Namlu ucu 0.33 m. 🧪 | Claude |
 | 2026-12-14 | 21.6 | Yakın dövüş: balyoz (artık boyanmış sopa değil) ve katana (kını çıkarıldı, ağzı aşağı) kendi modelinde. **21.6 tamam: tablodaki her silah kendine ait modelde.** 🧪 | Claude |
 | 2026-12-14 | 21.7 | **MP7 ters duruyordu**: `sfw_smg_mp7.glb` modelin kendisi ters normalize edilmişti (namlu −Z, dipçik +Z; namlu ucu değeri dipçiği gösteriyordu) — 180° çevrildi, namlu (0.085, 0.385), nişangah (-0.05, 0.155), tutuş satırı güncellendi. Tüm modeller tarandı (namlu ucu +Z sınırında mı): başka ters model yok (P90 ve AUG bullpup olduğu için kabza arkası uzun, doğru). Ek güvenlik: lobide gövde ileri yönü kameraya göre doğrulanıyor (ayna adlandırılmış iskelette silah ters tutulmasın). 🧪 | Claude |
+| 2026-12-14 | 21.7 | Lobide karakter sürüklenip döndürülünce bir açıda silah ters dönüyordu: gövde yönünün kameraya göre çevrilmesi (bir önceki ek güvenlik) sırt kameraya döndüğünde tetikleniyordu. Kaldırıldı; yön yine sadece omuzlardan. 🧪 | Claude |
 
 
 ---

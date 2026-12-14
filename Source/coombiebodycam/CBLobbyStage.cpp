@@ -25,22 +25,13 @@
 
 #include "HAL/IConsoleManager.h"
 
-// A21.7: body right/forward from the shoulder bones, checked against the lobby camera. Some operator rigs name their
-// arms mirrored (leftUpperArm on the body's right), which turned the body frame around and held every gun backwards;
-// the operator always faces the camera here, so a forward pointing away from it is flipped (with right).
-static void CBLobbyBodyFrame(const FVector& SL, const FVector& SR, const UCameraComponent* Cam, FVector& OutRight, FVector& OutFwd)
+// Body right/forward from the shoulder bones. (A21.7 briefly flipped this when it pointed away from the lobby
+// camera; that flipped the gun whenever the operator was dragged round past side-on, and the backwards MP7 was
+// really a mis-normalised model - so the frame is the shoulders alone again.)
+static void CBLobbyBodyFrame(const FVector& SL, const FVector& SR, const UCameraComponent* /*Cam*/, FVector& OutRight, FVector& OutFwd)
 {
 	OutRight = (SR - SL).GetSafeNormal2D();
 	OutFwd = FVector::CrossProduct(OutRight, FVector::UpVector).GetSafeNormal();
-	if (Cam)
-	{
-		const FVector ToCam = (Cam->GetComponentLocation() - (SL + SR) * 0.5f).GetSafeNormal2D();
-		if (FVector::DotProduct(OutFwd, ToCam) < -0.1f)
-		{
-			OutFwd = -OutFwd;
-			OutRight = -OutRight;
-		}
-	}
 }
 
 static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT("lobby: three-quarter turn for the armed stance"));
