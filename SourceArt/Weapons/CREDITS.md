@@ -47,3 +47,5 @@ Re-oriented (muzzle +Z, Y up), scaled to real length, origin moved to the pistol
 - `sfw_awm.glb` — "AWM" by erhanmatur (CC BY 4.0) — https://sketchfab.com/3d-models/bacc05ad5c074c9daa3aa7ca02766a6c
 - `sfw_railgun.glb` — "Rail Gun Rifle" by iedalton (CC BY 4.0) — https://sketchfab.com/3d-models/9e4dc746a5fe4adfb945caf37cf1dd78 (outline shell and sling removed)
 - `sfw_m60.glb` — "M60 Light Machine Gun" by Badboy17Aiden (CC BY 4.0) — https://sketchfab.com/3d-models/cbf408387dc94a30abe11afb3698ac13 (bipod legs and side ammo box removed)
+- `sfw_m32.glb` — "M32 GREANDE LAUNCHER Low Poly" by aBraM_ (CC BY 4.0) — https://sketchfab.com/3d-models/f583d2be3ca6474cb2c32cb485656d7b
+- `sfw_vector.glb` — "KRISS VECTOR" by antoniocastro (CC BY 4.0) — https://sketchfab.com/3d-models/79c37c9eedc444d8a146043045e7cf3e
