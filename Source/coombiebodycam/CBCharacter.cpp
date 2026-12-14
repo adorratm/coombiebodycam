@@ -1660,8 +1660,8 @@ void ACBCharacter::FireOnce()
 	const float Climb = 1.f + FMath::Min(RS.Burst, 14) * (Weapon.Archetype == ECBWeaponArchetype::LMG ? 0.025f : 0.045f);
 	const float RecoilMul = (bAiming ? 0.65f : 1.f) * (bIsCrouched ? 0.8f : 1.f) * FirstShot;
 	const float P = Weapon.RecoilPitch * RecoilMul * Climb * FMath::FRandRange(0.9f, 1.1f);
-	const float Seed = (float)(GetTypeHash(Weapon.Variant) % 1000) * 0.0137f;
-	const float Wave = FMath::Sin(RS.Burst * 0.85f + Seed) * 0.65f + FMath::FRandRange(-0.35f, 0.35f);
+	const float RecoilSeed = (float)(GetTypeHash(Weapon.Variant) % 1000) * 0.0137f;
+	const float Wave = FMath::Sin(RS.Burst * 0.85f + RecoilSeed) * 0.65f + FMath::FRandRange(-0.35f, 0.35f);
 	const float Y = Weapon.RecoilYaw * RecoilMul * Wave * (RS.Burst == 0 ? 0.5f : 1.f);
 	// recoil climbs toward the top of the screen even when the camera is canted (leaning): rotate the kick by the roll
 	if (Controller)
