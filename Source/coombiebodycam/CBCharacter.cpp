@@ -2730,7 +2730,8 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		// A23.5: switch to the sight picture over the last stretch of the ADS raise
 		FCBOpticState& OS = GOptic.FindOrAdd(this);
 		const FString* WF = GWeaponFile.Find(this);
-		OS.Kind = (!bKitActive && !bDead && WF) ? CBOpticKindFor(*WF) : 0;
+		// kit operators too: the kit arms hold the same model, so the same sight picture applies (was skipped -> eye stayed on the low rear aperture)
+		OS.Kind = (!bDead && WF) ? CBOpticKindFor(*WF) : 0;
 		OS.Alpha = OS.Kind > 0 ? FMath::Clamp((AimAlpha - 0.8f) / 0.18f, 0.f, 1.f) : 0.f;
 		const bool bHide = OS.Alpha > 0.55f;
 		if (bHide != OS.bHidden)
@@ -2738,6 +2739,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			OS.bHidden = bHide;
 			if (WeaponRoot) WeaponRoot->SetHiddenInGame(bHide || bLobbyDormant, true);
 			if (FPArms) FPArms->SetHiddenInGame(bHide);
+			if (FPKit) FPKit->SetHiddenInGame(bHide);
 		}
 		if (OS.Kind == 2) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.42f, OS.Alpha);      // ~2.5x over the hip view
 		else if (OS.Kind == 1) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.88f, OS.Alpha);

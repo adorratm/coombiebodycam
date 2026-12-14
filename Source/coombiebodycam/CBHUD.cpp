@@ -516,25 +516,11 @@ void ACBHUD::DrawHUD()
 				FVector2D SightPos;
 				const bool bHasRealSight = Model && CBWeaponModels::SightFor(Model->File, SightPos);
 
-				if (bHasRealSight)
+				float OpticA0 = 0.f;
+				if (CBGetOpticOverlay(Player, OpticA0) > 0 || bHasRealSight)
 				{
-					// Real model has iron sights / optic - draw a subtle reticle indicating the sight picture
-					// Small circle at center with gap for front post
-					const float R = 12.f * UI;
-					const FLinearColor C(1.f, 1.f, 0.9f, 0.7f * SightAlpha);
-					DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f * SightAlpha), CX - R - 1.f, CY - R - 1.f, (R * 2.f) + 2.f, (R * 2.f) + 2.f);
-					// Circle outline
-					for (float Ang = 0.f; Ang < 360.f; Ang += 15.f)
-					{
-						const float Rad = FMath::DegreesToRadians(Ang);
-						const float X1 = CX + FMath::Cos(Rad) * (R * 0.7f);
-						const float Y1 = CY + FMath::Sin(Rad) * (R * 0.7f);
-						const float X2 = CX + FMath::Cos(Rad) * R;
-						const float Y2 = CY + FMath::Sin(Rad) * R;
-						DrawLine(X1, Y1, X2, Y2, C, 1.f * UI);
-					}
-					// Front post indicator (small dot at bottom of circle)
-					DrawRect(FLinearColor(1.f, 0.1f, 0.05f, 0.9f * SightAlpha), CX - 1.5f * UI, CY + R * 0.85f, 3.f * UI, 3.f * UI);
+					// A23.5: real iron sights are aligned on the eye and optics get their own sight picture: no extra HUD
+					// reticle on top (it stacked a ring + dot over the gun's own sights - "three reticles")
 				}
 				else
 				{
