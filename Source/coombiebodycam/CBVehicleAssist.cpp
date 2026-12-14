@@ -302,7 +302,7 @@ void ACBVehicleAssist::CrushNearby(float Radius, float Damage)
 		if (FVector::Dist2D(GetActorLocation(), It->GetActorLocation()) > Radius) continue;
 		if (Crushed.Contains(*It)) continue;
 		Crushed.Add(*It);
-		UGameplayStatics::ApplyDamage(*It, Damage, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(*It, Damage * CBAssistScale(*It, Target, bActive), Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
 		It->ApplyKnock(Dir * 700.f + FVector(0.f, 0.f, 220.f));
 		ACBVfx::Burst(this, It->GetActorLocation(), ECBVfxKind::Dust, 70.f, 5);
 	}
@@ -327,7 +327,7 @@ void ACBVehicleAssist::WorkPulse()
 		if (Best)
 		{
 			ACBFx::SpawnBeam(GetWorld(), At - FVector(0.f, 0.f, 40.f), Best->GetActorLocation() + FVector(0.f, 0.f, 40.f), bActive ? 4.f : 2.5f, FLinearColor(1.f, 0.85f, 0.4f), bActive ? 0.15f : 0.08f);
-			UGameplayStatics::ApplyDamage(Best, bActive ? 80.f : 30.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Best, (bActive ? 80.f : 30.f) * CBAssistScale(Best, Target, bActive), Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
 			UCBAudio::Play(this, TEXT("weapons/lmg"), At, bActive ? 0.5f : 0.35f, bActive ? 1.0f : 1.2f);
 		}
 		if (bActive && Caller) Caller->SetRadioSubtitle(TEXT("SALDIRı HELİ"), TEXT("İki helikopter çapraz ateş - hedef kilitlendi"), 2.5f);
@@ -348,7 +348,7 @@ void ACBVehicleAssist::WorkPulse()
 		{
 			// Drone fires guided missile
 			ACBFx::SpawnBeam(GetWorld(), At, Best->GetActorLocation() + FVector(0.f, 0.f, 50.f), 2.f, FLinearColor(1.f, 0.4f, 0.2f), 0.12f);
-			UGameplayStatics::ApplyDamage(Best, bActive ? 120.f : 45.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Best, (bActive ? 120.f : 45.f) * CBAssistScale(Best, Target, bActive), Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
 			UCBAudio::Play(this, TEXT("weapons/rocket"), At, 0.6f, 1.1f);
 			ACBVfx::Burst(this, Best->GetActorLocation(), ECBVfxKind::Fire, 150.f, 12);
 		}
@@ -381,7 +381,7 @@ void ACBVehicleAssist::WorkPulse()
 			if (Z)
 			{
 				ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 140.f), Z->GetActorLocation(), 3.f, FLinearColor(1.f, 0.8f, 0.4f), 0.08f);
-				UGameplayStatics::ApplyDamage(Z, 50.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
+				UGameplayStatics::ApplyDamage(Z, 50.f * CBAssistScale(Z, Target, bActive), Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass());
 			}
 		}
 		UCBAudio::Play(this, TEXT("weapons/rifle"), At, 0.4f, 0.9f);
@@ -413,7 +413,7 @@ void ACBVehicleAssist::WorkPulse()
 			if (Z)
 			{
 				ACBFx::SpawnBeam(GetWorld(), At + FVector(0.f, 0.f, 180.f), Z->GetActorLocation(), 3.f, FLinearColor(1.f, 0.9f, 0.5f), 0.07f);
-				UGameplayStatics::ApplyDamage(Z, 60.f, Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass()); // heavier gun
+				UGameplayStatics::ApplyDamage(Z, 60.f * CBAssistScale(Z, Target, bActive), Caller ? Caller->GetController() : nullptr, this, UDamageType::StaticClass()); // heavier gun
 			}
 		}
 		UCBAudio::Play(this, TEXT("weapons/lmg"), At, 0.5f, 0.7f); // MG sound
@@ -487,6 +487,33 @@ void ACBVehicleAssist::WorkPulse()
 		break;
 	}
 	default: break;
+	}
+}
+
+// A23.1: assist damage scales with how much the zombie's health was scaled from its base (difficulty x wave) so the
+// helicopters / vehicles stay lethal on Kıyamet and late waves; an active (B) call hits 1.5x inside its marked area.
+static float CBAssistScale(const AActor* Victim, const FVector& Mark, bool bActiveCall)
+{
+	const ACBZombie* Z = Cast<ACBZombie>(Victim);
+	if (!Z) return 1.f;
+	const float Base = CBData::GetZombieStats(Z->GetKind()).Health;
+	const float HpScale = Base > 1.f ? FMath::Clamp(Z->Stats.Health / Base, 1.f, 10.f) : 1.f;
+	const float Area = (bActiveCall && FVector::Dist2D(Z->GetActorLocation(), Mark) <= 900.f) ? 1.5f : 1.f;
+	return HpScale * Area;
+}
+
+static void CBAssistRadial(UWorld* W, float Dmg, const FVector& At, float Radius, AActor* Causer, AController* Inst, const FVector& Mark, bool bActiveCall)
+{
+	if (!W) return;
+	for (TActorIterator<ACBZombie> It(W); It; ++It)
+	{
+		ACBZombie* Z = *It;
+		if (!Z || Z->IsDead()) continue;
+		const FVector L = Z->GetActorLocation();
+		const float D = FVector::Dist2D(L, At);
+		if (D > Radius || FMath::Abs(L.Z - At.Z) > 450.f) continue;
+		const float Falloff = FMath::GetMappedRangeValueClamped(FVector2D(Radius * 0.35f, Radius), FVector2D(1.f, 0.6f), D);
+		UGameplayStatics::ApplyDamage(Z, Dmg * Falloff * CBAssistScale(Z, Mark, bActiveCall), Inst, Causer, UDamageType::StaticClass());
 	}
 }
 
@@ -783,9 +810,7 @@ void ACBVehicleAssist::FireCannonRound()
 	ACBVfx::Impact(this, Impact, Normal, false);
 	ACBVfx::Burst(this, Impact, ECBVfxKind::Dust, 90.f, 4);
 	// HEDP: small blast, not a sniper bullet
-	TArray<AActor*> Ignore;
-	if (Caller) Ignore.Add(Caller);
-	UGameplayStatics::ApplyRadialDamage(GetWorld(), bActive ? 70.f : 30.f, Impact, 170.f, UDamageType::StaticClass(), Ignore, this, Caller ? Caller->GetController() : nullptr, true);
+	CBAssistRadial(GetWorld(), bActive ? 70.f : 30.f, Impact, 170.f, this, Caller ? Caller->GetController() : nullptr, Target, bActive);
 	UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("weapons/lmg_far"), 2), Muzzle, 1.4f, 0.55f);
 	if (FMath::FRand() < 0.35f) UCBAudio::Play(this, TEXT("support/explosion"), Impact, 0.25f, 2.2f);
 }
@@ -802,14 +827,14 @@ void ACBVehicleAssist::FireRockets()
 		TWeakObjectPtr<ACBVehicleAssist> Self(this);
 		TWeakObjectPtr<ACBCharacter> Who(Caller);
 		UWorld* W = GetWorld();
-		ACBVfx::Projectile(this, From, To, T, 0.f, ECBProjKind::Missile, [W, To, Self, Who]()
+		const FVector Mark = Target;
+		const bool bAct = bActive;
+		ACBVfx::Projectile(this, From, To, T, 0.f, ECBProjKind::Missile, [W, To, Self, Who, Mark, bAct]()
 		{
 			if (!W) return;
 			ACBVfx::Explosion(W, To, 380.f);
 			UCBAudio::Play(W, TEXT("support/explosion"), To, 1.1f, 1.f);
-			TArray<AActor*> Ignore;
-			if (Who.IsValid()) Ignore.Add(Who.Get());
-			UGameplayStatics::ApplyRadialDamage(W, 220.f, To, 380.f, UDamageType::StaticClass(), Ignore, Self.Get(), Who.IsValid() ? Who->GetController() : nullptr, true);
+			CBAssistRadial(W, 220.f, To, 380.f, Self.Get(), Who.IsValid() ? Who->GetController() : nullptr, Mark, bAct);
 		});
 		UCBAudio::Play(this, TEXT("support/missile"), From, 1.f, 1.05f);
 	}

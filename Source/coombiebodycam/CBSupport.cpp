@@ -346,14 +346,51 @@ void ACBSupport::BuildVehicle()
 	if (Kind == ECBSupportKind::Supply) Vehicle->SetRelativeScale3D(FVector(1.f));
 }
 
+// A23.1: support damage keeps its lethality on every difficulty / wave - it is multiplied by how much this zombie's
+// health was scaled up from its base (Kıyamet x2.6, late waves more), so a bomb that kills a grunt on Normal still
+// kills it on Kıyamet. Inside the marked area (the smoke / red ring the caller pointed at) it hits 1.5x harder.
+static constexpr float CBSupportMarkRadius = 700.f;
+static float CBSupportScale(const ACBZombie* Z, const FVector& Mark, bool bLockedTarget)
+{
+	if (!Z) return 1.f;
+	const float Base = CBData::GetZombieStats(Z->GetKind()).Health;
+	const float HpScale = Base > 1.f ? FMath::Clamp(Z->Stats.Health / Base, 1.f, 10.f) : 1.f;
+	const float Area = FVector::Dist2D(Z->GetActorLocation(), Mark) <= CBSupportMarkRadius ? 1.5f : 1.f;
+	return HpScale * Area * (bLockedTarget ? 1.35f : 1.f);
+}
+
 void ACBSupport::Damage(const FVector& Loc, float Radius, float Amount, ECBStatus Status, float Knock, bool bVisual)
 {
-	if (Caller && Caller->Abilities)
+	if (!Caller || !Caller->Abilities)
 	{
-		const FLinearColor C = Status == ECBStatus::Toxin ? FLinearColor(0.4f, 1.f, 0.2f) : FLinearColor(1.f, 0.5f, 0.15f);
-		Caller->Abilities->Explode(Loc, Radius, Amount, C, Status, 1.f, Knock, bVisual);
+		if (bVisual) ACBVfx::Explosion(this, Loc, Radius);
+		return;
 	}
-	else if (bVisual) ACBVfx::Explosion(this, Loc, Radius);
+	UCBAbilityComponent* A = Caller->Abilities;
+	const FLinearColor C = Status == ECBStatus::Toxin ? FLinearColor(0.4f, 1.f, 0.2f) : FLinearColor(1.f, 0.5f, 0.15f);
+	if (bVisual)
+	{
+		A->ExplodeVisual(Loc, Radius, Amount, C, Status);
+		if (Amount > 0.f) UCBAudio::Play(this, TEXT("support/explosion"), Loc, FMath::Clamp(Radius / 400.f, 0.5f, 1.2f));
+	}
+	TArray<ACBZombie*> Hit;
+	A->GetZombiesInRadius(Loc, Radius, Hit);
+	for (ACBZombie* Z : Hit)
+	{
+		// lethal core, 60 % at the rim (was 50 %)
+		const float Falloff = FMath::GetMappedRangeValueClamped(FVector2D(Radius * 0.35, Radius), FVector2D(1.0, 0.6), (double)FVector::Dist2D(Z->GetActorLocation(), Loc));
+		A->DamageZombie(Z, Amount * Falloff * CBSupportScale(Z, Target, false), Status, Status != ECBStatus::None ? 1.f : 0.f);
+		if (Knock > 0.f)
+		{
+			const FVector KDir = (Z->GetActorLocation() - Loc).GetSafeNormal2D();
+			Z->ApplyKnock(KDir * Knock * 260.f + FVector(0.f, 0.f, 120.f + Knock * 40.f));
+		}
+	}
+	if (const ACBCharacter* H = Caller)
+	{
+		const float D = FVector::Dist(H->GetActorLocation(), Loc);
+		A->Shake(FMath::Clamp(1.2f - D / 3000.f, 0.f, 1.f) * FMath::Clamp(Radius / 400.f, 0.3f, 1.f));
+	}
 }
 
 ACBZombie* ACBSupport::PickTarget(const FVector& Around, float Radius, bool bStrongest) const
@@ -378,7 +415,7 @@ void ACBSupport::Bullet(const FVector& From, ACBZombie* Z, float Amount)
 	const FVector To = Z->GetActorLocation() + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-20.f, 50.f));
 	ACBVfx::Lightning(this, From, To, FLinearColor(3.f, 2.2f, 0.8f), 1.6f);
 	ACBVfx::Impact(this, To, (From - To).GetSafeNormal(), true);
-	if (Caller && Caller->Abilities) Caller->Abilities->DamageZombie(Z, Amount);
+	if (Caller && Caller->Abilities) Caller->Abilities->DamageZombie(Z, Amount * CBSupportScale(Z, Target, true));
 	// misses chew up the ground around them
 	const FVector G = GroundAt(GetWorld(), To + FVector(FMath::FRandRange(-120.f, 120.f), FMath::FRandRange(-120.f, 120.f), 0.f));
 	ACBVfx::Impact(this, G, FVector::UpVector, false);
@@ -448,10 +485,10 @@ void ACBSupport::TickVehicle(float T, float Dt)
 				const FVector To = GroundAt(W, Target + Dir * ((Dropped - 3) * 360.f + 260.f) + FVector::CrossProduct(Dir, FVector::UpVector) * FMath::FRandRange(-160.f, 160.f));
 				++Dropped;
 				TWeakObjectPtr<ACBSupport> Self(this);
-				const float Dmg = 280.f * P;
+				const float Dmg = 340.f * P;
 				ACBVfx::Projectile(this, From, To, 0.95f, 0.f, ECBProjKind::Missile, [Self, To, Dmg]()
 				{
-					if (Self.IsValid()) Self->Damage(To, 430.f, Dmg, ECBStatus::Burn, 2.2f);
+					if (Self.IsValid()) Self->Damage(To, 480.f, Dmg, ECBStatus::Burn, 2.2f);
 				});
 				UCBAudio::Play(this, TEXT("support/whistle"), To, 0.7f, FMath::FRandRange(0.9f, 1.15f));
 			}
@@ -515,7 +552,7 @@ void ACBSupport::TickVehicle(float T, float Dt)
 					ACBZombie* Z = *It;
 					if (!Z || Z->IsDead()) continue;
 					for (const FVector& C : CloudPts)
-						if (FVector::Dist2D(C, Z->GetActorLocation()) < 300.f) { Caller->Abilities->DamageZombie(Z, 24.f * P, ECBStatus::Toxin, 1.f); break; }
+						if (FVector::Dist2D(C, Z->GetActorLocation()) < 300.f) { Caller->Abilities->DamageZombie(Z, 24.f * P * CBSupportScale(Z, Target, false), ECBStatus::Toxin, 1.f); break; }
 				}
 			}
 		}
@@ -625,7 +662,7 @@ void ACBSupport::TickVehicle(float T, float Dt)
 				if (FMath::Abs(FVector::DotProduct(D, Dir)) < 300.f && FMath::Abs(FVector::DotProduct(D, FVector::CrossProduct(Dir, FVector::UpVector))) < 150.f)
 				{
 					Rammed.Add(Z);
-					Caller->Abilities->DamageZombie(Z, 650.f * P);
+					Caller->Abilities->DamageZombie(Z, 650.f * P * CBSupportScale(Z, Target, false));
 					const float Side = FVector::DotProduct(D, FVector::CrossProduct(Dir, FVector::UpVector)) >= 0.f ? 1.f : -1.f;
 					Z->ApplyKnock(Dir * 1100.f + FVector::CrossProduct(Dir, FVector::UpVector) * Side * 500.f + FVector(0.f, 0.f, 520.f));
 					ACBVfx::Burst(this, Z->GetActorLocation(), ECBVfxKind::Blood, 120.f, 10);
@@ -676,7 +713,7 @@ void ACBSupport::TickVehicle(float T, float Dt)
 					const FVector To = Best->GetActorLocation() + FVector(0.f, 0.f, 40.f);
 					ACBVfx::Lightning(this, From, To, FLinearColor(0.5f, 0.8f, 3.f), 4.f);
 					ACBVfx::Burst(this, To, ECBVfxKind::Shock, 80.f, 6);
-					Caller->Abilities->DamageZombie(Best, 110.f * P);
+					Caller->Abilities->DamageZombie(Best, 110.f * P * CBSupportScale(Best, Target, true));
 					Best->Stagger(0.45f);
 					From = To;
 				}
