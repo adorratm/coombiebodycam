@@ -132,8 +132,9 @@ namespace CBWeaponModels
 
 	UStaticMesh* LoadMesh(const TCHAR* File)
 	{
-		static TMap<FString, UStaticMesh*> Cache;
-		if (UStaticMesh** C = Cache.Find(File)) { if (*C) return *C; } // A21.9: misses are not cached
+		// A22.2: weak refs - a weapon re-import in the running editor destroys the old mesh (dangling pointer crash)
+		static TMap<FString, TWeakObjectPtr<UStaticMesh>> Cache;
+		if (TWeakObjectPtr<UStaticMesh>* C = Cache.Find(File); C && C->IsValid()) return C->Get(); // A21.9: misses are not cached
 		UStaticMesh* Found = nullptr;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;
@@ -148,10 +149,10 @@ namespace CBWeaponModels
 
 	UStaticMesh* LoadPart(const TCHAR* File, const TCHAR* Suffix)
 	{
-		static TMap<FString, UStaticMesh*> Cache;
+		static TMap<FString, TWeakObjectPtr<UStaticMesh>> Cache; // A22.2: weak (re-import safe)
 		const FString Key = FString(File) + Suffix;
 		// A21.9: only hits are cached - a cached miss outlived a later import (minigun _barrel stayed 'missing' until restart)
-		if (UStaticMesh** C = Cache.Find(Key)) { if (*C) return *C; }
+		if (TWeakObjectPtr<UStaticMesh>* C = Cache.Find(Key); C && C->IsValid()) return C->Get();
 		UStaticMesh* Found = nullptr;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;

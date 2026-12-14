@@ -19,8 +19,19 @@ namespace CBProps
 
 	const TArray<UStaticMesh*>& LoadAll(const TCHAR* Name)
 	{
+		// A22.2: the cache also keeps weak refs - a re-import in the running editor destroys the old meshes, and the
+		// raw pointers left behind crashed Bounds() the next time a vehicle was called. Any dead entry = reload.
 		static TMap<FString, TArray<UStaticMesh*>> Cache;
-		if (const TArray<UStaticMesh*>* C = Cache.Find(Name)) return *C;
+		static TMap<FString, TArray<TWeakObjectPtr<UStaticMesh>>> Alive;
+		if (const TArray<UStaticMesh*>* C = Cache.Find(Name))
+		{
+			bool bOk = true;
+			if (const TArray<TWeakObjectPtr<UStaticMesh>>* W = Alive.Find(Name))
+				for (const TWeakObjectPtr<UStaticMesh>& P : *W) if (!P.IsValid()) { bOk = false; break; }
+			if (bOk) return *C;
+			Cache.Remove(Name);
+			Alive.Remove(Name);
+		}
 		TArray<UStaticMesh*> All;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;
@@ -34,6 +45,8 @@ namespace CBProps
 			if (RA != RB) return !RA;
 			return A.GetBoundingBox().GetSize().Size() > B.GetBoundingBox().GetSize().Size();
 		});
+		TArray<TWeakObjectPtr<UStaticMesh>>& W = Alive.Add(Name);
+		for (UStaticMesh* M : All) W.Add(M);
 		return Cache.Add(Name, All);
 	}
 
@@ -119,8 +132,8 @@ namespace CBProps
 
 	UStaticMesh* Load(const TCHAR* Name)
 	{
-		static TMap<FString, UStaticMesh*> Cache;
-		if (UStaticMesh** C = Cache.Find(Name)) return *C;
+		static TMap<FString, TWeakObjectPtr<UStaticMesh>> Cache;
+		if (TWeakObjectPtr<UStaticMesh>* C = Cache.Find(Name); C && C->IsValid()) return C->Get();
 		UStaticMesh* Found = nullptr;
 		IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 		TArray<FAssetData> Assets;
@@ -137,7 +150,7 @@ namespace CBProps
 		}
 		if (Found) Found->AddToRoot();
 		else UE_LOG(LogTemp, Warning, TEXT("COOMBIE: prop %s not imported (run SourceArt/cb_build_world.py)"), Name);
-		Cache.Add(Name, Found);
+		if (Found) Cache.Add(Name, Found);
 		return Found;
 	}
 }
