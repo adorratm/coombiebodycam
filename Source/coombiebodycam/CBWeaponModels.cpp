@@ -19,9 +19,9 @@ namespace CBWeaponModels
 		{ TEXT("smg"), TEXT("sfw_smg_mp5"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.4050f), 0 },
 		{ TEXT("vector"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
 		{ TEXT("compact_mp"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
-		{ TEXT("cryo_smg"), TEXT("sfw_smg_mp5"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0700f, 0.4050f), 0 },
+		{ TEXT("cryo_smg"), TEXT("sfw_ump"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0600f, 0.5200f), 0 },
 		{ TEXT("bulldog_pdw"), TEXT("sfw_p90"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2100f), 0 },
-		{ TEXT("toxin_smg"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
+		{ TEXT("toxin_smg"), TEXT("sfw_thompson"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0700f, 0.4250f), 0 },
 		{ TEXT("rifle"), TEXT("rifle_assault_west"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.1168f, 0.3992f), 0 },
 		{ TEXT("carbine_m4"), TEXT("sfw_hk416"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0500f, 0.5750f), 0 },
 		{ TEXT("ak_ravager"), TEXT("sfw_rifle_ak"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0600f, 0.5100f), 0 },
@@ -41,13 +41,13 @@ namespace CBWeaponModels
 		{ TEXT("bat"), TEXT("melee_bat"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.6857f), 0 },
 		{ TEXT("axe"), TEXT("melee_axe"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.7089f), 0 },
 		{ TEXT("machete"), TEXT("melee_machete"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.4513f), 0 },
-		{ TEXT("sirt_pompasi"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
+		{ TEXT("sirt_pompasi"), TEXT("sfw_skorpion"), 0xffffff, false, 1.00f, 0x9cff2e, 0.000f, FVector(0.0000f, 0.0450f, 0.2100f), 0 },
 		{ TEXT("civi_tabancasi"), TEXT("sfw_nailgun"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0350f, 0.3900f), 0 },
 		{ TEXT("boru_havan"), TEXT("shotgun_pump_west"), 0x8a6a52, true, 1.22f, 0, 0.000f, FVector(0.0000f, 0.0570f, 0.4324f), 0 },
 		{ TEXT("kara_tufek"), TEXT("sfw_pkm"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0450f, 0.8300f), 0 },
 		{ TEXT("sahin_karabina"), TEXT("sfw_g36c"), 0xffffff, false, 1.00f, 0x5ee0ff, 0.000f, FVector(0.0000f, 0.0500f, 0.4250f), 0 },
 		{ TEXT("mezbaha"), TEXT("sfw_shotgun_870"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.7800f), 0 },
-		{ TEXT("nazar_puskurtucu"), TEXT("sfw_smg_mp5"), 0xffffff, false, 1.00f, 0xb26bff, 0.000f, FVector(0.0000f, 0.0700f, 0.4050f), 0 },
+		{ TEXT("nazar_puskurtucu"), TEXT("sfw_uzi"), 0xffffff, false, 1.00f, 0xb26bff, 0.000f, FVector(0.0000f, 0.0800f, 0.3400f), 0 },
 		{ TEXT("altin_kartal"), TEXT("sfw_deagle"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0300f, 0.2100f), 0 },
 		{ TEXT("sok_pdw"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0x5cc8ff, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
 		{ TEXT("buzul_bullpup"), TEXT("sfw_aug"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0700f, 0.3900f), 0 },
@@ -100,6 +100,10 @@ namespace CBWeaponModels
 			{ TEXT("sfw_aug"), 0.040f, 0.165f },              // scope
 			{ TEXT("sfw_m14"), 0.065f, 0.075f },
 			{ TEXT("sfw_g3"), 0.045f, 0.150f },               // scope
+			{ TEXT("sfw_ump"), 0.270f, 0.170f },              // red-dot
+			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
+			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
+			{ TEXT("sfw_uzi"), -0.090f, 0.110f },
 			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line

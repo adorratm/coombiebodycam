@@ -335,6 +335,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-14 | 21.9 | **Minigun'da yanlış şey dönüyordu**: `_barrel` parçası hiç yoktu, kod yedek beyaz silindiri (PlaceholderBarrel) döndürüyordu. M134 modeli ikiye bölündü: `Parts/sfw_minigun_body.glb` + `Parts/sfw_minigun_barrel.glb` (6 namlu, ön kelepçe, rotor; orijin kendi dönüş ekseninde). Namlu demeti `WeaponMesh`'e bağlı, mesh'in namlu ekseninde (+Y = Pitch) dönüyor, hep görünür; silindir yedeği kaldırıldı. 🧪 | Claude |
 | 2026-12-14 | 21.9 | **Minigun ucu dönmüyor gibi**: 7200°/s = 60 FPS'te kare başına 120° → 6 namlu (60° aralık) her karede aynı pozda, stroboskopik olarak donuk görünüyordu. Görsel adım kare başına en çok 22° (≈1800°/s). Tetik (sol tık) basılıyken de namlu hızlanıyor; tam hızda ateş. 🧪 | Claude |
 | 2026-12-14 | 21.9 | **Minigun namlusu hâlâ dönmüyordu**: `CBWeaponModels::LoadPart/LoadMesh` bulunamayan parçayı da (nullptr) önbelleğe alıyordu; parçalar içe aktarılmadan önce oyun açıldığı için `_barrel` editör kapanana kadar 'yok' kaldı, tam model gösterildi. Artık sadece bulunan mesh önbellekte. 🧪 | Claude |
+| 2026-12-14 | 21.6 | 4. grup SMG'ler kendi modelinde: UMP45 (cryo_smg), M1A1 Thompson (toxin_smg), Vz.61 Skorpion (sirt_pompasi), Uzi (nazar_puskurtucu). Kalan ortak: vector, compact_mp (MP7), bulldog/smg (MP5). 🧪 | Claude |
 
 
 ---
