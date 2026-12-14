@@ -490,6 +490,26 @@ void ACBVehicleAssist::WorkPulse()
 	}
 }
 
+// A22.1: roll every split-out wheel (pivots tagged by CBProps::AddParts) by the distance moved along the body's
+// forward. Models are nose +Y / up +Z, so rolling forward turns a wheel negatively about its axle.
+static void CBRollWheels(AActor* Owner, float MovedCm)
+{
+	if (!Owner || FMath::Abs(MovedCm) < 0.01f) return;
+	TArray<USceneComponent*> Comps;
+	Owner->GetComponents(Comps);
+	for (USceneComponent* P : Comps)
+	{
+		if (!P || P->ComponentTags.Num() < 3 || P->ComponentTags[0] != TEXT("cb_wheel")) continue;
+		const FString RT = P->ComponentTags[1].ToString(), AT = P->ComponentTags[2].ToString();
+		const float RLocal = FCString::Atof(*RT.RightChop(5)) * 0.1f;
+		const int32 Axle = FCString::Atoi(*AT.RightChop(5));
+		const float RWorld = RLocal * P->GetComponentScale().GetMax();
+		if (RWorld < 1.f) continue;
+		const FVector Axis = Axle == 1 ? FVector::YAxisVector : (Axle == 2 ? FVector::ZAxisVector : FVector::XAxisVector);
+		P->AddLocalRotation(FQuat(Axis, -MovedCm / RWorld));
+	}
+}
+
 void ACBVehicleAssist::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -517,6 +537,7 @@ void ACBVehicleAssist::Tick(float DeltaSeconds)
 	FVector Next = FMath::VInterpConstantTo(Cur, Goal, DeltaSeconds, Speed);
 	if (Alt < 10.f) Next.Z = GroundNear(Next).Z + 2.f;
 	SetActorLocation(Next);
+	CBRollWheels(this, FVector::DotProduct(Next - Cur, Body->GetForwardVector()));
 	const FVector MoveDir = (Goal - Cur).GetSafeNormal2D();
 	if (!MoveDir.IsNearlyZero()) Body->SetWorldRotation(FMath::RInterpTo(Body->GetComponentRotation(), MoveDir.Rotation(), DeltaSeconds, 4.f));
 

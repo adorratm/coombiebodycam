@@ -2,7 +2,13 @@
 import os
 import unreal
 
-NAMES = ["apache", "huey"]
+# importing while Play-In-Editor runs turns the new materials into MaterialInstanceDynamic and nothing saves
+_les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+if _les and _les.is_in_play_in_editor():
+    unreal.log_error("[COOMBIE] PIE is running - stop the game, then run this import again")
+    raise SystemExit
+
+NAMES = ["mrap", "technical", "minibus", "ambulance", "firetruck", "harvester", "bucket_truck"]
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 eal = unreal.EditorAssetLibrary
 for n in NAMES:
@@ -19,9 +25,9 @@ for n in NAMES:
     unreal.log("[COOMBIE] prop %s -> %s" % (n, list(t.get_editor_property("imported_object_paths"))))
 
 # report bounds (nose axis check: vehicles are normalised nose +Z in glTF)
-for n in NAMES + ["huey"]:
+for n in NAMES:
     for a in unreal.EditorAssetLibrary.list_assets("/Game/CB/Env/Props/sf_" + n, recursive=True):
         m = unreal.EditorAssetLibrary.load_asset(a)
         if isinstance(m, unreal.StaticMesh):
             b = m.get_bounding_box()
-            print("BOUNDS", a, b.min, b.max)
+            print("BOUNDS", a, b.min, b.max, "verts", m.get_num_vertices(0))

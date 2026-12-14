@@ -13,6 +13,9 @@ namespace CBProps
 {
 	// meshes named rotor_main / rotor_tail (split out of helicopter models) spin around their own hub
 	static bool CBPropIsRotor(const UStaticMesh* M) { return M && M->GetName().Contains(TEXT("rotor_"), ESearchCase::IgnoreCase); }
+	// meshes named wheel_N (split out of ground vehicles) roll on their own axle; never the main mesh
+	static bool CBPropIsWheel(const UStaticMesh* M) { return M && M->GetName().StartsWith(TEXT("wheel_"), ESearchCase::IgnoreCase); }
+	static bool CBPropIsSpinner(const UStaticMesh* M) { return CBPropIsRotor(M) || CBPropIsWheel(M); }
 
 	const TArray<UStaticMesh*>& LoadAll(const TCHAR* Name)
 	{
@@ -27,7 +30,7 @@ namespace CBProps
 		// body parts first (biggest first), rotors last so a rotor disc never becomes the main mesh
 		All.Sort([](const UStaticMesh& A, const UStaticMesh& B)
 		{
-			const bool RA = CBPropIsRotor(&A), RB = CBPropIsRotor(&B);
+			const bool RA = CBPropIsSpinner(&A), RB = CBPropIsSpinner(&B);
 			if (RA != RB) return !RA;
 			return A.GetBoundingBox().GetSize().Size() > B.GetBoundingBox().GetSize().Size();
 		});
@@ -76,6 +79,28 @@ namespace CBProps
 				Spin->Activate(true);
 				Spin->SetComponentTickEnabled(true);
 			}
+			else if (CBPropIsWheel(All[i]))
+			{
+				// A22.1: pivot on the wheel centre; the vehicle rolls it by distance travelled (CBProps::RollWheels).
+				// Tags: "cb_wheel", radius in mesh units, axle axis (thinnest side).
+				const FBox WB = All[i]->GetBoundingBox();
+				const FVector Hub = WB.GetCenter(), Ext = WB.GetSize();
+				int32 Axle = 0;
+				if (Ext.Y < Ext.X && Ext.Y <= Ext.Z) Axle = 1;
+				else if (Ext.Z < Ext.X && Ext.Z < Ext.Y) Axle = 2;
+				const float Radius = 0.5f * FMath::Max3(Axle == 0 ? 0.f : Ext.X, Axle == 1 ? 0.f : Ext.Y, Axle == 2 ? 0.f : Ext.Z);
+				USceneComponent* Pivot = NewObject<USceneComponent>(Main->GetOwner());
+				Pivot->SetMobility(EComponentMobility::Movable);
+				Pivot->SetupAttachment(Main);
+				Pivot->SetRelativeLocation(Hub);
+				Pivot->ComponentTags.Add(TEXT("cb_wheel"));
+				Pivot->ComponentTags.Add(FName(*FString::Printf(TEXT("cbwr_%d"), FMath::RoundToInt(Radius * 10.f))));
+				Pivot->ComponentTags.Add(FName(*FString::Printf(TEXT("cbwa_%d"), Axle)));
+				Pivot->RegisterComponent();
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetupAttachment(Pivot);
+				C->SetRelativeLocation(-Hub);
+			}
 			else C->SetupAttachment(Main);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(Main->CastShadow);
@@ -104,7 +129,7 @@ namespace CBProps
 		float Best = -1.f;
 		for (const FAssetData& D : Assets)
 		{
-			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset()); M && !CBPropIsRotor(M))
+			if (UStaticMesh* M = Cast<UStaticMesh>(D.GetAsset()); M && !CBPropIsSpinner(M))
 			{
 				const float S = M->GetBoundingBox().GetSize().Size();
 				if (S > Best) { Best = S; Found = M; }
