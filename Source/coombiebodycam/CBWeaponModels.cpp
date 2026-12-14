@@ -50,7 +50,7 @@ namespace CBWeaponModels
 		{ TEXT("mezbaha"), TEXT("sfw_spas12"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0550f, 0.7300f), 0 },
 		{ TEXT("nazar_puskurtucu"), TEXT("sfw_uzi"), 0xffffff, false, 1.00f, 0xb26bff, 0.000f, FVector(0.0000f, 0.0800f, 0.3400f), 0 },
 		{ TEXT("altin_kartal"), TEXT("sfw_deagle"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0300f, 0.2100f), 0 },
-		{ TEXT("sok_pdw"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0x5cc8ff, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
+		{ TEXT("sok_pdw"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0x5cc8ff, 0.000f, FVector(0.0000f, 0.0850f, 0.3850f), 0 },
 		{ TEXT("buzul_bullpup"), TEXT("sfw_aug"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0700f, 0.3900f), 0 },
 		{ TEXT("g3_avci"), TEXT("sfw_g3"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0850f, 0.6250f), 0 },
 		{ TEXT("frag12"), TEXT("sfw_aa12"), 0xffffff, false, 1.00f, 0xff7a2a, 0.000f, FVector(0.0000f, 0.0550f, 0.6200f), 0 },
@@ -83,7 +83,7 @@ namespace CBWeaponModels
 		static const FSight Sights[] = {
 			{ TEXT("sfw_pistol_m9"), 0.000f, 0.087f },        // rear notch
 			{ TEXT("sfw_smg_mp5"), -0.020f, 0.125f },         // drum diopter
-			{ TEXT("sfw_smg_mp7"), -0.180f, 0.165f },         // flip-up rear sight
+			{ TEXT("sfw_smg_mp7"), -0.050f, 0.155f },         // flip-up rear sight
 			{ TEXT("sfw_rpk"), 0.185f, 0.078f },              // AK tangent rear notch
 			{ TEXT("sfw_pkm"), 0.240f, 0.080f },
 			{ TEXT("sfw_minigun"), 0.110f, 0.030f },          // over the receiver (no sights)

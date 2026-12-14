@@ -24,6 +24,25 @@
 #include "UObject/ConstructorHelpers.h"
 
 #include "HAL/IConsoleManager.h"
+
+// A21.7: body right/forward from the shoulder bones, checked against the lobby camera. Some operator rigs name their
+// arms mirrored (leftUpperArm on the body's right), which turned the body frame around and held every gun backwards;
+// the operator always faces the camera here, so a forward pointing away from it is flipped (with right).
+static void CBLobbyBodyFrame(const FVector& SL, const FVector& SR, const UCameraComponent* Cam, FVector& OutRight, FVector& OutFwd)
+{
+	OutRight = (SR - SL).GetSafeNormal2D();
+	OutFwd = FVector::CrossProduct(OutRight, FVector::UpVector).GetSafeNormal();
+	if (Cam)
+	{
+		const FVector ToCam = (Cam->GetComponentLocation() - (SL + SR) * 0.5f).GetSafeNormal2D();
+		if (FVector::DotProduct(OutFwd, ToCam) < -0.1f)
+		{
+			OutFwd = -OutFwd;
+			OutRight = -OutRight;
+		}
+	}
+}
+
 static TAutoConsoleVariable<float> CVarLobbyYaw(TEXT("cb.lobby.Yaw"), 22.f, TEXT("lobby: three-quarter turn for the armed stance"));
 static TAutoConsoleVariable<float> CVarLobbyElbowDown(TEXT("cb.lobby.ElbowDown"), 55.f, TEXT("lobby: how far the support elbow pole drops"));
 static TAutoConsoleVariable<float> CVarLobbyRElbowDown(TEXT("cb.lobby.RElbowDown"), 55.f, TEXT("lobby: firing elbow pole drop"));
@@ -785,8 +804,8 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	const FVector SR = bLyraHold ? Model->GetBoneLocation(TEXT("rightUpperArm"), EBoneSpaces::WorldSpace)
 		: Comp.TransformPosition(FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, RI).GetLocation());
 	const FVector Up = FVector::UpVector;
-	const FVector Right = (SR - SL).GetSafeNormal2D();
-	const FVector Fwd = FVector::CrossProduct(Right, Up).GetSafeNormal();
+	FVector Right, Fwd;
+	CBLobbyBodyFrame(SL, SR, Camera, Right, Fwd);
 	const float Span = FMath::Max(20.f, FVector::Dist(SL, SR));
 	const float T = GetWorld()->GetRealTimeSeconds();
 	const FVector Breath = Up * FMath::Sin(T * 1.6f) * 0.6f;
@@ -1091,8 +1110,8 @@ bool ACBLobbyStage::LobbyLyraGunRoot(FTransform& Out) const
 	// body forward from the live shoulders (same convention as the procedural hold)
 	const FVector SL = Model->GetBoneLocation(TEXT("leftUpperArm"), EBoneSpaces::WorldSpace);
 	const FVector SR = Model->GetBoneLocation(TEXT("rightUpperArm"), EBoneSpaces::WorldSpace);
-	const FVector BodyRight = (SR - SL).GetSafeNormal2D();
-	const FVector BodyFwd = FVector::CrossProduct(BodyRight, FVector::UpVector).GetSafeNormal();
+	FVector BodyRight, BodyFwd;
+	CBLobbyBodyFrame(SL, SR, Camera, BodyRight, BodyFwd);
 	const FVector HandLine = (Wl - Wr).GetSafeNormal();
 	const FVector Forearm = (Wr - We).GetSafeNormal();
 	// mostly where the chest points, steered by the authored hands, muzzle a little low (ready carry)
