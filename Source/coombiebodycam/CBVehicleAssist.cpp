@@ -20,6 +20,54 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
+// A23.1: assist damage scales with how much the zombie's health was scaled from its base (difficulty x wave) so the
+// helicopters / vehicles stay lethal on Kıyamet and late waves; an active (B) call hits 1.5x inside its marked area.
+static float CBAssistScale(const AActor* Victim, const FVector& Mark, bool bActiveCall)
+{
+	const ACBZombie* Z = Cast<ACBZombie>(Victim);
+	if (!Z) return 1.f;
+	const float Base = CBData::GetZombieStats(Z->GetKind()).Health;
+	const float HpScale = Base > 1.f ? FMath::Clamp(Z->Stats.Health / Base, 1.f, 10.f) : 1.f;
+	const float Area = (bActiveCall && FVector::Dist2D(Z->GetActorLocation(), Mark) <= 900.f) ? 1.5f : 1.f;
+	return HpScale * Area;
+}
+
+static void CBAssistRadial(UWorld* W, float Dmg, const FVector& At, float Radius, AActor* Causer, AController* Inst, const FVector& Mark, bool bActiveCall)
+{
+	if (!W) return;
+	for (TActorIterator<ACBZombie> It(W); It; ++It)
+	{
+		ACBZombie* Z = *It;
+		if (!Z || Z->IsDead()) continue;
+		const FVector L = Z->GetActorLocation();
+		const float D = FVector::Dist2D(L, At);
+		if (D > Radius || FMath::Abs(L.Z - At.Z) > 450.f) continue;
+		const float Falloff = FMath::GetMappedRangeValueClamped(FVector2D(Radius * 0.35f, Radius), FVector2D(1.f, 0.6f), D);
+		UGameplayStatics::ApplyDamage(Z, Dmg * Falloff * CBAssistScale(Z, Mark, bActiveCall), Inst, Causer, UDamageType::StaticClass());
+	}
+}
+
+// A22.1: roll every split-out wheel (pivots tagged by CBProps::AddParts) by the distance moved along the body's
+// forward. Models are nose +Y / up +Z, so rolling forward turns a wheel negatively about its axle.
+static void CBRollWheels(AActor* Owner, float MovedCm)
+{
+	if (!Owner || FMath::Abs(MovedCm) < 0.01f) return;
+	TArray<USceneComponent*> Comps;
+	Owner->GetComponents(Comps);
+	for (USceneComponent* P : Comps)
+	{
+		if (!P || P->ComponentTags.Num() < 3 || P->ComponentTags[0] != TEXT("cb_wheel")) continue;
+		const FString RT = P->ComponentTags[1].ToString(), AT = P->ComponentTags[2].ToString();
+		const float RLocal = FCString::Atof(*RT.RightChop(5)) * 0.1f;
+		const int32 Axle = FCString::Atoi(*AT.RightChop(5));
+		const float RWorld = RLocal * P->GetComponentScale().GetMax();
+		if (RWorld < 1.f) continue;
+		const FVector Axis = Axle == 1 ? FVector::YAxisVector : (Axle == 2 ? FVector::ZAxisVector : FVector::XAxisVector);
+		P->AddLocalRotation(FQuat(Axis, -MovedCm / RWorld));
+	}
+}
+
+
 static UStaticMesh* VA_Shape(const TCHAR* N)
 {
 	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), N, N));
@@ -487,53 +535,6 @@ void ACBVehicleAssist::WorkPulse()
 		break;
 	}
 	default: break;
-	}
-}
-
-// A23.1: assist damage scales with how much the zombie's health was scaled from its base (difficulty x wave) so the
-// helicopters / vehicles stay lethal on Kıyamet and late waves; an active (B) call hits 1.5x inside its marked area.
-static float CBAssistScale(const AActor* Victim, const FVector& Mark, bool bActiveCall)
-{
-	const ACBZombie* Z = Cast<ACBZombie>(Victim);
-	if (!Z) return 1.f;
-	const float Base = CBData::GetZombieStats(Z->GetKind()).Health;
-	const float HpScale = Base > 1.f ? FMath::Clamp(Z->Stats.Health / Base, 1.f, 10.f) : 1.f;
-	const float Area = (bActiveCall && FVector::Dist2D(Z->GetActorLocation(), Mark) <= 900.f) ? 1.5f : 1.f;
-	return HpScale * Area;
-}
-
-static void CBAssistRadial(UWorld* W, float Dmg, const FVector& At, float Radius, AActor* Causer, AController* Inst, const FVector& Mark, bool bActiveCall)
-{
-	if (!W) return;
-	for (TActorIterator<ACBZombie> It(W); It; ++It)
-	{
-		ACBZombie* Z = *It;
-		if (!Z || Z->IsDead()) continue;
-		const FVector L = Z->GetActorLocation();
-		const float D = FVector::Dist2D(L, At);
-		if (D > Radius || FMath::Abs(L.Z - At.Z) > 450.f) continue;
-		const float Falloff = FMath::GetMappedRangeValueClamped(FVector2D(Radius * 0.35f, Radius), FVector2D(1.f, 0.6f), D);
-		UGameplayStatics::ApplyDamage(Z, Dmg * Falloff * CBAssistScale(Z, Mark, bActiveCall), Inst, Causer, UDamageType::StaticClass());
-	}
-}
-
-// A22.1: roll every split-out wheel (pivots tagged by CBProps::AddParts) by the distance moved along the body's
-// forward. Models are nose +Y / up +Z, so rolling forward turns a wheel negatively about its axle.
-static void CBRollWheels(AActor* Owner, float MovedCm)
-{
-	if (!Owner || FMath::Abs(MovedCm) < 0.01f) return;
-	TArray<USceneComponent*> Comps;
-	Owner->GetComponents(Comps);
-	for (USceneComponent* P : Comps)
-	{
-		if (!P || P->ComponentTags.Num() < 3 || P->ComponentTags[0] != TEXT("cb_wheel")) continue;
-		const FString RT = P->ComponentTags[1].ToString(), AT = P->ComponentTags[2].ToString();
-		const float RLocal = FCString::Atof(*RT.RightChop(5)) * 0.1f;
-		const int32 Axle = FCString::Atoi(*AT.RightChop(5));
-		const float RWorld = RLocal * P->GetComponentScale().GetMax();
-		if (RWorld < 1.f) continue;
-		const FVector Axis = Axle == 1 ? FVector::YAxisVector : (Axle == 2 ? FVector::ZAxisVector : FVector::XAxisVector);
-		P->AddLocalRotation(FQuat(Axis, -MovedCm / RWorld));
 	}
 }
 
