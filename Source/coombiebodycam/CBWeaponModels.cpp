@@ -30,7 +30,7 @@ namespace CBWeaponModels
 		{ TEXT("dmr_burst"), TEXT("sfw_m14"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0550f, 0.7350f), 0 },
 		{ TEXT("inferno_ar"), TEXT("sfw_scar"), 0xffffff, false, 1.00f, 0xff6a1a, 0.000f, FVector(0.0000f, 0.0450f, 0.5550f), 0 },
 		{ TEXT("shotgun"), TEXT("sfw_shotgun_870"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.7800f), 0 },
-		{ TEXT("double_barrel"), TEXT("sfw_double_barrel"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0600f, 0.7200f), 0 },
+		{ TEXT("double_barrel"), TEXT("sfw_double_barrel"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0600f, 0.3300f), 0 },
 		{ TEXT("saiga_auto"), TEXT("sfw_saiga12"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0500f, 0.6950f), 0 },
 		{ TEXT("dragons_breath"), TEXT("sfw_shotgun_m4super"), 0xffffff, false, 1.00f, 0xff5a1f, 0.000f, FVector(0.0000f, 0.0650f, 0.7100f), 0 },
 		{ TEXT("sniper"), TEXT("sfw_sniper_hunting"), 0xffffff, false, 1.00f, 0x88eeff, 0.000f, FVector(0.0000f, 0.0500f, 0.8600f), 0 },
