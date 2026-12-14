@@ -17,7 +17,8 @@ namespace CBWeaponModels
 		{ TEXT("flare"), TEXT("sfw_flare"), 0xffffff, false, 1.00f, 0xff6a1a, 0.000f, FVector(0.0000f, 0.0300f, 0.2000f), 0 },
 		{ TEXT("arc_pistol"), TEXT("sfw_m1911"), 0xffffff, false, 1.00f, 0x5cc8ff, 0.000f, FVector(0.0000f, 0.0200f, 0.1730f), 0 },
 		{ TEXT("smg"), TEXT("sfw_smg_mp5"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.4050f), 0 },
-		{ TEXT("vector"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
+		{ TEXT("vector"), TEXT("sfw_vector"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0050f, 0.3750f), 0 },
+		{ TEXT("thumper_gl"), TEXT("sfw_m32"), 0xffffff, false, 1.00f, 0xffaa33, 0.000f, FVector(0.0000f, 0.0100f, 0.4800f), 0 },
 		{ TEXT("compact_mp"), TEXT("sfw_smg_mp7"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0700f, 0.2700f), 0 },
 		{ TEXT("cryo_smg"), TEXT("sfw_ump"), 0xffffff, false, 1.00f, 0x7fe0ff, 0.000f, FVector(0.0000f, 0.0600f, 0.5200f), 0 },
 		{ TEXT("bulldog_pdw"), TEXT("sfw_p90"), 0xffffff, false, 1.00f, 0, 0.000f, FVector(0.0000f, 0.0000f, 0.2100f), 0 },
@@ -112,6 +113,8 @@ namespace CBWeaponModels
 			{ TEXT("sfw_awm"), -0.050f, 0.115f },              // scope
 			{ TEXT("sfw_railgun"), 0.100f, 0.100f },
 			{ TEXT("sfw_m60"), 0.140f, 0.120f },
+			{ TEXT("sfw_m32"), 0.130f, 0.125f },              // red-dot
+			{ TEXT("sfw_vector"), 0.040f, 0.065f },           // red-dot
 			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.075f },      // rib / bead line
