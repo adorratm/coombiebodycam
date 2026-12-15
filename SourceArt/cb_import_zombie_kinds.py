@@ -17,6 +17,9 @@ SRC = os.path.join(PROJECT, "SourceArt", "Mixamo", "Kinds")
 DEST = "/Game/CB/Zombies/Kinds"
 eal = unreal.EditorAssetLibrary
 log = []
+# bodies with extra bones (cape, gear) the common skeleton lacks: own skeleton, made compatible both ways.
+# Re-imported from scratch when the existing asset still sits on the common skeleton.
+OWN = {"Shaman", "Soldier", "Splitter"}
 
 base_mesh = unreal.load_asset("/Game/CB/Zombies/Copzombie_L_Actisdato/Copzombie_L_Actisdato")
 base_skel = base_mesh.get_editor_property("skeleton")
@@ -61,9 +64,14 @@ try:
         kind = os.path.splitext(f)[0]
         dest = DEST + "/" + kind
         if eal.does_asset_exist(dest + "/" + kind):
-            log.append("%s exists" % kind)
-            continue
-        mesh = run(os.path.join(SRC, f), dest, kind, base_skel)
+            old = unreal.load_asset(dest + "/" + kind)
+            if kind in OWN and old is not None and old.get_editor_property("skeleton") == base_skel:
+                old = None
+                eal.delete_directory(dest)
+            else:
+                log.append("%s exists" % kind)
+                continue
+        mesh = None if kind in OWN else run(os.path.join(SRC, f), dest, kind, base_skel)
         shared = mesh is not None
         if mesh is None:
             mesh = run(os.path.join(SRC, f), dest, kind, None)
