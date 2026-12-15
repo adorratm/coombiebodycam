@@ -92,9 +92,14 @@ finally:
     unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX True")
 # bone retarget modes (Hips scaled, rest skeleton) on every zombie skeleton incl. the new ones
 unreal.SystemLibrary.execute_console_command(None, "cb.zombie.FixRetarget")
+# load every mesh first (the engine merges bones a mesh needs into its skeleton, e.g. Parasite's jaw),
+# then save every skeleton - saving before a mesh loads leaves the merge unsaved
+_skels = {}
 for p in eal.list_assets("/Game/CB/Zombies", recursive=True):
     a = unreal.load_asset(p)
-    if isinstance(a, unreal.Skeleton):
-        eal.save_loaded_asset(a)
+    if isinstance(a, unreal.SkeletalMesh) and a.get_editor_property("skeleton") is not None:
+        _skels[a.get_editor_property("skeleton").get_path_name()] = a.get_editor_property("skeleton")
+for _s in _skels.values():
+    eal.save_loaded_asset(_s, only_if_is_dirty=False)
 open(os.path.join(PROJECT, "Saved", "zkinds.txt"), "w").write("\n".join(log))
 unreal.log("[COOMBIE] zombie kinds: " + "; ".join(log))
