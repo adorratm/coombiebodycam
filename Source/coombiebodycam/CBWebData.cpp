@@ -94,6 +94,27 @@ namespace CBWeb
 			{ TEXT("hive"), TEXT("Kovan"), 510.0f, 1.450f, 7.0f, 1.250f, 1.60f, 16 },
 			{ TEXT("volt"), TEXT("Voltaj"), 210.0f, 2.600f, 6.0f, 1.000f, 1.15f, 10 },
 			{ TEXT("hooker"), TEXT("\u00C7engelci"), 825.0f, 1.700f, 12.0f, 1.000f, 2.20f, 26 },
+			// A23.4 (id, name, hp, speed, damage, scale, engage m, xp)
+			{ TEXT("leaper"), TEXT("S\u0131\u00E7rayan"), 120.0f, 3.400f, 9.0f, 0.950f, 1.20f, 8 },
+			{ TEXT("armored"), TEXT("Z\u0131rhl\u0131"), 380.0f, 1.900f, 9.0f, 1.150f, 1.60f, 12 },
+			{ TEXT("kamikaze"), TEXT("Canl\u0131 Bomba"), 70.0f, 4.200f, 6.0f, 0.950f, 1.10f, 7 },
+			{ TEXT("regen"), TEXT("Yenilenen"), 260.0f, 2.400f, 7.0f, 1.050f, 1.20f, 10 },
+			{ TEXT("toxtrail"), TEXT("Zehir \u0130zi"), 170.0f, 2.600f, 6.0f, 1.000f, 1.20f, 8 },
+			{ TEXT("frost"), TEXT("Donuk"), 220.0f, 2.200f, 8.0f, 1.050f, 1.30f, 9 },
+			{ TEXT("guardian"), TEXT("Koruyucu"), 300.0f, 1.800f, 6.0f, 1.100f, 1.40f, 14 },
+			{ TEXT("shaman"), TEXT("\u015Eaman"), 180.0f, 2.000f, 5.0f, 1.000f, 1.30f, 14 },
+			{ TEXT("splitter"), TEXT("B\u00F6l\u00FCnen"), 240.0f, 2.400f, 7.0f, 1.150f, 1.30f, 10 },
+			{ TEXT("burrower"), TEXT("Kaz\u0131c\u0131"), 200.0f, 2.600f, 9.0f, 1.000f, 1.30f, 11 },
+			{ TEXT("alpha"), TEXT("Alfa"), 420.0f, 2.900f, 11.0f, 1.250f, 1.50f, 18 },
+			{ TEXT("blinker"), TEXT("Yans\u0131ma"), 140.0f, 2.700f, 8.0f, 0.950f, 1.20f, 10 },
+			{ TEXT("charger"), TEXT("Ko\u00E7"), 520.0f, 2.000f, 14.0f, 1.350f, 1.70f, 18 },
+			{ TEXT("blind"), TEXT("K\u00F6r"), 230.0f, 3.000f, 12.0f, 1.050f, 1.30f, 9 },
+			{ TEXT("sticky"), TEXT("Yap\u0131\u015Fkan"), 210.0f, 2.200f, 6.0f, 1.050f, 1.30f, 9 },
+			{ TEXT("radioactive"), TEXT("Radyoaktif"), 260.0f, 2.100f, 7.0f, 1.050f, 1.30f, 12 },
+			{ TEXT("soldier"), TEXT("Asker"), 240.0f, 2.600f, 9.0f, 1.000f, 1.30f, 11 },
+			{ TEXT("darkener"), TEXT("Karart\u0131c\u0131"), 190.0f, 2.400f, 6.0f, 1.000f, 1.30f, 11 },
+			{ TEXT("giant"), TEXT("Dev"), 1500.0f, 1.400f, 22.0f, 1.900f, 2.60f, 45 },
+			{ TEXT("larva"), TEXT("Larva"), 45.0f, 4.400f, 3.0f, 0.850f, 1.00f, 2 },
 		};
 		return List;
 	}

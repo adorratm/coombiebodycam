@@ -1545,6 +1545,13 @@ void ACBCharacter::UpdateMovementSpeed()
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
+void ACBCharacter::ApplyDarkness(float Amount, float Duration)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	DarknessAmt = FMath::Max(Now < DarknessEnd ? DarknessAmt : 0.f, FMath::Clamp(Amount, 0.f, 1.f));
+	DarknessEnd = FMath::Max(DarknessEnd, Now + Duration);
+}
+
 void ACBCharacter::ApplySlow(float Multiplier, float Duration)
 {
 	SlowMultiplier = FMath::Clamp(Multiplier, 0.2f, 1.f);
@@ -2755,6 +2762,19 @@ void ACBCharacter::UpdateBodycam(float Dt)
 	PP.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
 	PP.VignetteIntensity = 0.6f + DamageFlash * 0.5f + LowHP * 0.3f;
 	PP.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.5f, 0.5f), FMath::Clamp(DamageFlash * 0.7f, 0.f, 1.f));
+	// A23.4: Karartıcı - the world dims and closes in while one is near
+	{
+		const float NowD = GetWorld()->GetTimeSeconds();
+		if (NowD >= DarknessEnd) DarknessAmt = FMath::Max(0.f, DarknessAmt - 0.05f);
+		if (DarknessAmt > 0.01f)
+		{
+			PP.VignetteIntensity += 1.6f * DarknessAmt;
+			PP.SceneColorTint = PP.SceneColorTint * (1.f - 0.7f * DarknessAmt);
+			PP.SceneColorTint.A = 1.f;
+			const float SatD = Sat * (1.f - 0.6f * DarknessAmt);
+			PP.ColorSaturation = FVector4(SatD, SatD, SatD, 1.f);
+		}
+	}
 }
 
 // ------------------------------------------------------------------ first-person arms (CoD-style viewmodel)

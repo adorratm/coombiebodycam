@@ -69,6 +69,7 @@ public:
 	void NotifyZombieKilled(ACBZombie* Zombie);
 	void NotifyPlayerDied(ACBCharacter* Player);
 	void SpawnMinions(const FVector& At, int32 Count, int32 InWave);
+	void SpawnKindMinions(ECBZombieKind K, const FVector& At, int32 Count, int32 InWave, float HpScale);
 	/** XP sample collected (also the infection mode's cure samples) */
 	void AddXpPublic(int32 Amount);
 	void AddCredits(int32 Amount) { CreditsEarned += Amount; }

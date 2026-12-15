@@ -506,6 +506,22 @@ ACBZombie* ACBGameMode::TrySpawnZombie(ECBZombieKind Kind, const FVector* Near, 
 	return Z;
 }
 
+void ACBGameMode::SpawnKindMinions(ECBZombieKind K, const FVector& At, int32 Count, int32 InWave, float HpScale)
+{
+	// A23.4: splitter / larva brood: minions of a given kind (no xp, don't count for the wave)
+	for (int32 i = 0; i < Count && Alive < HardAliveCap; ++i)
+	{
+		const FVector P = At + FVector(FMath::FRandRange(-120.f, 120.f), FMath::FRandRange(-120.f, 120.f), 40.f);
+		const FTransform Xf(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), P);
+		ACBZombie* Z = GetWorld()->SpawnActorDeferred<ACBZombie>(ZombieClass ? ZombieClass.Get() : ACBZombie::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+		if (!Z) continue;
+		Z->InitZombieScaled(K, InWave, HpMul() * HpScale, DmgMul(), SpeedMul());
+		Z->bMinion = true;
+		UGameplayStatics::FinishSpawningActor(Z, Xf);
+		if (IsValid(Z)) ++Alive;
+	}
+}
+
 void ACBGameMode::SpawnMinions(const FVector& At, int32 Count, int32 InWave)
 {
 	for (int32 i = 0; i < Count && Alive < HardAliveCap; ++i)
@@ -557,8 +573,8 @@ void ACBGameMode::NotifyZombieKilled(ACBZombie* Zombie)
 		const ECBZombieKind K = Zombie->GetKind();
 		ECBPickupKind Item = ECBPickupKind::Xp;
 		bool bItem = false;
-		if (K == ECBZombieKind::Boss)      { bItem = true; Item = R < 0.35f ? ECBPickupKind::Armor : (R < 0.7f ? ECBPickupKind::Medkit : ECBPickupKind::Ammo); }
-		else if (K == ECBZombieKind::Tank || K == ECBZombieKind::Riot) { bItem = R < 0.65f; Item = R < 0.22f ? ECBPickupKind::Armor : (R < 0.45f ? ECBPickupKind::Ammo : ECBPickupKind::Scrap); }
+		if (K == ECBZombieKind::Boss || K == ECBZombieKind::Giant)      { bItem = true; Item = R < 0.35f ? ECBPickupKind::Armor : (R < 0.7f ? ECBPickupKind::Medkit : ECBPickupKind::Ammo); }
+		else if (K == ECBZombieKind::Tank || K == ECBZombieKind::Riot || K == ECBZombieKind::Charger || K == ECBZombieKind::Armored || K == ECBZombieKind::Alpha) { bItem = R < 0.65f; Item = R < 0.22f ? ECBPickupKind::Armor : (R < 0.45f ? ECBPickupKind::Ammo : ECBPickupKind::Scrap); }
 		else if (K == ECBZombieKind::Acid || K == ECBZombieKind::Bloater) { bItem = R < 0.55f; Item = R < 0.25f ? ECBPickupKind::Medkit : (R < 0.4f ? ECBPickupKind::Ammo : ECBPickupKind::Scrap); }
 		else { bItem = R < 0.26f; Item = R < 0.13f ? ECBPickupKind::Ammo : (R < 0.17f ? ECBPickupKind::Medkit : ECBPickupKind::Scrap); }
 		if (bItem) ACBPickup::Drop(GetWorld(), At, Item, Item == ECBPickupKind::Scrap ? FMath::RandRange(4, 12) : 1);

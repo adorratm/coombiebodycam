@@ -238,6 +238,9 @@ public:
 	/** B: call this hero's fire support (web support.ts) */
 	void CallSupport();
 	void ApplySlow(float Multiplier, float Duration);
+	/** A23.4: Karartıcı aura - 0..1 darkening of the view for a short time (refreshed while near) */
+	void ApplyDarkness(float Amount, float Duration);
+	float GetLastFireTime() const { return LastFireTime; }
 	void Resupply(float HealFraction);
 	/** Run-time stat modifiers from level-up cards / power-ups */
 	float BonusDamage = 1.f;
@@ -442,6 +445,7 @@ private:
 	bool bFireAfterPump = false;
 	float ReloadEndTime = 0.f;
 	float LastFireTime = -100.f;
+	float DarknessAmt = 0.f, DarknessEnd = 0.f;
 	float MuzzleFlashEndTime = 0.f;
 	float DeathTime = 0.f;
 	float ForwardInput = 0.f;

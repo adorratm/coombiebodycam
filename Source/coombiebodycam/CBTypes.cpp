@@ -146,6 +146,27 @@ namespace CBData
 		case ECBZombieKind::Hive:     S.SpecialCooldown = 9.f; S.Tint = FLinearColor(0.34f, 0.29f, 0.2f); break;
 		case ECBZombieKind::Volt:     S.SpecialCooldown = 6.f; S.Tint = FLinearColor(0.22f, 0.26f, 0.32f); break;
 		case ECBZombieKind::Hooker:   S.SpecialCooldown = 7.f; S.AttackWindup = 0.6f; S.Tint = FLinearColor(0.24f, 0.09f, 0.08f); break;
+		// A23.4 - specials with a cooldown go through TryStartSpecial; auras / trails tick in TickKind
+		case ECBZombieKind::Leaper:      S.SpecialCooldown = 4.f; S.AttackWindup = 0.35f; S.Tint = FLinearColor(0.3f, 0.24f, 0.16f); break;
+		case ECBZombieKind::Armored:     S.Armor = 15.f; S.AttackWindup = 0.6f; S.Tint = FLinearColor(0.26f, 0.27f, 0.28f); break;
+		case ECBZombieKind::Kamikaze:    S.AttackWindup = 0.3f; S.Tint = FLinearColor(0.4f, 0.12f, 0.05f); break;
+		case ECBZombieKind::Regen:       S.Tint = FLinearColor(0.22f, 0.3f, 0.16f); break;
+		case ECBZombieKind::Toxtrail:    S.Tint = FLinearColor(0.2f, 0.34f, 0.12f); break;
+		case ECBZombieKind::Frost:       S.Tint = FLinearColor(0.5f, 0.62f, 0.72f); break;
+		case ECBZombieKind::Guardian:    S.Armor = 10.f; S.Tint = FLinearColor(0.3f, 0.34f, 0.45f); break;
+		case ECBZombieKind::Shaman:      S.SpecialCooldown = 3.f; S.Tint = FLinearColor(0.34f, 0.3f, 0.12f); break;
+		case ECBZombieKind::Splitter:    S.Tint = FLinearColor(0.36f, 0.2f, 0.22f); break;
+		case ECBZombieKind::Burrower:    S.SpecialCooldown = 7.f; S.Tint = FLinearColor(0.32f, 0.25f, 0.17f); break;
+		case ECBZombieKind::Alpha:       S.SpecialCooldown = 10.f; S.AttackWindup = 0.5f; S.Tint = FLinearColor(0.3f, 0.12f, 0.1f); break;
+		case ECBZombieKind::Blinker:     S.SpecialCooldown = 4.f; S.Tint = FLinearColor(0.3f, 0.18f, 0.4f); break;
+		case ECBZombieKind::Charger:     S.SpecialCooldown = 7.f; S.AttackWindup = 0.7f; S.AttackRecover = 1.0f; S.Armor = 25.f; S.Tint = FLinearColor(0.22f, 0.18f, 0.16f); break;
+		case ECBZombieKind::Blind:       S.AttackWindup = 0.4f; S.Tint = FLinearColor(0.42f, 0.4f, 0.38f); break;
+		case ECBZombieKind::Sticky:      S.Tint = FLinearColor(0.4f, 0.38f, 0.12f); break;
+		case ECBZombieKind::Radioactive: S.Tint = FLinearColor(0.3f, 0.5f, 0.1f); break;
+		case ECBZombieKind::Soldier:     S.Armor = 10.f; S.Tint = FLinearColor(0.22f, 0.25f, 0.17f); break;
+		case ECBZombieKind::Darkener:    S.Tint = FLinearColor(0.08f, 0.08f, 0.1f); break;
+		case ECBZombieKind::Giant:       S.SpecialCooldown = 6.f; S.AttackWindup = 0.9f; S.AttackRecover = 1.2f; S.Armor = 30.f; S.Tint = FLinearColor(0.28f, 0.16f, 0.12f); break;
+		case ECBZombieKind::Larva:       S.AttackWindup = 0.25f; S.AttackRecover = 0.4f; S.Tint = FLinearColor(0.45f, 0.4f, 0.3f); break;
 		default: break;
 		}
 		return S;
@@ -359,12 +380,18 @@ namespace CBData
 	ECBZombieKind RollZombieKind(int32 Wave, bool bHorde)
 	{
 		// web zombieKinds.ts pickWaveSpawnKind
-		const float Sp = FMath::Min(0.32f, 0.06f + Wave * 0.035f);
+		// A23.4: specials are a bigger share now that there are 34 kinds, and they unlock by wave
+		const float Sp = FMath::Min(0.45f, 0.08f + Wave * 0.04f);
 		if (Wave >= 2 && FMath::FRand() < Sp)
 		{
-			TArray<ECBZombieKind, TInlineAllocator<10>> Pool = { ECBZombieKind::Stalker, ECBZombieKind::Burner, ECBZombieKind::Volt };
-			if (Wave >= 3) Pool.Append({ ECBZombieKind::Riot, ECBZombieKind::Hive, ECBZombieKind::Stalker, ECBZombieKind::Burner });
-			if (Wave >= 4) Pool.Add(ECBZombieKind::Hooker);
+			TArray<ECBZombieKind, TInlineAllocator<32>> Pool = { ECBZombieKind::Stalker, ECBZombieKind::Burner, ECBZombieKind::Volt,
+				ECBZombieKind::Leaper, ECBZombieKind::Kamikaze, ECBZombieKind::Toxtrail, ECBZombieKind::Blind, ECBZombieKind::Larva, ECBZombieKind::Sticky };
+			if (Wave >= 3) Pool.Append({ ECBZombieKind::Riot, ECBZombieKind::Hive, ECBZombieKind::Stalker, ECBZombieKind::Burner,
+				ECBZombieKind::Armored, ECBZombieKind::Regen, ECBZombieKind::Frost, ECBZombieKind::Splitter, ECBZombieKind::Blinker,
+				ECBZombieKind::Soldier, ECBZombieKind::Darkener });
+			if (Wave >= 4) Pool.Append({ ECBZombieKind::Hooker, ECBZombieKind::Guardian, ECBZombieKind::Shaman, ECBZombieKind::Burrower,
+				ECBZombieKind::Radioactive, ECBZombieKind::Alpha });
+			if (Wave >= 5) Pool.Add(ECBZombieKind::Charger);
 			return Pool[FMath::RandRange(0, Pool.Num() - 1)];
 		}
 		const float R = FMath::FRand();
@@ -385,6 +412,7 @@ namespace CBData
 		if (R < 0.79f) return ECBZombieKind::Screamer;
 		if (R < 0.86f) return ECBZombieKind::Bloater;
 		if (R < 0.96f) return ECBZombieKind::Tank;
+		if (Wave >= 6 && FMath::FRand() < 0.4f) return ECBZombieKind::Giant;
 		return Wave >= 3 ? ECBZombieKind::Boss : ECBZombieKind::Tank;
 	}
 

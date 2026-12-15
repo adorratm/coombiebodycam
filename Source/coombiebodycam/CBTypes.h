@@ -9,6 +9,9 @@ enum class ECBZombieKind : uint8
 {
 	Grunt, Runner, Tank, Acid, Boss, Screamer,
 	Crawler, Bloater, Stalker, Burner, Riot, Hive, Volt, Hooker,
+	// A23.4: 20 more kinds (order must match CBWeb::Zombies())
+	Leaper, Armored, Kamikaze, Regen, Toxtrail, Frost, Guardian, Shaman, Splitter, Burrower,
+	Alpha, Blinker, Charger, Blind, Sticky, Radioactive, Soldier, Darkener, Giant, Larva,
 	Count UMETA(Hidden)
 };
 

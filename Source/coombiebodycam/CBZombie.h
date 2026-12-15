@@ -58,6 +58,10 @@ public:
 	/** Continuous pull (vortex): horizontal velocity towards a point this frame. */
 	void ApplyPull(const FVector& Velocity);
 	bool IsDead() const { return State == ECBZombieState::Dead; }
+	/** A23.4: Alfa's howl - temporary speed multiplier */
+	void ApplySpeedBuff(float Mult, float Duration);
+	/** A23.4: Şaman's heal */
+	void HealBy(float Amount);
 
 	// Optional realistic content. Make a Blueprint child, assign a skeletal zombie mesh + AnimBP, and these hook in.
 	UPROPERTY(EditDefaultsOnly, Category = "COOMBIE|Zombie") TObjectPtr<UAnimMontage> AttackMontage;
@@ -165,6 +169,23 @@ private:
 	float HookEnd = 0.f;
 	float NextShock = 0.f;
 	TWeakObjectPtr<class ACBFx> KindFx;
+	// A23.4 new kinds
+	void OnDeathKind();
+	void KamikazeBurst();
+	void GrenadeDrop();
+	void Emerge();
+	float LastDamageTime = -100.f;
+	float SpeedBuffMult = 1.f, SpeedBuffEnd = 0.f;
+	bool bBurrowed = false;
+	float BurrowEnd = 0.f;
+	bool bCharging = false;
+	bool bChargeRoared = false;
+	float ChargeStart = 0.f, ChargeEnd = 0.f;
+	FVector ChargeDir = FVector::ForwardVector;
+	bool bHelmet = true;
+	float NextAuraTick = 0.f, NextBeep = 0.f, NextPuddle = 0.f, NextPuddleHit = 0.f, NextKindFx = 0.f;
+	/** trail puddles: XYZ = ground point, W = expiry time */
+	TArray<FVector4> Puddles;
 	bool bInitialized = false;
 
 	UPROPERTY() TObjectPtr<UAnimSequenceBase> CurrentAnim;
