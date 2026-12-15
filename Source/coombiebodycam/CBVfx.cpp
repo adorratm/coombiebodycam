@@ -104,6 +104,8 @@ ACBVfx* ACBVfx::Get(const UObject* Ctx)
 
 ACBVfx::FPart& ACBVfx::Add(ELayer L)
 {
+	// A23.3: safety cap per layer (sustained minigun fire into concrete would otherwise pile up chips)
+	if (Parts[L].Num() >= 2500) Parts[L].RemoveAt(0, 250, EAllowShrinking::No);
 	return Parts[L].AddDefaulted_GetRef();
 }
 
@@ -214,6 +216,44 @@ void ACBVfx::Explosion(const UObject* Ctx, const FVector& Loc, float Radius, con
 			P.Spin = FQuat(FMath::VRand(), Rand(0.f, 6.f));
 			P.Stretch = FVector(Rand(0.6f, 1.4f), Rand(0.6f, 1.4f), Rand(0.4f, 1.f));
 		}
+	}
+	// A23.3: the first-frame flash ball, small fires that keep burning on the ground, embers drifting up
+	{
+		FPart& B = V->Add(LGlow);
+		B.Pos = Loc + FVector(0.f, 0.f, R * 0.15f);
+		B.Size = R * 0.85f;
+		B.Growth = R * 1.5f;
+		B.Life = 0.09f;
+		B.C0 = FLinearColor(1.f, 0.9f, 0.7f) * 3.f;
+		B.C1 = FLinearColor(1.f, 0.5f, 0.15f) * 0.5f;
+	}
+	for (int32 i = 0; i < FMath::RoundToInt(4 * S + 2); ++i)
+	{
+		FPart& Fl = V->Add(LFire);
+		const FVector Off = RandDir(0.f) * R * Rand(0.15f, 0.65f);
+		Fl.Pos = FVector(Loc.X + Off.X, Loc.Y + Off.Y, Ground + 12.f);
+		Fl.Vel = FVector(0.f, 0.f, Rand(20.f, 50.f));
+		Fl.Drag = 1.f;
+		Fl.Gravity = -30.f;
+		Fl.Size = Rand(20.f, 45.f) * FMath::Sqrt(S);
+		Fl.Growth = 10.f;
+		Fl.Life = Rand(1.5f, 3.f);
+		Fl.Roll = Rand(0.f, 360.f);
+		Fl.RollVel = Rand(-60.f, 60.f);
+		Fl.C0 = FLinearColor(1.f, 0.7f, 0.3f) * 1.6f;
+		Fl.C1 = FLinearColor(0.6f, 0.15f, 0.03f) * 0.5f;
+	}
+	for (int32 i = 0; i < FMath::RoundToInt(10 * S + 4); ++i)
+	{
+		FPart& Em = V->Add(LGlow);
+		Em.Pos = Loc + RandDir(0.3f) * R * Rand(0.f, 0.5f);
+		Em.Vel = FVector(Rand(-80.f, 80.f), Rand(-80.f, 80.f), Rand(120.f, 320.f));
+		Em.Drag = 0.8f;
+		Em.Gravity = -40.f;
+		Em.Size = Rand(1.2f, 2.6f);
+		Em.Life = Rand(1.8f, 3.8f);
+		Em.C0 = FLinearColor(1.f, 0.6f, 0.2f) * 5.f;
+		Em.C1 = FLinearColor(0.8f, 0.2f, 0.02f) * 0.6f;
 	}
 	Flash(Ctx, Loc + FVector(0.f, 0.f, 60.f), FLinearColor(1.f, 0.6f, 0.3f), 6000.f * S, R * 6.f, 0.45f);
 	if (bScorch) Scorch(Ctx, FVector(Loc.X, Loc.Y, Ground), R * 0.7f);
@@ -442,6 +482,34 @@ void ACBVfx::Impact(const UObject* Ctx, const FVector& Loc, const FVector& Norma
 			P.C1 = FLinearColor(0.15f, 0.f, 0.f);
 			P.Alpha = 0.9f;
 		}
+		// A23.3: a wider, slower mist cloud and droplets that fall to the floor
+		{
+			FPart& M = V->Add(LSmoke);
+			M.Pos = Loc;
+			M.Vel = Normal * Rand(30.f, 70.f);
+			M.Drag = 2.f;
+			M.Gravity = 60.f;
+			M.Size = Rand(24.f, 36.f);
+			M.Growth = 45.f;
+			M.Life = Rand(0.5f, 0.8f);
+			M.Roll = Rand(0.f, 360.f);
+			M.C0 = FLinearColor(0.22f, 0.01f, 0.01f);
+			M.C1 = FLinearColor(0.1f, 0.f, 0.f);
+			M.Alpha = 0.55f;
+		}
+		const float FleshGround = V->GroundAt(Loc);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			FPart& Dr = V->Add(LDebris);
+			Dr.Pos = Loc;
+			Dr.Vel = (Normal + FMath::VRand() * 0.7f).GetSafeNormal() * Rand(150.f, 380.f);
+			Dr.Gravity = 980.f;
+			Dr.Drag = 0.6f;
+			Dr.Size = Rand(0.35f, 0.8f);
+			Dr.Life = Rand(0.6f, 1.2f);
+			Dr.GroundZ = FleshGround;
+			Dr.C0 = Dr.C1 = FLinearColor(0.12f, 0.005f, 0.005f);
+		}
 		return;
 	}
 	FPart& D = V->Add(LSmoke);
@@ -454,6 +522,38 @@ void ACBVfx::Impact(const UObject* Ctx, const FVector& Loc, const FVector& Norma
 	D.Roll = Rand(0.f, 360.f);
 	D.C0 = D.C1 = FLinearColor(0.35f, 0.32f, 0.28f);
 	D.Alpha = 0.5f;
+	// A23.3: a slower, bigger dust plume that lingers + chips that bounce off and drop; sparks only on some hits
+	{
+		FPart& D2 = V->Add(LSmoke);
+		D2.Pos = Loc + Normal * 6.f;
+		D2.Vel = Normal * Rand(20.f, 50.f) + FVector(0.f, 0.f, 15.f);
+		D2.Drag = 1.5f;
+		D2.Gravity = -10.f;
+		D2.Size = Rand(20.f, 30.f);
+		D2.Growth = 40.f;
+		D2.Life = Rand(1.0f, 1.6f);
+		D2.Roll = Rand(0.f, 360.f);
+		D2.RollVel = Rand(-20.f, 20.f);
+		D2.C0 = FLinearColor(0.4f, 0.37f, 0.33f);
+		D2.C1 = FLinearColor(0.45f, 0.43f, 0.4f);
+		D2.Alpha = 0.35f;
+	}
+	const float HardGround = V->GroundAt(Loc);
+	for (int32 i = 0; i < 5; ++i)
+	{
+		FPart& Ch = V->Add(LDebris);
+		Ch.Pos = Loc + Normal * 2.f;
+		Ch.Vel = (Normal * 1.2f + FMath::VRand() * 0.8f).GetSafeNormal() * Rand(180.f, 520.f);
+		Ch.Gravity = 980.f;
+		Ch.Size = Rand(0.5f, 1.5f);
+		Ch.Life = Rand(0.8f, 1.6f);
+		Ch.GroundZ = HardGround;
+		const float G = Rand(0.22f, 0.38f);
+		Ch.C0 = Ch.C1 = FLinearColor(G, G * 0.95f, G * 0.88f);
+		Ch.Spin = FQuat(FMath::VRand(), Rand(0.f, 6.f));
+		Ch.Stretch = FVector(Rand(0.6f, 1.4f), Rand(0.6f, 1.4f), Rand(0.4f, 1.f));
+	}
+	if (FMath::FRand() > 0.5f) return; // concrete / dirt: no sparks every time
 	for (int32 i = 0; i < 4; ++i)
 	{
 		FPart& G = V->Add(LGlow);
