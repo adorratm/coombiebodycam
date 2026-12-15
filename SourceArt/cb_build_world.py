@@ -1052,6 +1052,8 @@ def import_body():
 def write_game_config(models, zombies, body=None):
     ini = os.path.join(PROJECT, "Config", "DefaultGame.ini")
     text = open(ini, encoding="utf-8").read() if os.path.exists(ini) else ""
+    # per-kind zombie bodies (A23.4) are written by hand / cb_import_zombie_kinds.py: keep them
+    kind_rows = re.findall(r"^\+KindMeshes=.*$", text, flags=re.M)
     for section in ("[/Script/coombiebodycam.CBCharacter]", "[/Script/coombiebodycam.CBZombie]", "[/Script/coombiebodycam.CBExplosive]"):
         text = re.sub(re.escape(section) + r".*?(?=\n\[|\Z)", "", text, flags=re.S)
     text = text.rstrip() + "\n"
@@ -1079,6 +1081,7 @@ def write_game_config(models, zombies, body=None):
         lines.append("BossMesh=" + zombies["boss"].get_path_name())
     for slot, anim in zombies["anims"].items():
         lines.append("%s=%s" % (slot, anim.get_path_name()))
+    lines += kind_rows
     open(ini, "w", encoding="utf-8").write(text + "\n".join(lines) + "\n")
     try:
         cdo = unreal.get_default_object(unreal.load_class(None, "/Script/coombiebodycam.CBCharacter"))

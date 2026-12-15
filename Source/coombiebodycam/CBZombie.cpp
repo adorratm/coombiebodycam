@@ -31,6 +31,33 @@
 
 static TAutoConsoleVariable<int32> CVarZombieFeetDebug(TEXT("cb.zombie.FeetDebug"), 0, TEXT("draw zombie feet / floor and log the grounding offset"));
 
+// A23.4 phase 2: per-kind body. DefaultGame.ini [/Script/coombiebodycam.CBZombie] +KindMeshes=Leaper=/Game/...
+// (enum name = path). Kinds without a row keep the random common bodies. Read once.
+static const TMap<FString, FSoftObjectPath>& CBKindMeshTable()
+{
+	static TMap<FString, FSoftObjectPath> Table;
+	static bool bRead = false;
+	if (!bRead && GConfig)
+	{
+		bRead = true;
+		TArray<FString> Rows;
+		GConfig->GetArray(TEXT("/Script/coombiebodycam.CBZombie"), TEXT("KindMeshes"), Rows, GGameIni);
+		for (const FString& Row : Rows)
+		{
+			FString Name, Path;
+			if (Row.Split(TEXT("="), &Name, &Path)) Table.Add(Name.TrimStartAndEnd(), FSoftObjectPath(Path.TrimStartAndEnd()));
+		}
+	}
+	return Table;
+}
+
+static USkeletalMesh* CBLoadKindMesh(ECBZombieKind InKind)
+{
+	const FString Name = StaticEnum<ECBZombieKind>()->GetNameStringByValue(static_cast<int64>(InKind));
+	const FSoftObjectPath* P = CBKindMeshTable().Find(Name);
+	return P ? Cast<USkeletalMesh>(P->TryLoad()) : nullptr;
+}
+
 #if WITH_EDITOR
 // The Mixamo clips are authored on one body and played on four zombie meshes (compatible skeletons).
 // With the default "Animation" translation mode every bone takes the clip's absolute offsets, so meshes
@@ -43,6 +70,7 @@ static FAutoConsoleCommand GZombieFixRetarget(TEXT("cb.zombie.FixRetarget"),
 		const ACBZombie* Def = GetDefault<ACBZombie>();
 		TArray<TSoftObjectPtr<USkeletalMesh>> All = Def->ZombieMeshes;
 		All.Add(Def->BossMesh);
+		for (const TPair<FString, FSoftObjectPath>& KM : CBKindMeshTable()) All.Add(TSoftObjectPtr<USkeletalMesh>(KM.Value));
 		TSet<USkeleton*> Done;
 		for (const TSoftObjectPtr<USkeletalMesh>& P : All)
 		{
@@ -154,6 +182,10 @@ void ACBZombie::BeginPlay()
 
 void ACBZombie::ApplyConfiguredMesh()
 {
+	if (!HasRealMesh())
+	{
+		if (USkeletalMesh* KindBody = CBLoadKindMesh(Kind)) GetMesh()->SetSkeletalMeshAsset(KindBody);
+	}
 	if (!HasRealMesh() && Kind == ECBZombieKind::Boss && !BossMesh.IsNull())
 	{
 		if (USkeletalMesh* ZMesh = BossMesh.LoadSynchronous())
