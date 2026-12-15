@@ -3587,7 +3587,14 @@ void ACBCharacter::RefreshKit()
 {
 	bKitActive = false;
 	if (!FPKit) return;
-	const bool bRifle = !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Pistol && Weapon.Archetype != ECBWeaponArchetype::Melee;
+	bool bRifle = !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Pistol && Weapon.Archetype != ECBWeaponArchetype::Melee;
+	// A23.6: machine pistols are far shorter than the kit's M4 - the kit's support hand reaches for an M4 handguard in
+	// thin air and the gun sits back behind the hands. They take the IK arms (grip-row) path like pistols instead.
+	if (const FCBGunModel* KM = CBWeaponModels::Find(Weapon.Variant, Weapon.bMelee, static_cast<int32>(Weapon.Archetype)))
+	{
+		static const TCHAR* Compact[] = { TEXT("sfw_mac10"), TEXT("sfw_skorpion") };
+		for (const TCHAR* C : Compact) if (FCString::Stricmp(KM->File, C) == 0) bRifle = false;
+	}
 	// The kit's own M4 is shown only for the M4-family rifles; every other long gun (AK Ravager, Kara Tufek, LMG,
 	// shotguns, snipers...) keeps the kit's arms/animations but holds ITS OWN model, so the pick matches the hands.
 	// (bullpups stay on the M4 until a real bullpup model exists)
