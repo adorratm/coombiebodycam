@@ -41,6 +41,16 @@ int32 CBGetOpticOverlay(const ACBCharacter* C, float& OutAlpha); // CBCharacter.
 // A23.5: sight picture for optics (the gun + arms are hidden at full ADS)
 static void CBDrawOptic(UCanvas* Canvas, int32 Kind, float Alpha)
 {
+	// A24.1: no sight picture any more - the optic is held under the eye line, so mark where rounds go with a small dot
+	if (Canvas && Kind > 0 && Alpha > 0.3f)
+	{
+		const float U = Canvas->ClipY / 1080.f;
+		const float R = 2.2f * U;
+		FCanvasTileItem T(FVector2D(Canvas->ClipX * 0.5f - R, Canvas->ClipY * 0.5f - R), FVector2D(2.f * R, 2.f * R), FLinearColor(1.f, 0.15f, 0.1f, 0.85f * Alpha));
+		T.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(T);
+	}
+	if (Kind >= 0) return;
 	if (!Canvas || Kind <= 0 || Alpha <= 0.01f) return;
 	const float SX = Canvas->ClipX, SY = Canvas->ClipY, Cx = SX * 0.5f, Cy = SY * 0.5f;
 	const float A = FMath::Clamp(Alpha, 0.f, 1.f);

@@ -314,7 +314,10 @@ float ACBGameMode::HpMul() const
 
 float ACBGameMode::DmgMul() const
 {
-	return Diff.Dmg * CBData::EarlyDamageMul(SimTime) * CBData::LateDamageMul(SimTime / 60.f) * MutDmg;
+	// A24.2: early waves hit softer (70 % at wave 1-2 rising to full at wave 8), solo a little softer still
+	const float WaveSoft = FMath::GetMappedRangeValueClamped(FVector2D(2.f, 8.f), FVector2D(0.7f, 1.f), static_cast<float>(Wave));
+	const float Solo = GetNumPlayers() <= 1 ? 0.9f : 1.f;
+	return Diff.Dmg * CBData::EarlyDamageMul(SimTime) * CBData::LateDamageMul(SimTime / 60.f) * MutDmg * WaveSoft * Solo;
 }
 
 float ACBGameMode::SpeedMul() const
@@ -389,7 +392,7 @@ void ACBGameMode::TickDirector(float Dt)
 		}
 	}
 
-	const int32 Target = CBData::AliveTarget(SimTime, Wave, Diff.Count * MutCount, CountModeMul());
+	const int32 Target = CBData::AliveTarget(SimTime, Wave, Diff.Count * MutCount * (GetNumPlayers() <= 1 ? 0.85f : 1.f), CountModeMul()); // A24.2: solo crowd -15 %
 	const int32 Cap = FMath::Min(HardAliveCap, Target + (bHorde ? CBData::AliveSlack(Wave, true) : 0));
 	if (Alive >= Cap) return;
 

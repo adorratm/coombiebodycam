@@ -49,6 +49,18 @@ int32 CBGetOpticOverlay(const ACBCharacter* C, float& OutAlpha)
 	return O && O->Alpha > 0.01f ? O->Kind : 0;
 }
 
+// A24.1: ADS stays in the bodycam - no sight picture, no hidden gun. The gun just comes up to the eye with a mild zoom.
+// Optic models (opaque glass) are held a little under the eye line so the housing never fills the view.
+static TAutoConsoleVariable<float> CVarAdsZoom(TEXT("cb.ads.Zoom"), 0.5f, TEXT("ADS zoom: 0 = none, 1 = full AimFOV (rifles; pistols less, bolt snipers more)"));
+static TAutoConsoleVariable<float> CVarAdsDropDot(TEXT("cb.ads.DropDot"), 3.2f, TEXT("cm the red-dot/reflex sight sits under the eye line while aiming"));
+static TAutoConsoleVariable<float> CVarAdsDropScope(TEXT("cb.ads.DropScope"), 5.5f, TEXT("cm the scope sits under the eye line while aiming"));
+static float CBAdsDrop(const ACBCharacter* C)
+{
+	const FCBOpticState* O = GOptic.Find(C);
+	const int32 K = O ? O->Kind : 0;
+	return K == 2 ? CVarAdsDropScope.GetValueOnGameThread() : (K == 1 ? CVarAdsDropDot.GetValueOnGameThread() : 0.f);
+}
+
 static TAutoConsoleVariable<FString> CVarFPShoulder(TEXT("cb.fp.Shoulder"), TEXT(""), TEXT("camera-space shoulder line x,y,z (cm)"));
 static TAutoConsoleVariable<float> CVarFPScale(TEXT("cb.fp.Scale"), 0.f, TEXT("first-person arms scale (0 = config)"));
 static TAutoConsoleVariable<FString> CVarFPHold(TEXT("cb.fp.Hold"), TEXT(""), TEXT("extra hip-hold offset x,y,z (cm, camera space)"));
@@ -2722,7 +2734,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			{
 				const FVector CS = CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(GAdsSightLocal.FindOrAdd(this).IsNearlyZero() ? FVector(8.f, 0.f, AdsSightHeight) : GAdsSightLocal.FindOrAdd(this)));
 				WLoc.Y -= CS.Y * AimAlpha;
-				WLoc.Z -= CS.Z * AimAlpha;
+				WLoc.Z -= (CS.Z + CBAdsDrop(this)) * AimAlpha;
 				WeaponRoot->SetRelativeLocation(WLoc);
 			}
 		}
@@ -2731,8 +2743,9 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		ViewDeltaRot = WRot - FMath::Lerp(HipRot, AdsRot, AimAlpha) - HandGunRot;
 	}
 
-	float AdsFov = (Weapon.Archetype == ECBWeaponArchetype::Sniper) ? AimFOV * 0.72f
-		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? FMath::Lerp(BaseFOV, AimFOV, 0.65f) : AimFOV);
+	const float ZoomK = FMath::Clamp(CVarAdsZoom.GetValueOnGameThread(), 0.f, 1.5f);
+	float AdsFov = FMath::Lerp(BaseFOV, AimFOV, ZoomK * ((Weapon.Archetype == ECBWeaponArchetype::Sniper) ? 1.5f
+		: ((Weapon.Archetype == ECBWeaponArchetype::Pistol) ? 0.6f : 1.f)));
 	{
 		// A23.5: switch to the sight picture over the last stretch of the ADS raise
 		FCBOpticState& OS = GOptic.FindOrAdd(this);
@@ -2740,7 +2753,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		// kit operators too: the kit arms hold the same model, so the same sight picture applies (was skipped -> eye stayed on the low rear aperture)
 		OS.Kind = (!bDead && WF) ? CBOpticKindFor(*WF) : 0;
 		OS.Alpha = OS.Kind > 0 ? FMath::Clamp((AimAlpha - 0.8f) / 0.18f, 0.f, 1.f) : 0.f;
-		const bool bHide = OS.Alpha > 0.55f;
+		const bool bHide = false; // A24.1: the gun never disappears into a sight picture any more
 		if (bHide != OS.bHidden)
 		{
 			OS.bHidden = bHide;
@@ -2748,8 +2761,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			if (FPArms) FPArms->SetHiddenInGame(bHide);
 			if (FPKit) FPKit->SetHiddenInGame(bHide);
 		}
-		if (OS.Kind == 2) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.42f, OS.Alpha);      // ~2.5x over the hip view
-		else if (OS.Kind == 1) AdsFov = FMath::Lerp(AdsFov, AimFOV * 0.88f, OS.Alpha);
+		if (OS.Kind == 2) AdsFov = FMath::Lerp(AdsFov, AdsFov * 0.9f, OS.Alpha); // scoped: only a touch more
 	}
 	// AimAlpha already drives both gun pose and FOV — keep them on the same interp curve (A10B.1)
 	Camera->SetFieldOfView(FMath::Lerp(BaseFOV, AdsFov, AimAlpha) + SprintAlpha * 4.f + DashFovPunch
@@ -3742,7 +3754,7 @@ void ACBCharacter::UpdateKit(float Dt)
 		for (int32 Pass = 0; Pass < 2; ++Pass)
 		{
 			const FVector CS = CamT.InverseTransformPosition(GunFrame().TransformPosition((bKitOwnGun && !GAdsSightLocal.FindOrAdd(this).IsNearlyZero()) ? GAdsSightLocal.FindOrAdd(this) : FVector(8.f, 0.f, H)));
-			L += FVector(0.f, -CS.Y, -CS.Z) * AimAlpha;
+			L += FVector(0.f, -CS.Y, -(CS.Z + CBAdsDrop(this))) * AimAlpha;
 			FPKit->SetRelativeLocation(L);
 		}
 	}

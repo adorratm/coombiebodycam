@@ -338,7 +338,9 @@ namespace CBData
 
 	int32 AliveTarget(float SimTime, int32 Wave, float CountMul, float ModeMul)
 	{
-		const float Base = 4.f + 8.f * OpeningRamp(SimTime) + FMath::Min(40.f, FMath::Max(0, Wave - 1) * 1.8f);
+		// A24.2: gentler early climb (was +1.8 per wave from wave 2) - a solo player could not hold wave 3
+		const float W = FMath::Max(0, Wave - 1);
+		const float Base = 4.f + 6.f * OpeningRamp(SimTime) + FMath::Min(40.f, W <= 6.f ? W * 1.1f : 6.6f + (W - 6.f) * 1.8f);
 		return FMath::RoundToInt(Base * CountMul * FMath::Min(1.8f, ModeMul));
 	}
 
@@ -346,7 +348,7 @@ namespace CBData
 
 	float SpawnRate(float SimTime, int32 Wave, bool bHorde)
 	{
-		const float R = 0.55f + OpeningRamp(SimTime) * 1.4f + Wave * 0.07f;
+		const float R = 0.5f + OpeningRamp(SimTime) * 1.2f + Wave * 0.05f;
 		return bHorde ? R * 1.8f : R;
 	}
 
@@ -363,7 +365,7 @@ namespace CBData
 	{
 		const float W = FMath::Max(0, Wave - 1);
 		const float Late = FMath::Max(0, Wave - 15);
-		return 1.f + W * 0.12f + Late * Late * 0.003f;
+		return 1.f + W * (Wave <= 8 ? 0.08f : 0.12f) - (Wave > 8 ? 0.28f : 0.f) + Late * Late * 0.003f; // A24.2: softer early HP climb, same from wave 9
 	}
 
 	float HordeSpeedMul(int32 Wave) { return 1.15f + FMath::Min(0.15f, FMath::Max(0, Wave) * 0.005f); }
@@ -381,17 +383,17 @@ namespace CBData
 	{
 		// web zombieKinds.ts pickWaveSpawnKind
 		// A23.4: specials are a bigger share now that there are 34 kinds, and they unlock by wave
-		const float Sp = FMath::Min(0.45f, 0.08f + Wave * 0.04f);
+		// A24.2: specials come in slower (wave 3 ~13 %, was 20 %) and the heavy ones unlock later
+		const float Sp = FMath::Min(0.4f, 0.04f + Wave * 0.03f);
 		if (Wave >= 2 && FMath::FRand() < Sp)
 		{
 			TArray<ECBZombieKind, TInlineAllocator<32>> Pool = { ECBZombieKind::Stalker, ECBZombieKind::Burner, ECBZombieKind::Volt,
-				ECBZombieKind::Leaper, ECBZombieKind::Kamikaze, ECBZombieKind::Toxtrail, ECBZombieKind::Blind, ECBZombieKind::Larva, ECBZombieKind::Sticky };
-			if (Wave >= 3) Pool.Append({ ECBZombieKind::Riot, ECBZombieKind::Hive, ECBZombieKind::Stalker, ECBZombieKind::Burner,
-				ECBZombieKind::Armored, ECBZombieKind::Regen, ECBZombieKind::Frost, ECBZombieKind::Splitter, ECBZombieKind::Blinker,
-				ECBZombieKind::Soldier, ECBZombieKind::Darkener });
-			if (Wave >= 4) Pool.Append({ ECBZombieKind::Hooker, ECBZombieKind::Guardian, ECBZombieKind::Shaman, ECBZombieKind::Burrower,
-				ECBZombieKind::Radioactive, ECBZombieKind::Alpha });
-			if (Wave >= 5) Pool.Add(ECBZombieKind::Charger);
+				ECBZombieKind::Leaper, ECBZombieKind::Toxtrail, ECBZombieKind::Blind, ECBZombieKind::Larva, ECBZombieKind::Sticky };
+			if (Wave >= 3) Pool.Append({ ECBZombieKind::Kamikaze, ECBZombieKind::Hive, ECBZombieKind::Frost, ECBZombieKind::Regen, ECBZombieKind::Splitter });
+			if (Wave >= 5) Pool.Append({ ECBZombieKind::Riot, ECBZombieKind::Armored, ECBZombieKind::Blinker, ECBZombieKind::Soldier,
+				ECBZombieKind::Darkener, ECBZombieKind::Hooker, ECBZombieKind::Shaman });
+			if (Wave >= 6) Pool.Append({ ECBZombieKind::Guardian, ECBZombieKind::Burrower, ECBZombieKind::Radioactive, ECBZombieKind::Alpha });
+			if (Wave >= 7) Pool.Add(ECBZombieKind::Charger);
 			return Pool[FMath::RandRange(0, Pool.Num() - 1)];
 		}
 		const float R = FMath::FRand();
@@ -411,9 +413,11 @@ namespace CBData
 		if (R < 0.71f) return ECBZombieKind::Acid;
 		if (R < 0.79f) return ECBZombieKind::Screamer;
 		if (R < 0.86f) return ECBZombieKind::Bloater;
-		if (R < 0.96f) return ECBZombieKind::Tank;
-		if (Wave >= 6 && FMath::FRand() < 0.4f) return ECBZombieKind::Giant;
-		return Wave >= 3 ? ECBZombieKind::Boss : ECBZombieKind::Tank;
+		// A24.2: tanks rarer early; no boss in a normal wave before wave 7 (a wave-3 boss ended most solo runs)
+		if (R < (Wave <= 4 ? 0.88f : 0.96f)) return Wave <= 2 ? ECBZombieKind::Grunt : ECBZombieKind::Tank;
+		if (R < 0.96f) return ECBZombieKind::Grunt;
+		if (Wave >= 7 && FMath::FRand() < 0.4f) return ECBZombieKind::Giant;
+		return Wave >= 7 ? ECBZombieKind::Boss : (Wave >= 4 ? ECBZombieKind::Tank : ECBZombieKind::Runner);
 	}
 
 	ECBWaveKind GetWaveKind(int32 Wave) { return IsHordeWave(Wave) ? ECBWaveKind::Horde : ECBWaveKind::Normal; }
