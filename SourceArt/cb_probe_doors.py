@@ -17,7 +17,7 @@ for d in doors[:60]:
     fwd = d.get_actor_forward_vector()   # door actor X = outward normal (make_rot_from_xz(outward, up))
     right = d.get_actor_right_vector()
     # hinge is at the left jamb, the opening centre is half a door width along the leaf (actor Y)
-    centre = loc + right * 67.0 + unreal.Vector(0, 0, 100.0)
+    centre = loc + right * 67.0 + unreal.Vector(0, 0, 125.0)
     a = centre + fwd * 200.0
     b = centre - fwd * 200.0
     hit = unreal.SystemLibrary.capsule_trace_single(world, a, b, 34.0, 60.0, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1,

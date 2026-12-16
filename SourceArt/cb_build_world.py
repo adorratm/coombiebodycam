@@ -1769,7 +1769,13 @@ class Level(object):
                             FB((a0 + a1) / 2, min(floor_h, h) * 0.5, 0.025, a1 - a0, min(floor_h, h) - 0.1, 0.04, base)
                 else:
                     FB(0, min(floor_h, h) * 0.5, 0.025, length, min(floor_h, h) - 0.1, 0.04, base)
-            FB(0, 0.85, 0.05, length + 0.02, 0.3, 0.02, grime)
+            # soot band - split round the doorways (A25.4: it ran straight across them at knee height)
+            if fi in gaps:
+                for a0, a1 in ((-length / 2, gaps[fi] - door_w / 2 - 0.1), (gaps[fi] + door_w / 2 + 0.1, length / 2)):
+                    if a1 - a0 > 0.1:
+                        FB((a0 + a1) / 2, 0.85, 0.05, a1 - a0, 0.3, 0.02, grime)
+            else:
+                FB(0, 0.85, 0.05, length + 0.02, 0.3, 0.02, grime)
 
             bays = max(1, int((length - 1.0) / 3.0))
             bay_w = (length - 1.0) / bays
@@ -2350,7 +2356,19 @@ class Level(object):
                     if merged and not isinstance(merged, bool):
                         merged.set_folder_path("Merged")
                         if group in ("windows", "dashes", "patches", "setpieces", "sandbags"):
+                            # A25.4: component NoCollision alone did not stick - strip the mesh collision too
+                            merged.static_mesh_component.set_collision_profile_name("NoCollision")
                             merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+                            dm = merged.static_mesh_component.static_mesh
+                            if dm:
+                                try:
+                                    sms.remove_collisions(dm)
+                                    dbs = dm.get_editor_property("body_setup")
+                                    if dbs:
+                                        dbs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
+                                    eal.save_loaded_asset(dm)
+                                except Exception as dex:  # noqa
+                                    log("decor collision strip failed: %s" % dex)
                         else:
                             # A15.5: merged buildings/geo must block pawns. NEVER one hull for the whole chunk:
                             # a single NDOP26/BOX around a 600-actor city chunk sealed the map (spawn failed).
