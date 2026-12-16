@@ -7,8 +7,8 @@ import unreal
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 world = unreal.EditorLevelLibrary.get_editor_world()
-door_cls = unreal.load_class(None, "/Script/coombiebodycam.CBDoor")
-doors = [a for a in eas.get_all_level_actors() if door_cls and isinstance(a, door_cls)]
+
+doors = [a for a in eas.get_all_level_actors() if a.get_class().get_name() == "CBDoor"]
 out = ["level %s  doors %d" % (world.get_name(), len(doors))]
 blocked = 0
 counts = {}
