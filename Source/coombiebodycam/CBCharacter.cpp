@@ -28,6 +28,9 @@ static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
 // A24.4: passive support on its own clock (CBSupport.cpp)
 ACBSupport* CBCallPassiveSupport(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget);
 static TMap<const ACBCharacter*, float> GNextPassiveSupport;
+// A25.1: V is a buttstroke / pistol-whip or a front kick, picked when the strike starts
+static TMap<const ACBCharacter*, bool> GShoveKick;
+static void ViewBobOffsetForKick(ACBCharacter* C) { if (C) C->AddDashCameraKick(-6.f, 0.f); }
 /** which strike comes in on its own for each operator and how often (0 = none: their aircraft already patrol) */
 static bool CBPassiveSupportFor(ECBOperator Op, ECBSupportKind& OutKind, float& OutEvery)
 {
@@ -896,7 +899,25 @@ void ACBCharacter::Shove()
 		if (bTarget && GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround())
 			LaunchCharacter(Fwd * FMath::Clamp((BestD - 110.f) * 3.2f, 200.f, 620.f), true, false);
 	}
-	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.55f, 0.72f);
+	// A25.1: kick a crawler on the ground, otherwise a kick about one strike in three; the rest are gun strikes
+	{
+		bool bKick = Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee || FMath::FRand() < 0.35f;
+		const FVector KFwd = (Camera ? Camera->GetForwardVector() : GetActorForwardVector()).GetSafeNormal2D();
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (It->IsDead() || It->GetKind() != ECBZombieKind::Crawler) continue;
+			const FVector To = It->GetActorLocation() - GetActorLocation();
+			if (To.Size2D() < 300.f && FVector::DotProduct(To.GetSafeNormal2D(), KFwd) > 0.5f) { bKick = true; break; }
+		}
+		GShoveKick.FindOrAdd(this) = bKick;
+		if (bKick)
+		{
+			// leg comes up: the view rocks back and drops a little before the boot lands
+			RecoilKick += FRotator(2.5f, 0.f, -2.f);
+			ViewBobOffsetForKick(this);
+		}
+	}
+	UCBAudio::Play2D(this, UCBAudio::Variant(this, TEXT("weapons/melee"), 2), 0.55f, GShoveKick.FindOrAdd(this) ? 0.6f : 0.72f);
 	if (BodyAnim && ShoveAnim) BodyAnim->PlayAction(ShoveAnim, 2.4f, true, 0.04f, 0.12f);
 	if (HandAct == ECBHandAct::None || HandAct == ECBHandAct::Melee) StartHandAction(ECBHandAct::Elbow, 0.55f);
 	// wind-up 0..0.2 of the motion, contact at ~0.24 s
@@ -1023,11 +1044,49 @@ void ACBCharacter::ShoveHit()
 	const bool bWhip = Weapon.Archetype == ECBWeaponArchetype::Pistol;
 	const bool bButt = !bWhip && !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Melee;
 	const float Dmg = (Weapons.IsValidIndex(2) ? Weapons[2].Damage : 20.f) * 0.55f * BonusDamage * (bWhip ? 1.3f : 1.f);
+	const bool bKick = GShoveKick.FindOrAdd(this);
 	bool bHit = false;
 	TArray<ACBZombie*> HitList;
+	// A25.1: the first zombie in front takes the real blow - 80 % it goes down for good, 20 % it loses a third of
+	// its health and reels. Heavies (boss / tank / giant / charger) never drop to one strike: they only stagger.
+	ACBZombie* Prime = nullptr;
+	{
+		float BestD = 1e9f;
+		for (TActorIterator<ACBZombie> It(World); It; ++It)
+		{
+			if (It->IsDead()) continue;
+			const FVector To = It->GetActorLocation() - Origin;
+			const float Reach = 220.f + 35.f * It->GetActorScale3D().X;
+			if (To.Size2D() > Reach || FVector::DotProduct(To.GetSafeNormal2D(), Fwd) < 0.35f) continue;
+			if (To.Size2D() < BestD) { BestD = To.Size2D(); Prime = *It; }
+		}
+	}
+	if (Prime)
+	{
+		const FVector To = Prime->GetActorLocation() - Origin;
+		const bool bKill = !Prime->IsHeavy() && FMath::FRand() < 0.8f;
+		const float Amount = bKill ? Prime->Stats.Health * 3.f : Prime->Stats.Health * (Prime->IsHeavy() ? 0.12f : 0.34f);
+		UGameplayStatics::ApplyDamage(Prime, Amount, GetController(), this, UDamageType::StaticClass());
+		ACBVfx::BloodFromHit(this, Prime->GetActorLocation() + FVector(0.f, 0.f, bKick ? 50.f : 65.f), Fwd, Prime, bKill ? 1.7f : 1.f);
+		UCBAudio::Play(this, TEXT("combat/hit_melee"), Prime->GetActorLocation(), 1.f, bKill ? 0.62f : 0.8f);
+		if (bKill) UCBAudio::Play(this, TEXT("combat/hit_crit"), Prime->GetActorLocation(), 0.7f, 0.7f);
+		if (!Prime->IsDead())
+		{
+			const float H = Prime->IsHeavy() ? 0.35f : 1.f;
+			Prime->ApplyKnock(To.GetSafeNormal2D() * 1100.f * H * (bKick ? 1.5f : (bButt ? 1.25f : 1.f)) + FVector(0.f, 0.f, 240.f * H));
+			Prime->Stagger(Prime->IsHeavy() ? 0.6f : 1.4f);
+		}
+		else if (bKick)
+		{
+			// the body flies back off the boot
+			Prime->ApplyKnock(To.GetSafeNormal2D() * 1300.f + FVector(0.f, 0.f, 300.f));
+		}
+		HitList.Add(Prime);
+		bHit = true;
+	}
 	for (TActorIterator<ACBZombie> It(World); It; ++It)
 	{
-		if (It->IsDead()) continue;
+		if (It->IsDead() || *It == Prime) continue;
 		const FVector To = It->GetActorLocation() - Origin;
 		// A18.4: longer reach so the elbow / buttstock actually lands
 		const float Reach = 220.f + 35.f * It->GetActorScale3D().X;
@@ -1434,6 +1493,7 @@ void ACBCharacter::OnGrabMashReleased(const FInputActionValue& Value)
 void ACBCharacter::OnCrouchToggle(const FInputActionValue& Value)
 {
 	if (bDead) return;
+	if (!bIsCrouched) CBTryStartSlide(this, IsSprinting());
 	if (bIsCrouched) UnCrouch(); else Crouch();
 }
 
@@ -2090,40 +2150,154 @@ void ACBCharacter::MeleeHit()
 	}
 }
 
+// A25.2: parkour. Space at an obstacle: vault over thin low cover (45-130 cm), mantle onto anything up to 230 cm
+// (walls, containers, car roofs, low roofs); in the air a ledge within reach is grabbed and climbed. The move is
+// scripted (capsule rides a two-leg path: up, then over), so it never launches you off a roof.
+struct FCBParkour
+{
+	bool bActive = false;
+	FVector Start = FVector::ZeroVector, Mid = FVector::ZeroVector, End = FVector::ZeroVector;
+	float T = 0.f, Dur = 0.4f;
+	float SlideEnd = -1.f;
+	float SavedFriction = 8.f, SavedBraking = 2048.f;
+};
+static TMap<const ACBCharacter*, FCBParkour> GParkour;
+static TAutoConsoleVariable<float> CVarMantleMax(TEXT("cb.parkour.MantleMax"), 230.f, TEXT("highest ledge (cm above the feet) the operator can climb onto"));
+
+/** top of whatever stands DistAhead in front, traced down from Feet+From to Feet+To; false if nothing / not walkable */
+static bool CBParkourTop(const ACBCharacter* C, const FVector& Feet, const FVector& Fwd, float DistAhead, float From, float To, FHitResult& Out)
+{
+	const FVector P = Feet + Fwd * DistAhead;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBParkour), false, C);
+	if (!C->GetWorld()->LineTraceSingleByChannel(Out, P + FVector(0.f, 0.f, From), P + FVector(0.f, 0.f, To), ECC_Visibility, Q)) return false;
+	if (Cast<APawn>(Out.GetActor())) return false;
+	return Out.ImpactNormal.Z > 0.6f && !Out.bStartPenetrating;
+}
+
 bool ACBCharacter::TryVault()
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	if (!Move || !Move->IsMovingOnGround() || bDead) return false;
+	if (!Move || bDead || bGrabbed) return false;
+	FCBParkour& PK = GParkour.FindOrAdd(this);
+	if (PK.bActive) return true;
 
-	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	// in the air, prefer the direction we are flying
+	if (!Move->IsMovingOnGround() && Move->Velocity.Size2D() > 150.f) Fwd = Move->Velocity.GetSafeNormal2D();
 	if (Fwd.IsNearlyZero()) return false;
 
 	const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
 	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, Half);
-	const FVector Ahead = Feet + Fwd * (Radius + 55.f);
+	const bool bAir = !Move->IsMovingOnGround();
+	const float MaxH = bAir ? 200.f : CVarMantleMax.GetValueOnGameThread();
+	const float MinH = bAir ? 20.f : 45.f;
 
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(CBVault), false, this);
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, Ahead + FVector(0.f, 0.f, 160.f), Ahead + FVector(0.f, 0.f, 2.f), ECC_Visibility, Params))
+	// find the obstacle's front top edge (first walkable top within reach)
+	FHitResult Top;
+	bool bFound = false;
+	for (float D = Radius + 25.f; D <= Radius + 85.f && !bFound; D += 20.f)
+		bFound = CBParkourTop(this, Feet, Fwd, D, MaxH + 30.f, MinH - 5.f, Top);
+	if (!bFound) return false;
+	const float H = Top.ImpactPoint.Z - Feet.Z;
+	if (H < MinH || H > MaxH) return false;
+
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBParkourFit), false, this);
+	const FCollisionShape Cap = FCollisionShape::MakeCapsule(Radius * 0.9f, Half * 0.92f);
+	// head room straight above us at ledge height (no mantling through a ceiling)
+	const FVector Up = FVector(GetActorLocation().X, GetActorLocation().Y, Top.ImpactPoint.Z + Half + 6.f);
+	if (GetWorld()->OverlapBlockingTestByChannel(Up, FQuat::Identity, ECC_Pawn, Cap, Q)) return false;
+
+	// thin cover (no top a little further on) and low enough -> vault over; otherwise mantle onto the top
+	FHitResult Far;
+	const bool bThick = CBParkourTop(this, Feet, Fwd, Radius + 150.f, H + 25.f, H - 25.f, Far);
+	FVector End;
+	bool bVaultOver = false;
+	if (!bThick && H <= 130.f && !bAir)
 	{
-		return false;
+		FHitResult Ground;
+		const FVector Beyond = Feet + Fwd * (Radius + 170.f);
+		if (GetWorld()->LineTraceSingleByChannel(Ground, Beyond + FVector(0.f, 0.f, H + 40.f), Beyond - FVector(0.f, 0.f, 300.f), ECC_Visibility, Q))
+		{
+			End = Ground.ImpactPoint + FVector(0.f, 0.f, Half + 4.f);
+			bVaultOver = !GetWorld()->OverlapBlockingTestByChannel(End, FQuat::Identity, ECC_Pawn, Cap, Q);
+		}
 	}
-	if (Cast<APawn>(Hit.GetActor())) return false;
+	if (!bVaultOver)
+	{
+		End = FVector(Top.ImpactPoint.X, Top.ImpactPoint.Y, Top.ImpactPoint.Z) + Fwd * (Radius + 18.f) + FVector(0.f, 0.f, Half + 4.f);
+		if (GetWorld()->OverlapBlockingTestByChannel(End, FQuat::Identity, ECC_Pawn, Cap, Q))
+		{
+			End = Top.ImpactPoint + Fwd * 8.f + FVector(0.f, 0.f, Half + 4.f);
+			if (GetWorld()->OverlapBlockingTestByChannel(End, FQuat::Identity, ECC_Pawn, Cap, Q)) return false;
+		}
+	}
 
-	const float TopHeight = Hit.ImpactPoint.Z - Feet.Z;
-	// auto step covers ≤45 cm; vault 45–110 cm low cover (barriers, crates, hoods)
-	if (TopHeight < 45.f || TopHeight > 110.f || Hit.ImpactNormal.Z < 0.45f) return false;
+	PK.bActive = true;
+	PK.T = 0.f;
+	PK.Start = GetActorLocation();
+	PK.Mid = FVector(PK.Start.X, PK.Start.Y, Top.ImpactPoint.Z + Half + (bVaultOver ? 14.f : 6.f)) + Fwd * (bVaultOver ? 25.f : 0.f);
+	PK.End = End;
+	PK.Dur = bVaultOver ? 0.42f : FMath::Clamp(0.32f + H * 0.0022f, 0.38f, 0.85f);
+	Move->StopMovementImmediately();
+	Move->SetMovementMode(MOVE_Flying);
+	if (BodyAnim && AnimJump.Get()) BodyAnim->PlayAction(AnimJump.Get(), bVaultOver ? 1.35f : 1.1f, false, 0.06f, 0.2f);
+	// body cam: the view dips as the hands go onto the edge, rolls a little on a vault
+	AddDashCameraKick(bVaultOver ? 4.f : 2.f, bVaultOver ? (FMath::RandBool() ? 7.f : -7.f) : 0.f);
+	RecoilKick += FRotator(bVaultOver ? -1.5f : 3.5f, 0.f, 0.f);
+	HitShake = FMath::Max(HitShake, 0.25f);
+	UCBAudio::Play(this, UCBAudio::Variant(this, TEXT("player/footstep"), 2), GetActorLocation(), 0.8f, bVaultOver ? 1.2f : 0.9f);
+	return true;
+}
 
-	const FVector Land = Hit.ImpactPoint + Fwd * (Radius + 20.f) + FVector(0.f, 0.f, Half + 4.f);
-	FHitResult Block;
-	const FCollisionShape Cap = FCollisionShape::MakeCapsule(Radius * 0.9f, Half * 0.9f);
-	if (GetWorld()->OverlapBlockingTestByChannel(Land, FQuat::Identity, ECC_Pawn, Cap, Params)) return false;
+/** drives an active vault / mantle and the slide; called every frame from Tick */
+static void CBTickParkour(ACBCharacter* C, float Dt)
+{
+	FCBParkour* PK = GParkour.Find(C);
+	if (!PK) return;
+	UCharacterMovementComponent* Move = C->GetCharacterMovement();
+	if (!Move) return;
+	const float Now = C->GetWorld()->GetTimeSeconds();
+	if (PK->bActive)
+	{
+		PK->T += Dt / FMath::Max(0.1f, PK->Dur);
+		const float A = FMath::Clamp(PK->T, 0.f, 1.f);
+		// first 55 %: up (hands on the edge, body pulled), then over / onto the top
+		FVector P;
+		if (A < 0.55f) P = FMath::Lerp(PK->Start, PK->Mid, FMath::InterpEaseOut(0.f, 1.f, A / 0.55f, 2.f));
+		else P = FMath::Lerp(PK->Mid, PK->End, FMath::InterpEaseInOut(0.f, 1.f, (A - 0.55f) / 0.45f, 2.f));
+		C->SetActorLocation(P, false, nullptr, ETeleportType::None);
+		if (A >= 1.f || C->IsDead())
+		{
+			PK->bActive = false;
+			Move->SetMovementMode(MOVE_Walking);
+			// carry a bit of run out of it
+			Move->Velocity = (PK->End - PK->Mid).GetSafeNormal2D() * 260.f;
+		}
+	}
+	if (PK->SlideEnd > 0.f && (Now >= PK->SlideEnd || !Move->IsMovingOnGround() || Move->Velocity.Size2D() < 180.f))
+	{
+		PK->SlideEnd = -1.f;
+		Move->GroundFriction = PK->SavedFriction;
+		Move->BrakingDecelerationWalking = PK->SavedBraking;
+	}
+}
 
-	const float Gravity = FMath::Abs(GetWorld()->GetGravityZ()) * Move->GravityScale;
-	const float Up = FMath::Sqrt(2.f * Gravity * (TopHeight + 28.f));
-	LaunchCharacter(Fwd * 320.f + FVector(0.f, 0.f, Up), true, true);
-	if (BodyAnim && AnimJump.Get()) BodyAnim->PlayAction(AnimJump.Get(), 1.35f, false, 0.06f, 0.2f);
+/** A25.2: crouch while sprinting = a short slide under the momentum */
+static bool CBTryStartSlide(ACBCharacter* C, bool bSprinting)
+{
+	UCharacterMovementComponent* Move = C->GetCharacterMovement();
+	if (!Move || !bSprinting || !Move->IsMovingOnGround() || Move->Velocity.Size2D() < 420.f) return false;
+	FCBParkour& PK = GParkour.FindOrAdd(C);
+	if (PK.bActive || PK.SlideEnd > 0.f) return false;
+	PK.SavedFriction = Move->GroundFriction;
+	PK.SavedBraking = Move->BrakingDecelerationWalking;
+	Move->GroundFriction = 0.6f;
+	Move->BrakingDecelerationWalking = 380.f;
+	Move->Velocity += Move->Velocity.GetSafeNormal2D() * 260.f;
+	PK.SlideEnd = C->GetWorld()->GetTimeSeconds() + 0.85f;
+	C->AddDashCameraKick(5.f, FMath::RandBool() ? 4.f : -4.f);
+	UCBAudio::Play(C, TEXT("player/footstep"), C->GetActorLocation(), 0.7f, 0.6f);
 	return true;
 }
 
@@ -2321,6 +2495,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 
 	// Grab escape auto-mash (Space/F hold)
 	if (bGrabbed) TickGrabAutoMash(DeltaSeconds);
+	CBTickParkour(this, DeltaSeconds);
 
 	if (bReloading && bTubeReload) TickTubeReload(Now);
 	else if (bReloading && Now >= ReloadEndTime) FinishReload();

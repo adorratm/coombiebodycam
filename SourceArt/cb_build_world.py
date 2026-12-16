@@ -1664,16 +1664,24 @@ class Level(object):
         _bays = max(1, int((_flen - 1.0) / 3.0))
         _bay_w = (_flen - 1.0) / _bays
         door_u = -_flen / 2 + 0.5 + _bay_w * (_bays // 2 + 0.5)
+        # A25.3: a back exit on the opposite wall (buildings are no longer one-door death traps)
+        back_face = door_face ^ 1 if (min(W, D) > 5.5 and rng.random() < 0.75) else -1
+        gaps = {door_face: door_u}
+        if back_face >= 0:
+            _blen = faces[back_face][4]
+            _bb = max(1, int((_blen - 1.0) / 3.0))
+            gaps[back_face] = -_blen / 2 + 0.5 + ((_blen - 1.0) / _bb) * (_bb // 2 + 0.5)
 
         # ---- shell (A15.2: cut a real door gap on door_face so the interior is enterable)
         for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
             if along_x:
                 wall_lz = cz - sign * (t / 2)
-                if fi != door_face:
+                if fi not in gaps:
                     B(0, h / 2, wall_lz, W, h, t, wall, True, "buildings")
                 else:
-                    left = door_u - door_w / 2
-                    right = door_u + door_w / 2
+                    gu = gaps[fi]
+                    left = gu - door_w / 2
+                    right = gu + door_w / 2
                     # left / right jambs
                     if left + length / 2 > 0.2:
                         lw = left - (-length / 2)
@@ -1683,14 +1691,15 @@ class Level(object):
                         B((right + length / 2) / 2, h / 2, wall_lz, max(0.15, rw), h, t, wall, True, "buildings")
                     # lintel above the opening
                     lh = max(0.3, h - door_h)
-                    B(door_u, door_h + lh / 2, wall_lz, door_w + 0.08, lh, t, wall, True, "buildings")
+                    B(gu, door_h + lh / 2, wall_lz, door_w + 0.08, lh, t, wall, True, "buildings")
             else:
                 wall_lx = cx - sign * (t / 2)
-                if fi != door_face:
+                if fi not in gaps:
                     B(wall_lx, h / 2, 0, t, h, D - 2 * t, wall, True, "buildings")
                 else:
-                    left = door_u - door_w / 2
-                    right = door_u + door_w / 2
+                    gu = gaps[fi]
+                    left = gu - door_w / 2
+                    right = gu + door_w / 2
                     if left + length / 2 > 0.2:
                         lw = left - (-length / 2)
                         B(wall_lx, h / 2, (-length / 2 + left) / 2, t, h, max(0.15, lw), wall, True, "buildings")
@@ -1698,7 +1707,7 @@ class Level(object):
                         rw = length / 2 - right
                         B(wall_lx, h / 2, (right + length / 2) / 2, t, h, max(0.15, rw), wall, True, "buildings")
                     lh = max(0.3, h - door_h)
-                    B(wall_lx, door_h + lh / 2, door_u, t, lh, door_w + 0.08, wall, True, "buildings")
+                    B(wall_lx, door_h + lh / 2, gu, t, lh, door_w + 0.08, wall, True, "buildings")
 
         B(0, 0.12, 0, max(0.2, W - 2.4 * t), 0.2, max(0.2, D - 2.4 * t), wall, True, "buildings")
         # plinth as a perimeter band (a solid 70 cm block over the whole footprint sealed the new doorway)
@@ -1706,8 +1715,8 @@ class Level(object):
         for fi, (cx, cz, along_x, sign, length) in enumerate(faces):
             run = (W if along_x else D) + 0.35
             segs = [(-run / 2, run / 2)]
-            if fi == door_face:
-                segs = [(-run / 2, door_u - door_w / 2), (door_u + door_w / 2, run / 2)]
+            if fi in gaps:
+                segs = [(-run / 2, gaps[fi] - door_w / 2), (gaps[fi] + door_w / 2, run / 2)]
             for a0, a1 in segs:
                 if a1 - a0 < 0.1:
                     continue
@@ -1753,8 +1762,8 @@ class Level(object):
 
             # ground-floor cladding (stone/brick plinth storey) + soot band at the foot of the wall
             if not (shop and along_x):
-                if fi == door_face:
-                    _l, _r = door_u - door_w / 2 - 0.15, door_u + door_w / 2 + 0.15
+                if fi in gaps:
+                    _l, _r = gaps[fi] - door_w / 2 - 0.15, gaps[fi] + door_w / 2 + 0.15
                     for a0, a1 in ((-length / 2, _l), (_r, length / 2)):
                         if a1 - a0 > 0.2:
                             FB((a0 + a1) / 2, min(floor_h, h) * 0.5, 0.025, a1 - a0, min(floor_h, h) - 0.1, 0.04, base)
@@ -1769,6 +1778,12 @@ class Level(object):
                 for bi in range(bays):
                     u = -length / 2 + 0.5 + bay_w * (bi + 0.5)
                     if fl == 0:
+                        if fi == back_face and bi == bays // 2:
+                            # back exit: plain frame round the cut, no leaf (always open)
+                            FB(u - door_w / 2 - 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
+                            FB(u + door_w / 2 + 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
+                            FB(u, door_h + 0.07, 0.05, door_w + 0.3, 0.14, 0.1, frame)
+                            continue
                         if fi == door_face and bi == bays // 2:
                             # A15.2/15.3: real hole already cut in shell — frame, canopy, step + hinged ACBDoor
                             FB(u - door_w / 2 - 0.06, door_h / 2, 0.05, 0.12, door_h + 0.1, 0.1, frame)
@@ -1793,7 +1808,7 @@ class Level(object):
                                 if door:
                                     door.set_folder_path("Buildings/Doors")
                                     try:
-                                        door.configure(door_w * CM, door_h * CM, rng.random() < 0.25)
+                                        door.configure(door_w * CM, door_h * CM, rng.random() < 0.1)
                                     except Exception as ex:  # noqa
                                         log("door configure failed: %s" % ex)
                             continue
@@ -1833,6 +1848,8 @@ class Level(object):
                         # security bars
                         for k in range(5):
                             FB(u - ww / 2 + (k + 0.5) * ww / 5, wy, 0.09, 0.03, wh, 0.03, metal)
+
+        self.building_interior(o, W, D, h, t, floors, floor_h, faces, gaps, door_w, P, B, rng, wall)
 
         # ---- roof: slab, parapet, stair hut, tanks, antennas, AC
         B(0, h + 0.06, 0, W + 0.05, 0.12, D + 0.05, roof)
@@ -1918,6 +1935,132 @@ class Level(object):
         if not meshes:
             return 0.0
         return max(m.get_bounding_box().max.z for m in meshes) - min(m.get_bounding_box().min.z for m in meshes)
+
+    def building_interior(self, o, W, D, h, t, floors, floor_h, faces, gaps, door_w, P, B, rng, wall):
+        """A25.3: a real inside - storey slabs with a stairwell, a straight stair to every floor, one partition per
+        floor with a doorway, furniture against the walls, a warm ceiling light on the ground floor.
+        All in building-local metres (x along W, z along D, y up)."""
+        ix0, ix1 = -W / 2 + t, W / 2 - t
+        iz0, iz1 = -D / 2 + t, D / 2 - t
+        if ix1 - ix0 < 2.5 or iz1 - iz0 < 2.5:
+            return
+        plaster = self.mats.color(rng.choice([0xbdb6a8, 0xa9a399, 0xc7bfae, 0x9fa3a0]), rough=0.92)
+        floor_tex = "concrete_floor_worn_001" if "concrete_floor_worn_001" in self.mats.textures else o["wall"]
+        floor_mat = self.mats.surf(floor_tex, 2.0, 0x8f877c)
+        step_mat = self.mats.color(0x6f6a63, rough=0.9)
+        # door spots (local) - keep furniture and partitions out of them
+        doors = []
+        for fi, u in gaps.items():
+            cx, cz, along_x, sign, length = faces[fi]
+            doors.append((u, cz) if along_x else (cx, u))
+
+        def near_door(lx, lz, r=2.0):
+            return any((lx - dx) ** 2 + (lz - dz) ** 2 < r * r for dx, dz in doors)
+
+        # ---- stairs: along the longer axis, hugging the side wall farthest from the front door
+        along_x = (ix1 - ix0) >= (iz1 - iz0)
+        long0, long1 = (ix0, ix1) if along_x else (iz0, iz1)
+        cross0, cross1 = (iz0, iz1) if along_x else (ix0, ix1)
+        L = min(long1 - long0 - 1.6, 4.6)
+        sw = 1.15
+        stairs = floors > 1 and L >= 3.0 and (cross1 - cross0) >= 3.2
+        fdx, fdz = doors[0]
+        front_cross = fdz if along_x else fdx
+        side = 1.0 if front_cross < (cross0 + cross1) / 2 else -1.0
+        sc_ = (cross1 - sw / 2 - 0.02) if side > 0 else (cross0 + sw / 2 + 0.02)
+        a0 = long0 + 0.4
+
+        def LB(lng, y, crs, bl, bh, bc, mat, collide=True, group="buildings"):
+            """box in (long, cross) coords"""
+            if along_x:
+                B(lng, y, crs, bl, bh, bc, mat, collide, group)
+            else:
+                B(crs, y, lng, bc, bh, bl, mat, collide, group)
+
+        hole = (a0 - 0.1, a0 + L + 0.15, sc_ - sw / 2 - 0.05, sc_ + sw / 2 + 0.05) if stairs else None
+        # partition: across the long axis, past the stair landing, doorway in the middle of the cross span
+        part_at = a0 + L + 1.4 if stairs else (long0 + long1) / 2
+        has_part = (long1 - part_at) > 2.6 and (part_at - long0) > 2.6 and (cross1 - cross0) > 3.0
+        n_up = floors if stairs else 1
+        for fl in range(n_up):
+            y0 = fl * floor_h
+            if fl > 0:
+                # slab under this storey with the stairwell cut out (up to four rectangles round the hole)
+                ys = y0 - 0.12
+                if hole:
+                    h0, h1, c0, c1 = hole
+                    rects = [(long0, h0, cross0, cross1), (h1, long1, cross0, cross1), (h0, h1, cross0, c0), (h0, h1, c1, cross1)]
+                else:
+                    rects = [(long0, long1, cross0, cross1)]
+                for r0, r1, q0, q1 in rects:
+                    if r1 - r0 > 0.05 and q1 - q0 > 0.05:
+                        LB((r0 + r1) / 2, ys, (q0 + q1) / 2, r1 - r0, 0.24, q1 - q0, floor_mat)
+                # stairwell guard rail on the open long side
+                if hole:
+                    LB((hole[0] + hole[1]) / 2, y0 + 0.5, hole[2] if side > 0 else hole[3], hole[1] - hole[0], 1.0, 0.06, self.mats.color(0x3a3d40, metal=0.6, rough=0.5))
+            if stairs and fl < floors - 1:
+                n = 14
+                rise = floor_h / n
+                run = L / n
+                for i in range(n):
+                    top = y0 + (i + 1) * rise
+                    LB(a0 + (i + 0.5) * run, y0 + top * 0 + ((i + 1) * rise) / 2, sc_, run + 0.01, (i + 1) * rise, sw, step_mat)
+            # partition with a doorway (ground floor only if the front door is not right there)
+            if has_part:
+                gap_c = (cross0 + cross1) / 2
+                for q0, q1 in ((cross0, gap_c - 0.6), (gap_c + 0.6, cross1)):
+                    if q1 - q0 > 0.2:
+                        LB(part_at, y0 + floor_h / 2, (q0 + q1) / 2, 0.14, floor_h - 0.2, q1 - q0, plaster)
+                LB(part_at, y0 + floor_h - 0.35, gap_c, 0.14, 0.5, 1.2, plaster)
+            # furniture against the walls, clear of doors, stairs and the partition doorway
+            pool = ["shelves", "cabinet", "desk", "bed", "cardboard", "crate", "toolchest", "rack", "plastic_box",
+                    "storagecart", "trashbag", "foodcans", "milcrate", "wheelchair", "medbox"]
+            placed = 0
+            for _try in range(18):
+                if placed >= rng.randint(3, 6):
+                    break
+                wall_side = rng.randrange(4)
+                if wall_side < 2:
+                    lx = rng.uniform(ix0 + 0.7, ix1 - 0.7)
+                    lz = (iz0 + 0.55) if wall_side == 0 else (iz1 - 0.55)
+                    yaw = 0.0 if wall_side == 0 else math.pi
+                else:
+                    lz = rng.uniform(iz0 + 0.7, iz1 - 0.7)
+                    lx = (ix0 + 0.55) if wall_side == 2 else (ix1 - 0.55)
+                    yaw = math.pi / 2 if wall_side == 2 else -math.pi / 2
+                lng, crs = (lx, lz) if along_x else (lz, lx)
+                if near_door(lx, lz):
+                    continue
+                if hole and hole[0] - 0.6 < lng < hole[1] + 0.6 and hole[2] - 0.6 < crs < hole[3] + 0.6:
+                    continue
+                if has_part and abs(lng - part_at) < 0.9:
+                    continue
+                pid = rng.choice(pool)
+                if not PROPS.get(pid) or not MODELS.get(PROPS[pid][0]):
+                    continue
+                wx, wz = P(lx, lz)
+                self.prop(pid, wx, y0 + 0.22, wz, o["rot"] + yaw, 1.0, 0.0, True, "Interiors")
+                placed += 1
+        if not stairs and floors > 1:
+            # no room for a stair: the upper storeys are closed off by a ceiling instead of a 10 m empty hall
+            LB((long0 + long1) / 2, floor_h - 0.12, (cross0 + cross1) / 2, long1 - long0, 0.24, cross1 - cross0, floor_mat)
+        # warm ceiling lights (no shadows: hundreds of these across a city); the windows are facade plates only
+        for fl in range(n_up):
+            if rng.random() > (0.8 if fl == 0 else 0.55):
+                continue
+            try:
+                lx, lz = (ix0 + ix1) / 2, (iz0 + iz1) / 2
+                wx, wz = P(lx, lz)
+                la = eas.spawn_actor_from_class(unreal.PointLight, to_ue(wx, fl * floor_h + min(h, floor_h) - 0.4, wz))
+                if la:
+                    lc = la.get_component_by_class(unreal.PointLightComponent)
+                    lc.set_editor_property("intensity", rng.uniform(900.0, 2200.0))
+                    lc.set_editor_property("attenuation_radius", 650.0)
+                    lc.set_editor_property("light_color", unreal.Color(255, 196, 140, 255))
+                    lc.set_editor_property("cast_shadows", False)
+                    la.set_folder_path("Interiors/Lights")
+            except Exception as ex:  # noqa
+                log("interior light failed: %s" % ex)
 
     def op_tree(self, o):
         """Real Poly Haven pine / fir scaled to the web tree height; the primitive cone tree is the fallback."""
