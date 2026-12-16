@@ -31,6 +31,7 @@ static TMap<const ACBCharacter*, float> GNextPassiveSupport;
 // A25.1: V is a buttstroke / pistol-whip or a front kick, picked when the strike starts
 static TMap<const ACBCharacter*, bool> GShoveKick;
 static void ViewBobOffsetForKick(ACBCharacter* C) { if (C) C->AddDashCameraKick(-6.f, 0.f); }
+static bool CBTryStartSlide(ACBCharacter* C, bool bSprinting); // A25.2, defined with the parkour code
 /** which strike comes in on its own for each operator and how often (0 = none: their aircraft already patrol) */
 static bool CBPassiveSupportFor(ECBOperator Op, ECBSupportKind& OutKind, float& OutEvery)
 {
