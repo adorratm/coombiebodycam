@@ -2148,7 +2148,10 @@ class Level(object):
 
     def op_mesh(self, o):
         mat = self.mats.color(o.get("color", 0x888888), o.get("emissive", 0), o.get("ei", 0), o.get("metal", 0), o.get("rough", 0.7))
-        a = self.shape(o["shape"], (o["px"], o["py"], o["pz"]), (o["sx"], o["sy"], o["sz"]),
+        # some web set-piece cylinders carry sy = null (24 in lunapark): use the radius so they still build
+        sx_, sz_ = o.get("sx") or 1.0, o.get("sz") or o.get("sx") or 1.0
+        sy_ = o.get("sy") if o.get("sy") is not None else max(sx_, sz_)
+        a = self.shape(o["shape"], (o["px"], o["py"], o["pz"]), (sx_, sy_, sz_),
                        quat_matrix(o["qx"], o["qy"], o["qz"], o["qw"]), mat, False, "SetPieces")
         self.track("setpieces", a)
 
