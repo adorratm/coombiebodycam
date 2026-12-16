@@ -6,7 +6,7 @@ import unreal
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-world = unreal.EditorLevelLibrary.get_editor_world()
+world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 
 doors = [a for a in eas.get_all_level_actors() if a.get_class().get_name() == "CBDoor"]
 out = ["level %s  doors %d" % (world.get_name(), len(doors))]
