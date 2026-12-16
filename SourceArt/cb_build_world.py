@@ -1197,6 +1197,45 @@ AXIS_MODE = "A"  # A: UE X = three z, UE Y = -three x   |   C: UE X = three x, U
 MODELS = {}
 
 
+# A24.3: Frostscape (Fab, /Game/Frostscape) - real snowy hemlocks, rocks, cliffs and ground cover for the snow map.
+# Registered into MODELS/PROPS when the pack is in the project; without it the snow map keeps the Poly Haven firs.
+FROST = {"trees": [], "rocks": [], "cliffs": [], "cover": []}
+
+
+def load_frostscape():
+    base = "/Game/Frostscape/Meshes/"
+    if not eal.does_directory_exist(base):
+        return
+    def reg(pid, name, target_cm):
+        m = unreal.load_asset(base + name)
+        if m is None:
+            return None
+        bb = m.get_bounding_box()
+        ext = max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z)
+        MODELS[pid] = [m]
+        # trees are scaled by op_tree from their real height (factor 1); the rest to a fixed size
+        PROPS[pid] = (pid, 1.0 if target_cm <= 0 else target_cm / max(1.0, ext * WORLD), target_cm != 0 and target_cm > 120)
+        return pid
+    for k in "ABCDEF":
+        p = reg("fs_hemlock_" + k.lower(), "SM_Hemlock_" + k, 0)
+        if p:
+            FROST["trees"].append(p)
+    for k in "ABCDEF":
+        p = reg("fs_rock_" + k.lower(), "SM_Rock_" + k, 260)
+        if p:
+            FROST["rocks"].append(p)
+    for i in range(1, 5):
+        p = reg("fs_cliff_%02d" % i, "SM_Cliff_%02d" % i, 1400)
+        if p:
+            FROST["cliffs"].append(p)
+    for n, size in (("SM_Bush_A", 150), ("SM_Bush_B", 150), ("SM_Bush_C", 130), ("SM_Bush_D", 130),
+                    ("SM_Fern_A", 90), ("SM_Fern_B", 90), ("SM_DeadTree", 700)):
+        p = reg("fs_" + n[3:].lower(), n, size)
+        if p:
+            FROST["cover"].append(p)
+    log("Frostscape: %d trees, %d rocks, %d cliffs, %d cover" % tuple(len(FROST[k]) for k in ("trees", "rocks", "cliffs", "cover")))
+
+
 def to_ue(x, y, z):
     x, z = x * LAYOUT, z * LAYOUT
     if AXIS_MODE == "A":
@@ -1307,6 +1346,9 @@ class Level(object):
         return self.shape("box", (x, y, z), (w, h, d), euler(rx, rot, rz, "XYZ"), mat, collide, folder)
 
     def prop(self, pid, x, y, z, rot, scale, tilt=0.0, collide=True, folder="Props", only=None):
+        if self.data.get("id") == "snow" and pid in ("rock", "rock_small") and FROST["rocks"]:
+            pid = FROST["rocks"][int(abs(x * 31 + z * 17)) % len(FROST["rocks"])]
+            scale *= 0.6 if pid == "rock_small" else 1.0
         info = PROPS.get(pid)
         if not info:
             return
@@ -1881,6 +1923,8 @@ class Level(object):
         """Real Poly Haven pine / fir scaled to the web tree height; the primitive cone tree is the fallback."""
         x, z, h, rot = o["x"], o["z"], o["h"], o["rot"]
         pid = "fir" if (o.get("snow") or int(abs(x * 13 + z * 7)) % 3 == 0) else "pine"
+        if (o.get("snow") or self.data.get("id") == "snow") and FROST["trees"]:
+            pid = FROST["trees"][int(abs(x * 13 + z * 7)) % len(FROST["trees"])]
         mh = self.real_height(pid)
         if mh > 1.0:
             self.prop(pid, x, 0.0, z, rot, (h * CM) / (mh * WORLD), 0.0, True, "Trees")
@@ -2070,9 +2114,14 @@ class Level(object):
                     self.box(x, h / 2, z, w, h, d, rng.uniform(0, 6.28), ruin, True, "Outskirts")
                 elif r < 0.92:
                     self.prop(rng.choice(["car", "barrier", "deadtree", "log", "shrub"]), x, 0.0, z, rng.uniform(0, 6.28), 1.0, 0.0, True, "Outskirts")
+                elif snow and FROST["cliffs"]:
+                    self.prop(rng.choice(FROST["cliffs"]), x, 0.0, z, rng.uniform(0, 6.28), rng.uniform(0.7, 1.2), 0.0, True, "Outskirts")
                 else:
                     h = rng.uniform(4, 12)
                     self.box(x, h / 2 - 0.5, z, rng.uniform(8, 18), h, rng.uniform(8, 18), rng.uniform(0, 6.28), rock, True, "Outskirts")
+                if snow and FROST["cover"] and rng.random() < 0.5:
+                    # snowy bushes / ferns between the outskirts pieces
+                    self.prop(rng.choice(FROST["cover"]), x + rng.uniform(-3, 3), 0.0, z + rng.uniform(-3, 3), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3), 0.0, False, "Outskirts")
             except Exception as ex:  # noqa
                 log("outskirts item failed: %s" % ex)
         # invisible boundary (12 m tall) on the outer edge
@@ -2231,6 +2280,7 @@ def main():
     textures = import_textures()
     mats = Mats(textures)
     MODELS = import_models()
+    load_frostscape()
     calibrate_axes()
     hdris = import_hdris()
     zombies = import_mixamo()
