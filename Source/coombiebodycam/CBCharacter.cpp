@@ -19,10 +19,53 @@
 #include "CBProfile.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
+#include "CBZombie.h"
+#include "EngineUtils.h"
 // sight point per character (WeaponRoot space); kept out of the header so Live Coding can patch it
 static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
 // no new grab until this time (after every grab, escaped or not) - keeps the latch rare
 static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
+// A24.4: passive support on its own clock (CBSupport.cpp)
+ACBSupport* CBCallPassiveSupport(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget);
+static TMap<const ACBCharacter*, float> GNextPassiveSupport;
+/** which strike comes in on its own for each operator and how often (0 = none: their aircraft already patrol) */
+static bool CBPassiveSupportFor(ECBOperator Op, ECBSupportKind& OutKind, float& OutEvery)
+{
+	switch (Op)
+	{
+	case ECBOperator::Ironclad: OutKind = ECBSupportKind::Jet; OutEvery = 14.f; return true;       // jets bomb the crowd every few seconds
+	case ECBOperator::Reis:     OutKind = ECBSupportKind::Siha; OutEvery = 16.f; return true;
+	case ECBOperator::Havoc:    OutKind = ECBSupportKind::Artillery; OutEvery = 14.f; return true;
+	case ECBOperator::Breaker:  OutKind = ECBSupportKind::Artillery; OutEvery = 16.f; return true;
+	case ECBOperator::Kasap:    OutKind = ECBSupportKind::Heli; OutEvery = 26.f; return true;
+	case ECBOperator::Spark:    OutKind = ECBSupportKind::Trafo; OutEvery = 16.f; return true;
+	case ECBOperator::Tox:      OutKind = ECBSupportKind::Duster; OutEvery = 18.f; return true;
+	case ECBOperator::Cadi:     OutKind = ECBSupportKind::Duster; OutEvery = 20.f; return true;
+	case ECBOperator::Valkyrie: OutKind = ECBSupportKind::Supply; OutEvery = 40.f; return true;
+	default: return false; // Warden (gunships), Ghost / Şahin (armed drone) keep their patrolling aircraft
+	}
+}
+/** centre of the thickest zombie crowd 7-35 m from the operator; false if nobody worth a strike */
+static bool CBPassiveStrikePoint(const ACBCharacter* C, FVector& Out)
+{
+	TArray<FVector> Pts;
+	const FVector Me = C->GetActorLocation();
+	for (TActorIterator<ACBZombie> It(C->GetWorld()); It; ++It)
+	{
+		if (It->IsDead()) continue;
+		const float D = FVector::Dist2D(It->GetActorLocation(), Me);
+		if (D > 700.f && D < 3500.f) Pts.Add(It->GetActorLocation());
+	}
+	int32 BestN = 0;
+	for (const FVector& P : Pts)
+	{
+		int32 N = 0;
+		FVector Sum = FVector::ZeroVector;
+		for (const FVector& Q : Pts) if (FVector::Dist2D(P, Q) < 550.f) { ++N; Sum += Q; }
+		if (N > BestN) { BestN = N; Out = Sum / N; }
+	}
+	return BestN >= 2;
+}
 // A23.2: recoil state per character (kept out of the header so Live Coding still works)
 struct FCBRecoilState { int32 Burst = 0; float LastShot = -10.f; float Interval = 0.1f; FRotator Accum = FRotator::ZeroRotator; };
 static TMap<const ACBCharacter*, FCBRecoilState> GRecoil;
@@ -1640,7 +1683,7 @@ bool ACBCharacter::CanFire() const
 	if (bJammed || HandAct == ECBHandAct::Jam || HandAct == ECBHandAct::Radio || HandAct == ECBHandAct::Throw
 		|| HandAct == ECBHandAct::Bolt || HandAct == ECBHandAct::Pump || HandAct == ECBHandAct::Shout) return false;
 	// Minigun: can only fire when spun up
-	if (Weapon.bMinigunSpinUp && MinigunSpinAlpha < 1.f) return false;
+	if (Weapon.bMinigunSpinUp && MinigunSpinAlpha < 0.6f) return false; // A24.6: rounds start at 60 % spin (~0.35 s)
 	const float RateMult = (Abilities ? Abilities->GetFireRateMult() : 1.f) * BonusFireRate;
 	return GetWorld()->GetTimeSeconds() - LastFireTime >= 60.f / FMath::Max(1.f, Weapon.RPM * RateMult);
 }
@@ -2302,6 +2345,32 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		NextPassiveAssist = Now + ACBVehicleAssist::PassiveInterval(Operator);
 		ACBVehicleAssist::SpawnFor(this, false);
 	}
+	// A24.4: per-operator passive strike (Ironclad's jets, Havoc's guns, Spark's trafo ...) on its own interval
+	{
+		ECBSupportKind PK;
+		float Every = 0.f;
+		if (!bDead && !bLobbyDormant && CBPassiveSupportFor(Operator, PK, Every))
+		{
+			float& NextP = GNextPassiveSupport.FindOrAdd(this);
+			if (NextP <= 0.f) NextP = Now + 20.f;
+			if (Now >= NextP)
+			{
+				FVector At;
+				if (PK == ECBSupportKind::Supply)
+				{
+					At = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 500.f;
+					CBCallPassiveSupport(this, PK, At);
+					NextP = Now + Every;
+				}
+				else if (CBPassiveStrikePoint(this, At))
+				{
+					CBCallPassiveSupport(this, PK, At);
+					NextP = Now + Every;
+				}
+				else NextP = Now + 3.f; // nothing worth hitting yet - look again shortly
+			}
+		}
+	}
 	if (bFireAfterPump && HandAct == ECBHandAct::None)
 	{
 		bFireAfterPump = false;
@@ -2330,8 +2399,8 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		// A21.9: holding the trigger spins the barrels up too (fires once at full speed), like a real M134
 		if (bMinigunSpinUp || (bTriggerHeld && !bDead))
 		{
-			MinigunSpinAlpha = FMath::FInterpTo(MinigunSpinAlpha, 1.f, DeltaSeconds, 1.f / SpinUpTime);
-			if (MinigunSpinAlpha > 0.95f) MinigunSpinAlpha = 1.f;
+			// A24.6: linear spin-up capped at 0.6 s (the exponential ease took ~3x SpinUpTime to reach full speed)
+			MinigunSpinAlpha = FMath::Min(1.f, MinigunSpinAlpha + DeltaSeconds / FMath::Clamp(SpinUpTime, 0.2f, 0.6f));
 		}
 		else
 		{

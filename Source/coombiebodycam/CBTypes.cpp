@@ -81,18 +81,18 @@ namespace
 	{
 		switch (Op)
 		{
-		case ECBOperator::Ironclad: return { TEXT("Marcus Vance"), TEXT("+%40 z\u0131rh") };
-		case ECBOperator::Valkyrie: return { TEXT("Elena Rostova"), TEXT("+%25 iyile\u015Ftirme") };
-		case ECBOperator::Breaker:  return { TEXT("Jax Thorne"), TEXT("+%30 \u015Farj\u00F6r") };
-		case ECBOperator::Tox:      return { TEXT("Dr. Sarah Chen"), TEXT("Asit hasar\u0131 zamanla") };
-		case ECBOperator::Ghost:    return { TEXT("Vera Sokolov"), TEXT("+%50 kafa kriti\u011Fi") };
-		case ECBOperator::Spark:    return { TEXT("Maya Ramirez"), TEXT("Cephane dronu") };
-		case ECBOperator::Warden:   return { TEXT("Kane Sterling"), TEXT("+%20 seri at\u0131\u015F") };
-		case ECBOperator::Havoc:    return { TEXT("Victor Reyes"), TEXT("+%15 patlama alan\u0131") };
-		case ECBOperator::Reis:     return { TEXT("Kemal Aydemir"), TEXT("Ekip z\u0131rh\u0131") };
-		case ECBOperator::Sahin:    return { TEXT("Defne Y\u0131ld\u0131r\u0131m"), TEXT("Jet botlar\u0131") };
-		case ECBOperator::Kasap:    return { TEXT("R\u0131za Demirkol"), TEXT("Kan h\u0131rs\u0131") };
-		case ECBOperator::Cadi:     return { TEXT("Nazl\u0131 Karaca"), TEXT("Buz m\u00FChr\u00FC") };
+		case ECBOperator::Ironclad: return { TEXT("Marcus Vance"), TEXT("+%40 z\u0131rh \u00B7 Jet bombard\u0131man\u0131 / 14 sn") };
+		case ECBOperator::Valkyrie: return { TEXT("Elena Rostova"), TEXT("+%25 iyile\u015Ftirme \u00B7 \u0130kmal paketi / 40 sn") };
+		case ECBOperator::Breaker:  return { TEXT("Jax Thorne"), TEXT("+%30 \u015Farj\u00F6r \u00B7 Top\u00E7u at\u0131\u015F\u0131 / 16 sn") };
+		case ECBOperator::Tox:      return { TEXT("Dr. Sarah Chen"), TEXT("Asit hasar\u0131 zamanla \u00B7 \u0130la\u00E7lama u\u00E7a\u011F\u0131 / 18 sn") };
+		case ECBOperator::Ghost:    return { TEXT("Vera Sokolov"), TEXT("+%50 kafa kriti\u011Fi \u00B7 Silahl\u0131 dron / 18 sn") };
+		case ECBOperator::Spark:    return { TEXT("Maya Ramirez"), TEXT("Cephane dronu \u00B7 Trafo / 16 sn") };
+		case ECBOperator::Warden:   return { TEXT("Kane Sterling"), TEXT("+%20 seri at\u0131\u015F \u00B7 Devriye helikopteri / 35 sn") };
+		case ECBOperator::Havoc:    return { TEXT("Victor Reyes"), TEXT("+%15 patlama alan\u0131 \u00B7 Top\u00E7u at\u0131\u015F\u0131 / 14 sn") };
+		case ECBOperator::Reis:     return { TEXT("Kemal Aydemir"), TEXT("Ekip z\u0131rh\u0131 \u00B7 S\u0130HA / 16 sn") };
+		case ECBOperator::Sahin:    return { TEXT("Defne Y\u0131ld\u0131r\u0131m"), TEXT("Jet botlar\u0131 \u00B7 Silahl\u0131 dron / 18 sn") };
+		case ECBOperator::Kasap:    return { TEXT("R\u0131za Demirkol"), TEXT("Kan h\u0131rs\u0131 \u00B7 Taarruz helikopteri / 26 sn") };
+		case ECBOperator::Cadi:     return { TEXT("Nazl\u0131 Karaca"), TEXT("Buz m\u00FChr\u00FC \u00B7 \u0130la\u00E7lama u\u00E7a\u011F\u0131 / 20 sn") };
 		default: break;
 		}
 		return { TEXT(""), TEXT("") };

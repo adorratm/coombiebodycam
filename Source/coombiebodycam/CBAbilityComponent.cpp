@@ -758,7 +758,7 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 	// gear that shows up in the hands while the ability runs
 	if (D.Id == TEXT("taser_gun") || D.Id == TEXT("tranq_darts")) H->ShowHeldGear(TEXT("sf_taser"), 1.1f, 0, 20.f);
 	else if (D.Id == TEXT("flamethrower")) H->ShowHeldGear(TEXT("sf_flamethrower"), D.ZoneDur, 0, 95.f);
-	else if (D.Id == TEXT("chainsaw")) H->ShowHeldGear(TEXT("sf_chainsaw"), D.Count * D.Delay + 0.3f, 0, 80.f);
+	else if (D.Id == TEXT("chainsaw")) H->ShowHeldGear(TEXT("sf_chainsaw"), D.Count * 1.f + 0.3f, 0, 80.f);
 	else if (D.Id == TEXT("bulwark")) H->ShowHeldGear(TEXT("sf_riot_shield"), D.Duration, 1, 95.f);
 	else if (D.Id == TEXT("gas_mask")) H->ShowHeldGear(TEXT("sf_gas_mask"), 0.9f, 2, 26.f);
 
@@ -1053,7 +1053,8 @@ void UCBAbilityComponent::Execute(const FCBAbilityDef& D, int32 Slot)
 		if (D.Effect == ECBAbilityEffect::Beam) C.Loc = Aim;
 		switch (D.Effect)
 		{
-		case ECBAbilityEffect::Rampage: C.End = Now + D.Count * D.Delay + 0.3f; InvulnUntil = FMath::Max(InvulnUntil, C.End); break;
+		// A24.5: a rampage is a real run now - one second per Count (chainsaw 6 s), untouchable the whole way
+		case ECBAbilityEffect::Rampage: C.End = Now + D.Count * 1.f; InvulnUntil = FMath::Max(InvulnUntil, C.End + 0.4f); break;
 		case ECBAbilityEffect::Reaper:  C.End = Now + D.Count * D.Delay + 0.3f; InvulnUntil = FMath::Max(InvulnUntil, C.End); break;
 		default: C.End = Now + D.Duration; break;
 		}
@@ -1109,25 +1110,72 @@ void UCBAbilityComponent::TickChannel(FChannel& C, float Now, float Dt)
 		break;
 	}
 	case ECBAbilityEffect::Rampage:
-		if (C.Remaining > 0 && Now >= C.NextTick)
+		// A24.5: no more short teleport-like dashes - the operator RUNS at the nearest zombie, the view turns onto
+		// it on its own, and everything in front gets cut while he ploughs through (invulnerable, see Execute)
+		if (H && Now < C.End)
 		{
-			C.NextTick = Now + D.Delay;
-			--C.Remaining;
-			DoDash(D.Range, D.Damage, D.Delay + 0.2f, D.Color);
-			if (H)
+			const FVector Pos = H->GetActorLocation();
+			TArray<ACBZombie*> NoneEx;
+			ACBZombie* Prey = NearestZombie(Pos, 1800.f, NoneEx);
+			FVector RunDir = H->Camera ? H->Camera->GetForwardVector() : H->GetActorForwardVector();
+			float PreyDist = 99999.f;
+			if (Prey)
 			{
-				const FVector P = GroundAt(H->GetActorLocation()) + FVector(0.f, 0.f, 20.f);
-				ACBVfx::Ring(this, P, 240.f, ECBVfxKind::Dust);
-				ACBVfx::Burst(this, P, ECBVfxKind::Blood, 100.f, 10);
-				ACBVfx::Flash(this, P + FVector(0.f, 0.f, 40.f), D.Color, 1600.f, 500.f, 0.18f);
+				RunDir = Prey->GetActorLocation() - Pos;
+				PreyDist = RunDir.Size2D();
 			}
-			if (C.Remaining == 0 && H)
+			RunDir.Z = 0.f;
+			RunDir = RunDir.GetSafeNormal();
+			if (!RunDir.IsNearlyZero())
 			{
-				const FVector Fin = GroundAt(H->GetActorLocation()) + FVector(0.f, 0.f, 30.f);
-				Explode(Fin, 450.f, D.Damage, D.Color, ECBStatus::None, 0.f, 3.f);
-				ACBVfx::Burst(this, Fin, ECBVfxKind::Dust, 220.f, 20);
-				ACBVfx::Ring(this, Fin, 420.f, ECBVfxKind::Dust);
+				if (AController* Ctrl = H->GetController())
+				{
+					FRotator CR = Ctrl->GetControlRotation();
+					CR.Yaw = FMath::FixedTurn(CR.Yaw, RunDir.Rotation().Yaw, 600.f * Dt);
+					CR.Pitch = FMath::FInterpTo(FRotator::NormalizeAxis(CR.Pitch), -6.f, Dt, 6.f);
+					Ctrl->SetControlRotation(CR);
+				}
+				if (UCharacterMovementComponent* Move = H->GetCharacterMovement())
+				{
+					const float RunSpeed = FMath::Clamp(D.Range * 1.45f, 700.f, 1250.f);
+					// slow to a grinding walk once the blade is in the target, keep charging otherwise
+					const float Want = PreyDist < 120.f ? 140.f : RunSpeed;
+					Move->Velocity.X = RunDir.X * Want;
+					Move->Velocity.Y = RunDir.Y * Want;
+				}
 			}
+			if (FMath::FRand() < 0.4f) ACBVfx::Burst(this, GroundAt(Pos) + FVector(0.f, 0.f, 10.f), ECBVfxKind::Dust, 50.f, 2);
+			if (Now >= C.NextTick)
+			{
+				C.NextTick = Now + 0.2f;
+				const FVector Fwd = H->GetActorForwardVector().GetSafeNormal2D();
+				TArray<ACBZombie*> Near;
+				GetZombiesInRadius(Pos, 210.f, Near);
+				bool bCut = false;
+				for (ACBZombie* Z : Near)
+				{
+					const FVector To = (Z->GetActorLocation() - Pos).GetSafeNormal2D();
+					if (FVector::DotProduct(To, Fwd) < -0.2f && FVector::Dist2D(Z->GetActorLocation(), Pos) > 110.f) continue;
+					DamageZombie(Z, D.Damage * 0.32f);
+					if (!Z->IsDead() && !Z->IsHeavy()) Z->LaunchCharacter(To * 260.f + FVector(0.f, 0.f, 90.f), true, false);
+					ACBVfx::Burst(this, Z->GetActorLocation() + FVector(0.f, 0.f, 30.f), ECBVfxKind::Blood, 70.f, 8);
+					bCut = true;
+				}
+				if (bCut)
+				{
+					Shake(0.22f);
+					UCBAudio::Play(this, TEXT("combat/hit_melee"), Pos, 0.7f, FMath::FRandRange(0.6f, 0.8f));
+				}
+			}
+		}
+		if (H && C.Remaining > 0 && Now >= C.End - 0.12f)
+		{
+			// finisher where the run ended
+			C.Remaining = 0;
+			const FVector Fin = GroundAt(H->GetActorLocation()) + FVector(0.f, 0.f, 30.f);
+			Explode(Fin, 450.f, D.Damage, D.Color, ECBStatus::None, 0.f, 3.f);
+			ACBVfx::Burst(this, Fin, ECBVfxKind::Dust, 220.f, 20);
+			ACBVfx::Ring(this, Fin, 420.f, ECBVfxKind::Dust);
 		}
 		break;
 

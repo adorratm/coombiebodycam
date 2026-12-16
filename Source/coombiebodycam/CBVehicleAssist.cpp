@@ -108,7 +108,7 @@ float ACBVehicleAssist::PassiveInterval(ECBOperator Op)
 	case ECBVehicleAssistKind::PatrolHeli: return 35.f;
 	case ECBVehicleAssistKind::RoadRam: return 50.f;
 	case ECBVehicleAssistKind::Technical: return 45.f;
-	case ECBVehicleAssistKind::ArmedDrone: return 25.f;
+	case ECBVehicleAssistKind::ArmedDrone: return 18.f; // A24.4
 	case ECBVehicleAssistKind::MedHeli: return 40.f;    // more frequent heals
 	case ECBVehicleAssistKind::Ambulance: return 35.f;  // more frequent heals
 	case ECBVehicleAssistKind::SprayTruck: return 45.f;
@@ -125,6 +125,10 @@ ACBVehicleAssist* ACBVehicleAssist::SpawnFor(ACBCharacter* InCaller, bool bActiv
 	if (!InCaller || !InCaller->GetWorld()) return nullptr;
 	const ECBVehicleAssistKind K = KindFor(InCaller->GetOperator());
 	if (!HasRealModel(K)) return nullptr;
+	// A24.4: the road vehicles (ram, technical, harvester, dolmuş, bucket / spray / fire truck) were replaced by
+	// passive air / artillery support (CBCharacter); only the aircraft and the healers still fly in
+	if (!bActiveIn && K != ECBVehicleAssistKind::PatrolHeli && K != ECBVehicleAssistKind::ArmedDrone
+		&& K != ECBVehicleAssistKind::MedHeli && K != ECBVehicleAssistKind::Ambulance) return nullptr;
 	// one flight at a time per caller: a passive flyby never stacks on another aircraft,
 	// an active call sends the passive one home so the sky does not fill with copies
 	for (TActorIterator<ACBVehicleAssist> It(InCaller->GetWorld()); It; ++It)

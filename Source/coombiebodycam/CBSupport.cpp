@@ -28,7 +28,9 @@ namespace CBSupport
 		case ECBOperator::Ghost: case ECBOperator::Sahin: return ECBSupportKind::Siha;
 		case ECBOperator::Valkyrie: return ECBSupportKind::Supply;
 		case ECBOperator::Tox: case ECBOperator::Cadi: return ECBSupportKind::Duster;
-		case ECBOperator::Breaker: case ECBOperator::Kasap: return ECBSupportKind::Dolmus;
+		// A24.4: the Dolmuş run did next to nothing after the first waves - Breaker calls a barrage, Kasap a gunship
+		case ECBOperator::Breaker: return ECBSupportKind::Artillery;
+		case ECBOperator::Kasap: return ECBSupportKind::Heli;
 		case ECBOperator::Spark: return ECBSupportKind::Trafo;
 		default: return ECBSupportKind::Jet;
 		}
@@ -86,6 +88,17 @@ ACBSupport::ACBSupport()
 	Vehicle->SetVisibility(false, true);
 }
 
+// A24.4: passive support - the same strike, arriving on its own on the operator's passive interval (no radio
+// chatter, shorter approach). CBCharacter calls this (declared there, no header change).
+static bool GCBSupportPassiveCall = false;
+ACBSupport* CBCallPassiveSupport(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget)
+{
+	GCBSupportPassiveCall = true;
+	ACBSupport* S = ACBSupport::Call(InCaller, InKind, InTarget);
+	GCBSupportPassiveCall = false;
+	return S;
+}
+
 ACBSupport* ACBSupport::Call(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget)
 {
 	if (!InCaller || !InCaller->GetWorld()) return nullptr;
@@ -133,10 +146,20 @@ void ACBSupport::Begin(ACBCharacter* InCaller, ECBSupportKind InKind, const FVec
 	case ECBSupportKind::Trafo: ArriveAt = 4.2f; Life = 14.f; break;
 	}
 
-	// caller keys the radio (left hand to the chest), voice + subtitle
-	Caller->StartRadioCall(2.4f);
-	UCBAudio::Play2D(this, FString::Printf(TEXT("voice/%s_call"), CBSupport::Key(Kind)), 1.f);
-	Caller->SetRadioSubtitle(TEXT("SEN"), CBSupport::Lines[(int32)Kind][0], 2.9f);
+	if (GCBSupportPassiveCall)
+	{
+		// passive run: no radio call / reply, it is already inbound
+		bReplied = true;
+		ArriveAt = FMath::Max(1.6f, ArriveAt * 0.5f);
+		Caller->SetRadioSubtitle(CBSupport::Callsign[(int32)Kind], TEXT("Destek bölgede, hedefler işaretlendi."), 1.8f);
+	}
+	else
+	{
+		// caller keys the radio (left hand to the chest), voice + subtitle
+		Caller->StartRadioCall(2.4f);
+		UCBAudio::Play2D(this, FString::Printf(TEXT("voice/%s_call"), CBSupport::Key(Kind)), 1.f);
+		Caller->SetRadioSubtitle(TEXT("SEN"), CBSupport::Lines[(int32)Kind][0], 2.9f);
+	}
 	// target marker: signal smoke + a flare ring
 	Smoke = ACBVfx::Emitter(this, Target + FVector(0.f, 0.f, 20.f), Kind == ECBSupportKind::Supply ? ECBVfxKind::Heal : ECBVfxKind::Smoke, 90.f, ArriveAt + 3.f);
 	ACBVfx::Ring(this, Target + FVector(0.f, 0.f, 8.f), 380.f, ECBVfxKind::Fire);
