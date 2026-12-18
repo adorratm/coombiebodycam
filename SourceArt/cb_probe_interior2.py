@@ -29,7 +29,7 @@ def sc(v):
 
 def ue(px, y, pz):
     X, Z = px * LAYOUT, pz * LAYOUT
-    return unreal.Vector(Z * CM, -X * CM, y * CM)
+    return unreal.Vector(X * CM, Z * CM, y * CM)  # builder logs "glTF axis mode C"
 
 
 out = ["map %s" % mid]
