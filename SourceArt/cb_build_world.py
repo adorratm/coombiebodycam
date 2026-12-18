@@ -2377,7 +2377,9 @@ class Level(object):
                                 use_exact_collision(mesh)
                             merged.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
                         # Nanite on merged shells/props cuts VSM non-Nanite overflow on dense cities
-                        if group in ("buildings", "parapets", "windows", "trees", "fence", "curb", "rail"):
+                        # A25.5: NOT on buildings / parapets - a Nanite mesh collides with its simplified fallback,
+                        # which swallowed the low stair steps and closed the interior doorways
+                        if group in ("windows", "trees", "fence", "curb", "rail"):
                             mesh = merged.static_mesh_component.static_mesh
                             if mesh:
                                 try:
