@@ -126,3 +126,33 @@ for o in data["ops"]:
 out.insert(1, str(stats))
 open(os.path.join(PROJECT, "Saved", "cb_interior2.txt"), "w", encoding="utf-8").write("\n".join(out))
 unreal.log("[COOMBIE] interior probe2: %s" % stats)
+
+# height map of the first multi-storey building (local metres, 0.5 m grid, first floor surface under 2.6 m)
+for o in data["ops"]:
+    if o["t"] != "building" or max(1, int(o["h"] / 3.1 + 0.2)) < 2:
+        continue
+    x, z, w, d, h, rot = o["x"], o["z"], o["w"], o["d"], o["h"], o["rot"]
+    W, D = sc(w), sc(d)
+    c, s_ = math.cos(rot), math.sin(rot)
+    rows = ["heightmap bld (%.0f,%.0f) W%.1f D%.1f rot %.2f  (rows: lz from -D/2, cols: lx from -W/2; value = dm above ground floor, '#' > 26 dm)" % (x, z, W, D, rot)]
+    g = T(unreal.SystemLibrary.line_trace_single(world, ue(x, 1.5, z), ue(x, -3.0, z), VIS, False, [], unreal.DrawDebugTrace.NONE, True))
+    base = g[5].z if g[0] else 0.0
+    lz = -D / 2 + 0.25
+    while lz < D / 2:
+        r = ""
+        lx = -W / 2 + 0.25
+        while lx < W / 2:
+            px, pz = x + (lx * c + lz * s_) / LAYOUT, z + (-lx * s_ + lz * c) / LAYOUT
+            p = ue(px, 0, pz)
+            hh = T(unreal.SystemLibrary.line_trace_single(world, unreal.Vector(p.x, p.y, base + 260.0), unreal.Vector(p.x, p.y, base - 50.0),
+                                                          VIS, False, [], unreal.DrawDebugTrace.NONE, True))
+            if not hh[0]:
+                r += " ."
+            else:
+                v = int((hh[5].z - base) / 10.0)
+                r += "%2s" % ("#" if v > 26 else (str(v) if v < 10 else chr(ord("a") + v - 10)))
+            lx += 0.5
+        rows.append(r)
+        lz += 0.5
+    open(os.path.join(PROJECT, "Saved", "cb_heightmap.txt"), "w", encoding="utf-8").write("\n".join(rows))
+    break
