@@ -13,6 +13,7 @@ if les.is_in_play_in_editor():
     raise SystemExit
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 eal = unreal.EditorAssetLibrary
+sms = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 GROUPS = ("merged_buildings", "merged_parapets")
 log = []
 maps = sorted(p.split(".")[0] for p in eal.list_assets("/Game/CB/Maps", recursive=False) if "/L_" in p)
@@ -33,13 +34,12 @@ for m in maps:
         seen.add(mesh.get_path_name())
         try:
             ns = mesh.get_editor_property("nanite_settings")
-            if ns.get_editor_property("enabled"):
-                ns.set_editor_property("enabled", False)
-                mesh.set_editor_property("nanite_settings", ns)
+            ns.set_editor_property("enabled", False)
+            # apply_changes=True rebuilds the mesh (render + collision) from the full source geometry
+            sms.set_nanite_settings(mesh, ns, True)
             bs = mesh.get_editor_property("body_setup")
             if bs:
                 bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
-            mesh.build()  # rebuild render + collision data from the full mesh
             eal.save_loaded_asset(mesh)
             n += 1
         except Exception as ex:  # noqa
