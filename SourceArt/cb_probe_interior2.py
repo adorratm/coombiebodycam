@@ -119,6 +119,18 @@ for o in data["ops"]:
         else:
             stats["stair_ok"] += 1
         line += " | step tops %s | capsule blocked on %d/14 steps" % (tops, heads)
+        if n < 3:
+            # fine profile along the stair line, 10 cm steps from 0.6 m before a0 to 1.6 m past it, three cross offsets
+            for dc in (-0.35, 0.0, 0.35):
+                prof = []
+                k = -0.6
+                while k <= 1.6:
+                    p = W3(a0 + k, 0, sc_ + dc)
+                    hh = T(unreal.SystemLibrary.line_trace_single(world, unreal.Vector(p.x, p.y, base + 250.0), unreal.Vector(p.x, p.y, base - 60.0),
+                                                                  VIS, False, [], unreal.DrawDebugTrace.NONE, True))
+                    prof.append(int(hh[5].z - base) if hh[0] else -99)
+                    k += 0.1
+                line += "\n   profile cross%+.2f from a0-0.6: %s" % (dc, prof)
     out.append(line)
     n += 1
     if n >= 40:
