@@ -6,9 +6,16 @@ import unreal
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
-perf = unreal.get_default_object(unreal.EditorPerformanceSettings)
-old_throttle = perf.get_editor_property("throttle_cpu_when_not_foreground")
-perf.set_editor_property("throttle_cpu_when_not_foreground", False)
+perf, old_throttle, perf_msg = None, None, "ok"
+for prop in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"):
+    try:
+        perf = unreal.get_default_object(unreal.load_class(None, "/Script/UnrealEd.EditorPerformanceSettings"))
+        old_throttle = perf.get_editor_property(prop)
+        perf.set_editor_property(prop, False)
+        PROP = prop
+        break
+    except Exception as ex:  # noqa
+        perf, perf_msg = None, str(ex)
 MAP = "/Game/CB/Maps/L_City"
 S = {"t": 0.0, "phase": 0, "i": 0, "dts": [], "log": [], "busy": False}
 YAWS = (0.0, 90.0, 180.0, 270.0)
@@ -26,7 +33,8 @@ def cmd(w, c):
 def finish(msg):
     out(msg)
     unreal.unregister_slate_post_tick_callback(handle)
-    perf.set_editor_property("throttle_cpu_when_not_foreground", old_throttle)
+    if perf:
+        perf.set_editor_property(PROP, old_throttle)
     if les.is_in_play_in_editor():
         les.editor_request_end_play()
 
@@ -44,7 +52,7 @@ def tick(dt):
             if not les.is_in_play_in_editor():
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
-            out("begin play requested")
+            out("begin play requested (background throttle off: %s)" % (perf_msg if not perf else "yes"))
         elif S["phase"] == 1 and w and S["t"] - S["mark"] > 8:
             cmd(w, "open %s?play=1" % MAP)
             S["phase"], S["mark"] = 2, S["t"]
