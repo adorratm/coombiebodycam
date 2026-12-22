@@ -2010,7 +2010,10 @@ class Level(object):
                 run = L / n
                 for i in range(n):
                     top = y0 + (i + 1) * rise
-                    LB(a0 + (i + 0.5) * run, y0 + top * 0 + ((i + 1) * rise) / 2, sc_, run + 0.01, (i + 1) * rise, sw, step_mat)
+                    # A26.5: upper flights are open (thin treads). Solid ones started right above the flight below
+                    # and left 0-1 m of head room on it, so nobody got past the first storey of a 3+ floor building
+                    bh = (i + 1) * rise if fl == 0 else min((i + 1) * rise, rise + 0.1)
+                    LB(a0 + (i + 0.5) * run, y0 + (i + 1) * rise - bh / 2, sc_, run + 0.01, bh, sw, step_mat)
             # partition with a doorway (ground floor only if the front door is not right there)
             if has_part:
                 gap_c = (cross0 + cross1) / 2

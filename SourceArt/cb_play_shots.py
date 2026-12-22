@@ -48,16 +48,21 @@ def tick(dt):
         w = ues.get_game_world()
         if S["t"] > 260:
             finish("timeout in phase %d" % S["phase"])
-        elif S["phase"] == 0:
+        # keep the operator alive: no zombies until the last shot
+        if S["phase"] in (2, 3) and w and S["i"] < len(YAWS) - 1:
+            for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Character):
+                if a.get_class().get_name() == "CBZombie":
+                    a.destroy_actor()
+        if S["phase"] == 0:
             if not les.is_in_play_in_editor():
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
             out("begin play requested (background throttle off: %s)" % (perf_msg if not perf else "yes"))
         elif S["phase"] == 1 and w and S["t"] - S["mark"] > 8:
-            cmd(w, "open %s?play=1" % MAP)
+            cmd(w, "open %s?play=1?diff=0" % MAP)
             S["phase"], S["mark"] = 2, S["t"]
             out("run opened from %s" % w.get_name())
-        elif S["phase"] == 2 and w and S["t"] - S["mark"] > 45:  # let shaders / streaming settle
+        elif S["phase"] == 2 and w and S["t"] - S["mark"] > 25:  # let shaders / streaming settle
             pc = unreal.GameplayStatics.get_player_controller(w, 0)
             pawn = unreal.GameplayStatics.get_player_pawn(w, 0)
             out("pawn %s at %s" % (pawn.get_class().get_name() if pawn else None, pawn.get_actor_location() if pawn else None))
