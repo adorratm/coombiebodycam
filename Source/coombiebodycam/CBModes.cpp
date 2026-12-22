@@ -83,7 +83,7 @@ static FVector CBObjectiveGround(AActor* A, const FVector& P)
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBObjGround), true, A);
 	FCollisionObjectQueryParams Obj(ECC_WorldStatic);
-	if (A->GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 90.f), P - FVector(0.f, 0.f, 200.f), Obj, Q)) return Hit.ImpactPoint;
+	if (A->GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 90.f), P - FVector(0.f, 0.f, 200.f), Obj, Q)) return Hit.ImpactPoint + FVector(0.f, 0.f, 3.f); // road slabs (no collision) lie 3-5 cm above the ground
 	return P;
 }
 
@@ -145,11 +145,11 @@ static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw, float Move
 static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& At, int32 Index)
 {
 	const FVector Ground = CBObjectiveGround(A, At);
-	static const TCHAR* Ids[] = { TEXT("cadi"), TEXT("spark"), TEXT("kasap") };
+	static const TCHAR* Ids[] = { TEXT("spark"), TEXT("reis"), TEXT("valkyrie") } /* no white coat: it burns out in the flashlight */;
 	const FCBOperatorKit& Kit = CBOperatorKit::Get(Ids[Index % UE_ARRAY_COUNT(Ids)]);
 	if (!A || !Kit.IsValid()) return A;
 	A->SetActorScale3D(FVector::OneVector);
-	A->SetActorLocation(Ground + FVector(0.f, 0.f, 90.f));
+	A->SetActorLocation(Ground + FVector(0.f, 0.f, 95.f));
 	A->GetStaticMeshComponent()->SetVisibility(false);
 	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(A);
 	Body->SetupAttachment(A->GetRootComponent());
@@ -207,7 +207,8 @@ void ACBGameMode::ShowObjective(FCBObjective& O)
 {
 	if (ACBFx* F = O.Ring.Get()) F->Destroy();
 	if (ACBFx* F = O.Beacon.Get()) F->Destroy();
-	O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.01f, 99999.f);
+	// pick-ups are marked by the beam only; the disc showed as a coloured wall on plaza steps
+	if (O.Kind != CBObj::Pickup) O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.01f, 99999.f);
 	if (O.Kind != CBObj::Sample)
 	{
 		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 4.f, 4.f, 3000.f, O.Color * 0.012f, 99999.f, 40.f);
@@ -334,7 +335,7 @@ void ACBGameMode::SetupMode()
 			FVector P;
 			FindObjectivePoint(P, 1200.f, 6500.f);
 			FCBObjective& O = AddObjective(CBObj::Pickup, P, 200.f, TEXT("\u0130kmal sand\u0131\u011F\u0131"), ColPick);
-			O.Prop = CBDressObjective(SpawnProp(P, FVector(90.f, 60.f, 50.f), FLinearColor(0.25f, 0.28f, 0.16f), false), TEXT("old_military_crate"), P, 110.f);
+			O.Prop = CBDressObjective(SpawnProp(P, FVector(90.f, 60.f, 50.f), FLinearColor(0.25f, 0.28f, 0.16f), false), TEXT("wooden_military_crate"), P, 115.f);
 		}
 		break;
 	case ECBMode::King:      StageTimer = 0.f; break;
