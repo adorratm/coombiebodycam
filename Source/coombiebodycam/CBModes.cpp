@@ -76,9 +76,21 @@ AStaticMeshActor* ACBGameMode::SpawnProp(const FVector& At, const FVector& SizeC
 	return A;
 }
 
-/** A26: objective props were plain coloured cubes - put a real model on the actor, base on the ground, LongCm = longest side */
-static AStaticMeshActor* CBDressObjective(AStaticMeshActor* A, const TCHAR* Name, const FVector& Ground, float LongCm)
+/** objective points come from the navmesh, a few cm below raised plazas and kerbs: use the visible surface */
+static FVector CBObjectiveGround(AActor* A, const FVector& P)
 {
+	if (!A || !A->GetWorld()) return P;
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBObjGround), true, A);
+	FCollisionObjectQueryParams Obj(ECC_WorldStatic);
+	if (A->GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 90.f), P - FVector(0.f, 0.f, 200.f), Obj, Q)) return Hit.ImpactPoint;
+	return P;
+}
+
+/** A26: objective props were plain coloured cubes - put a real model on the actor, base on the ground, LongCm = longest side */
+static AStaticMeshActor* CBDressObjective(AStaticMeshActor* A, const TCHAR* Name, const FVector& At, float LongCm)
+{
+	const FVector Ground = CBObjectiveGround(A, At);
 	if (!A || CBProps::LoadAll(Name).Num() == 0) return A; // model missing: keep the cube
 	const FBox B = CBProps::Bounds(Name);
 	if (!B.IsValid) return A;
@@ -130,8 +142,9 @@ static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw, float Move
 }
 
 /** a real person instead of the blue post */
-static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& Ground, int32 Index)
+static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& At, int32 Index)
 {
+	const FVector Ground = CBObjectiveGround(A, At);
 	static const TCHAR* Ids[] = { TEXT("cadi"), TEXT("spark"), TEXT("kasap") };
 	const FCBOperatorKit& Kit = CBOperatorKit::Get(Ids[Index % UE_ARRAY_COUNT(Ids)]);
 	if (!A || !Kit.IsValid()) return A;
@@ -149,17 +162,20 @@ static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& Gro
 	return A;
 }
 
-/** nest: a mound of rock, bags and dead wood with a sick red glow inside */
-static AStaticMeshActor* CBDressNest(AStaticMeshActor* A, const FVector& P)
+/** nest: a rotten stump buried in bags and dead wood with a sick red glow inside */
+static AStaticMeshActor* CBDressNest(AStaticMeshActor* A, const FVector& At)
 {
-	CBDressObjective(A, TEXT("rock_09"), P - FVector(0.f, 0.f, 15.f), 230.f);
 	if (!A) return A;
-	for (int32 i = 0; i < 6; ++i)
+	const FVector P = CBObjectiveGround(A, At);
+	CBDressObjective(A, TEXT("tree_stump_01"), At, 300.f);
+	for (int32 i = 0; i < 11; ++i)
 	{
-		const float Ang = i * 60.f + 17.f;
-		const FVector Off = FRotator(0.f, Ang, 0.f).Vector() * (115.f + (i % 3) * 14.f);
-		CBObjectiveExtra(A, (i % 2) ? TEXT("trashbag") : TEXT("dry_branches_medium_01"), P, Off, FRotator(0.f, Ang * 1.7f, 0.f), (i % 2) ? 75.f : 150.f);
+		const float Ang = i * 32.7f + 17.f;
+		const FVector Off = FRotator(0.f, Ang, 0.f).Vector() * (95.f + (i % 3) * 22.f);
+		CBObjectiveExtra(A, TEXT("trashbag"), P, Off, FRotator((i % 4) * 9.f, Ang * 1.7f, 0.f), 72.f + (i * 7) % 40);
 	}
+	CBObjectiveExtra(A, TEXT("dead_tree_trunk_02"), P, FVector(30.f, 70.f, 25.f), FRotator(16.f, 25.f, 0.f), 330.f);
+	CBObjectiveExtra(A, TEXT("dead_tree_trunk"), P, FVector(-40.f, -60.f, 25.f), FRotator(-14.f, 130.f, 0.f), 300.f);
 	UPointLightComponent* Glow = NewObject<UPointLightComponent>(A);
 	Glow->SetMobility(EComponentMobility::Movable);
 	Glow->SetupAttachment(A->GetRootComponent());
@@ -191,7 +207,7 @@ void ACBGameMode::ShowObjective(FCBObjective& O)
 {
 	if (ACBFx* F = O.Ring.Get()) F->Destroy();
 	if (ACBFx* F = O.Beacon.Get()) F->Destroy();
-	O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.5f, 99999.f);
+	O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.01f, 99999.f);
 	if (O.Kind != CBObj::Sample)
 	{
 		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 4.f, 4.f, 3000.f, O.Color * 0.012f, 99999.f, 40.f);

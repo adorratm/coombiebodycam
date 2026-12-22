@@ -2513,6 +2513,18 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
 
+	// A26: the camera's exposure cannot follow a close flashlight hotspot - dim the lamp on near surfaces
+	if (Flashlight && Flashlight->IsVisible())
+	{
+		FHitResult LampHit;
+		FCollisionQueryParams LampQ(SCENE_QUERY_STAT(CBLampDim), false, this);
+		const FVector LampAt = Flashlight->GetComponentLocation();
+		const bool bNear = GetWorld()->LineTraceSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, ECC_Visibility, LampQ);
+		const float LampDist = bNear ? LampHit.Distance : 900.f;
+		const float LampWant = 230.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.4f), 0.08f, 1.f);
+		Flashlight->SetIntensity(FMath::FInterpTo(Flashlight->Intensity, LampWant, DeltaSeconds, 7.f));
+	}
+
 	// Grab escape auto-mash (Space/F hold)
 	if (bGrabbed) TickGrabAutoMash(DeltaSeconds);
 	CBTickParkour(this, DeltaSeconds);
