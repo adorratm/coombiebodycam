@@ -5,12 +5,16 @@
 #include "CBAudio.h"
 #include "CBCharacter.h"
 #include "CBFx.h"
+#include "CBOperatorKit.h"
 #include "CBPropActor.h"
 #include "CBZombie.h"
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Animation/AnimSequence.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
@@ -62,6 +66,7 @@ AStaticMeshActor* ACBGameMode::SpawnProp(const FVector& At, const FVector& SizeC
 	C->SetStaticMesh(Cube);
 	C->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	A->SetActorScale3D(SizeCm / 100.f);
+	A->Tags.Add(TEXT("cb_objective"));
 	if (Mat)
 	{
 		UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mat, A);
@@ -87,6 +92,88 @@ static AStaticMeshActor* CBDressObjective(AStaticMeshActor* A, const TCHAR* Name
 	return A;
 }
 
+/** one more real prop on an objective actor; Off = offset of its base from Ground */
+static void CBObjectiveExtra(AStaticMeshActor* A, const TCHAR* Name, const FVector& Ground, const FVector& Off, const FRotator& Rot, float LongCm)
+{
+	const FBox B = A ? CBProps::Bounds(Name) : FBox(ForceInit);
+	if (!B.IsValid) return;
+	for (UStaticMesh* M : CBProps::LoadAll(Name))
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(M);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetupAttachment(A->GetRootComponent());
+		C->RegisterComponent();
+		const float S = LongCm / FMath::Max(1.f, static_cast<float>(B.GetSize().GetMax()));
+		C->SetWorldTransform(FTransform(Rot, Ground + Off - FVector(0.f, 0.f, B.Min.Z * S), FVector(S)));
+	}
+}
+
+/** the convoy truck: model base on the road, nose along the driving direction, wheels rolling */
+static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw, float MovedCm)
+{
+	if (!A) return;
+	const FBox B = CBProps::Bounds(TEXT("sf_mrap"));
+	if (!B.IsValid) { A->SetActorLocationAndRotation(Ground + FVector(0.f, 0.f, 130.f), FRotator(0.f, Yaw, 0.f)); return; }
+	A->SetActorLocationAndRotation(Ground - FVector(0.f, 0.f, B.Min.Z * A->GetActorScale3D().Z), FRotator(0.f, Yaw + CBProps::NoseYaw(TEXT("sf_mrap")), 0.f));
+	TArray<USceneComponent*> Comps;
+	A->GetComponents(Comps);
+	for (USceneComponent* W : Comps)
+	{
+		if (!W || W->ComponentTags.Num() < 3 || W->ComponentTags[0] != TEXT("cb_wheel")) continue;
+		const float Rad = FCString::Atof(*W->ComponentTags[1].ToString().RightChop(5)) * 0.1f * W->GetComponentScale().GetMax();
+		const int32 Axle = FCString::Atoi(*W->ComponentTags[2].ToString().RightChop(5));
+		if (Rad < 1.f) continue;
+		W->AddLocalRotation(FQuat(Axle == 1 ? FVector::YAxisVector : (Axle == 2 ? FVector::ZAxisVector : FVector::XAxisVector), -MovedCm / Rad));
+	}
+}
+
+/** a real person instead of the blue post */
+static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& Ground, int32 Index)
+{
+	static const TCHAR* Ids[] = { TEXT("cadi"), TEXT("spark"), TEXT("kasap") };
+	const FCBOperatorKit& Kit = CBOperatorKit::Get(Ids[Index % UE_ARRAY_COUNT(Ids)]);
+	if (!A || !Kit.IsValid()) return A;
+	A->SetActorScale3D(FVector::OneVector);
+	A->SetActorLocation(Ground + FVector(0.f, 0.f, 90.f));
+	A->GetStaticMeshComponent()->SetVisibility(false);
+	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(A);
+	Body->SetupAttachment(A->GetRootComponent());
+	Body->SetSkeletalMeshAsset(Kit.Mesh);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->RegisterComponent();
+	CBOperatorKit::ApplySkin(Body);
+	CBOperatorKit::Align(Body, 90.f);
+	if (UAnimSequence* Idle = Kit.Find(TEXT("idle"))) Body->PlayAnimation(Idle, true);
+	return A;
+}
+
+/** nest: a mound of rock, bags and dead wood with a sick red glow inside */
+static AStaticMeshActor* CBDressNest(AStaticMeshActor* A, const FVector& P)
+{
+	CBDressObjective(A, TEXT("rock_09"), P - FVector(0.f, 0.f, 15.f), 230.f);
+	if (!A) return A;
+	for (int32 i = 0; i < 6; ++i)
+	{
+		const float Ang = i * 60.f + 17.f;
+		const FVector Off = FRotator(0.f, Ang, 0.f).Vector() * (115.f + (i % 3) * 14.f);
+		CBObjectiveExtra(A, (i % 2) ? TEXT("trashbag") : TEXT("dry_branches_medium_01"), P, Off, FRotator(0.f, Ang * 1.7f, 0.f), (i % 2) ? 75.f : 150.f);
+	}
+	UPointLightComponent* Glow = NewObject<UPointLightComponent>(A);
+	Glow->SetMobility(EComponentMobility::Movable);
+	Glow->SetupAttachment(A->GetRootComponent());
+	Glow->RegisterComponent();
+	Glow->SetWorldLocation(P + FVector(0.f, 0.f, 170.f));
+	Glow->SetIntensityUnits(ELightUnits::Candelas);
+	Glow->SetIntensity(12.f);
+	Glow->SetAttenuationRadius(700.f);
+	Glow->SetLightColor(FLinearColor(1.f, 0.16f, 0.08f));
+	Glow->SetVolumetricScatteringIntensity(0.3f);
+	Glow->SetCastShadows(false);
+	return A;
+}
+
 FCBObjective& ACBGameMode::AddObjective(uint8 Kind, const FVector& At, float Radius, const FString& Label, const FLinearColor& Color, float Need)
 {
 	FCBObjective& O = Objectives.AddDefaulted_GetRef();
@@ -107,7 +194,7 @@ void ACBGameMode::ShowObjective(FCBObjective& O)
 	O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.5f, 99999.f);
 	if (O.Kind != CBObj::Sample)
 	{
-		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 4.f, 4.f, 3000.f, O.Color * 0.08f, 99999.f, 40.f);
+		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 4.f, 4.f, 3000.f, O.Color * 0.012f, 99999.f, 40.f);
 	}
 }
 
@@ -217,7 +304,8 @@ void ACBGameMode::SetupMode()
 		FindObjectivePoint(End, 6000.f, 9000.f);
 		FCBObjective& Truck = AddObjective(CBObj::Escort, HomeLocation + FVector(300.f, 0.f, -90.f), 800.f, TEXT("Z\u0131rhl\u0131 kamyon"), ColDefend);
 		Truck.MaxHp = Truck.Hp = 100.f;
-		Truck.Prop = SpawnProp(Truck.Location, FVector(520.f, 230.f, 260.f), FLinearColor(0.12f, 0.14f, 0.1f), true);
+		Truck.Prop = CBDressObjective(SpawnProp(Truck.Location, FVector(520.f, 230.f, 260.f), FLinearColor(0.12f, 0.14f, 0.1f), true), TEXT("sf_mrap"), Truck.Location, 640.f);
+		CBPlaceTruck(Truck.Prop, Truck.Location, (End - Truck.Location).Rotation().Yaw, 0.f);
 		AddObjective(CBObj::Drop, End, 600.f, TEXT("Tahliye noktas\u0131"), ColHold);
 		StageCount = 3;
 		StageTimer = ConvoyAmbushSeconds;
@@ -240,7 +328,7 @@ void ACBGameMode::SetupMode()
 			FVector P;
 			FindObjectivePoint(P, 2000.f, 6500.f);
 			FCBObjective& O = AddObjective(CBObj::Plant, P, 260.f, TEXT("Zombi yuvas\u0131"), ColDanger, NestPlant);
-			O.Prop = SpawnProp(P, FVector(260.f, 260.f, 150.f), FLinearColor(0.2f, 0.12f, 0.08f), true);
+			O.Prop = CBDressNest(SpawnProp(P, FVector(260.f, 260.f, 150.f), FLinearColor(0.2f, 0.12f, 0.08f), true), P);
 			O.Timer = FMath::FRandRange(4.f, 10.f);
 		}
 		break;
@@ -432,7 +520,7 @@ void ACBGameMode::TickMode(float Dt)
 				FVector P;
 				FindObjectivePoint(P, 1800.f + Stage * 900.f, 3500.f + Stage * 1200.f);
 				FCBObjective& N = AddObjective(CBObj::Hold, P, 300.f, FString::Printf(TEXT("Hayatta kalan %d"), Stage + 1), ColPick, 5.f);
-				N.Prop = SpawnProp(P, FVector(50.f, 50.f, 175.f), FLinearColor(0.1f, 0.2f, 0.5f), false);
+				N.Prop = CBDressSurvivor(SpawnProp(P, FVector(50.f, 50.f, 175.f), FLinearColor(0.1f, 0.2f, 0.5f), false), P, Stage);
 			}
 			FCBObjective& O = Objectives[Stage];
 			if (AnyPlayerWithin(O.Location, O.Radius)) O.Progress += Dt;
@@ -621,7 +709,7 @@ void ACBGameMode::TickMode(float Dt)
 				Truck.Location = NewLoc;
 				if (Truck.Prop)
 				{
-					Truck.Prop->SetActorLocationAndRotation(NewLoc + FVector(0.f, 0.f, 130.f), ToGoal.Rotation());
+					CBPlaceTruck(Truck.Prop, NewLoc, ToGoal.Rotation().Yaw, Step.Size2D());
 				}
 				if (ACBFx* F = Truck.Ring.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 8.f));
 				if (ACBFx* F = Truck.Beacon.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 1500.f));
