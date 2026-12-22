@@ -35,6 +35,7 @@ def ue(px, y, pz):
 out = ["map %s" % mid]
 stats = {"part_ok": 0, "part_block": 0, "stair_ok": 0, "stair_head": 0, "stair_missing": 0}
 n = 0
+WALKS = []
 for o in data["ops"]:
     if o["t"] != "building":
         continue
@@ -124,6 +125,8 @@ for o in data["ops"]:
                         low = min(low, u[5].z - top)
             stats["flight_ok" if low >= 184.0 else "flight_low"] = stats.get("flight_ok" if low >= 184.0 else "flight_low", 0) + 1
             line += " | flight%d head %.0f" % (fl, low)
+        A, B = W3(a0 - 0.45, 0, sc_), W3(a0 + L + 0.5, 0, sc_)
+        WALKS.append({"b": [x, z], "floors": floors, "base": base, "a": [A.x, A.y], "e": [B.x, B.y]})
         missing = sum(1 for v in tops if v == -999)
         if missing > 6:
             stats["stair_missing"] += 1
@@ -148,6 +151,7 @@ for o in data["ops"]:
     n += 1
     if n >= 40:
         break
+json.dump(WALKS, open(os.path.join(PROJECT, "Saved", "cb_walks.json"), "w"))
 out.insert(1, str(stats))
 open(os.path.join(PROJECT, "Saved", "cb_interior2.txt"), "w", encoding="utf-8").write("\n".join(out))
 unreal.log("[COOMBIE] interior probe2: %s" % stats)
