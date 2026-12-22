@@ -313,7 +313,7 @@ ACBCharacter::ACBCharacter()
 	Flashlight->SetRelativeLocation(FVector(30.f, 4.f, -3.f));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
 	// A12.6: stronger / wider cone so night is playable when the key is pressed
-	Flashlight->SetIntensity(420.f); // A26: 1600 cd burned the whole near field to white
+	Flashlight->SetIntensity(230.f); // A26: 1600 cd burned the whole near field to white
 	Flashlight->SetAttenuationRadius(4200.f);
 	Flashlight->SetInnerConeAngle(14.f);
 	Flashlight->SetOuterConeAngle(38.f);

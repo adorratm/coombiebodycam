@@ -373,6 +373,8 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-22 | 26.2 | **Bodycam hissi**: serbest nişan — silah/kollar önden gider, göğüs kamerası arkadan yetişir, mermi silahın baktığı yere gider (`cb.cam.FreeAim` 7°, `cb.cam.FreeAimLag` 8.5); geniş açı mercek bükülmesi (`cb_make_lens.py` → M_CB_BodycamLens, `cb.cam.Lens` 0.2); keskinleştirme 1.2→0.6; hızlanma/durma daha ağır. Derlenmedi. 🧪 | Claude |
 | 2026-12-22 | 26.3 | **Karakterler ⏳👤**: 12 operatör 5-8 bin köşe + tek doku seti; bu modellerle hedefe ulaşılamaz. MetaHuman ya da Fab'dan foto-gerçekçi asker gerekli (karar kullanıcıda). | Claude |
 | 2026-12-22 | 26.4 | **Tek harita dikey kesit ⏳👤**: 20 prosedürel kutu harita yerine önce 1 küçük, sık, foto-taramalı, gündüz/kapalı hava haritası (Fab/Megascans); beğenilirse diğerlerine yayılır. | Claude |
+| 2026-12-22 | 26.5 | Tam derleme + L_City oyun içi kareleri (SİNEMATİK, 78-90 FPS): gölgeler, pencereler, sis görünüyor. Bölme duvarlar ölçümde 119 açık / 0 kapalı. 3+ katlı binalarda merdiven baş boşluğu kodda düzeltildi, **haritalar henüz yeniden kurulmadı**. 🧪 | Claude |
+| 2026-12-22 | 26.6 | Görev nesneleri düz küptü → jeneratör, bidon, sandık, paket gerçek model (kamyon, yuva ve hayatta kalan hâlâ küp). Sokak lambaları direksiz duvar feneriydi → direkli `street_lamp_01`. Lamba parlaması, fener ve görev ışını kısıldı. 🧪 | Claude |
 
 
 ---

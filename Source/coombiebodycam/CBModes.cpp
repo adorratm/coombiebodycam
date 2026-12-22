@@ -107,7 +107,7 @@ void ACBGameMode::ShowObjective(FCBObjective& O)
 	O.Ring = ACBFx::Spawn(GetWorld(), ECBFxShape::Disc, O.Location + FVector(0.f, 0.f, 8.f), O.Radius, O.Radius, 3.f, O.Color * 0.5f, 99999.f);
 	if (O.Kind != CBObj::Sample)
 	{
-		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 14.f, 14.f, 3000.f, O.Color * 0.6f, 99999.f, 40.f);
+		O.Beacon = ACBFx::Spawn(GetWorld(), ECBFxShape::Pillar, O.Location + FVector(0.f, 0.f, 1500.f), 4.f, 4.f, 3000.f, O.Color * 0.08f, 99999.f, 40.f);
 	}
 }
 

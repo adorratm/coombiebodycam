@@ -154,6 +154,7 @@ void ACBAtmosphere::BindScene()
 		if (UPointLightComponent* C = Cast<UPointLightComponent>(It->GetLightComponent()))
 		{
 			if (C->Mobility != EComponentMobility::Movable) C->SetMobility(EComponentMobility::Movable);
+			C->SetVolumetricScatteringIntensity(0.22f); // A26: lamps were huge white balls in the fog
 			StreetLights.Add(*It);
 		}
 	}
@@ -312,7 +313,7 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 			Flicker = 0.55f + 0.45f * Pulse;
 			if (FMath::Sin(NowSec * 0.65f + i * 2.1f) > 0.93f) Flicker *= 0.18f;
 		}
-		C->SetIntensity(Base * StreetMul * Flicker);
+		C->SetIntensity(Base * StreetMul * Flicker * 0.6f); // A26
 	}
 }
 
