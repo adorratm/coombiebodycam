@@ -375,6 +375,15 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-22 | 26.4 | **Tek harita dikey kesit ⏳👤**: 20 prosedürel kutu harita yerine önce 1 küçük, sık, foto-taramalı, gündüz/kapalı hava haritası (Fab/Megascans); beğenilirse diğerlerine yayılır. | Claude |
 | 2026-12-22 | 26.5 | Tam derleme + L_City oyun içi kareleri (SİNEMATİK, 78-90 FPS): gölgeler, pencereler, sis görünüyor. Bölme duvarlar ölçümde 119 açık / 0 kapalı. 3+ katlı binalarda merdiven baş boşluğu kodda düzeltildi, **haritalar henüz yeniden kurulmadı**. 🧪 | Claude |
 | 2026-12-22 | 26.6 | Görev nesneleri düz küptü → jeneratör, bidon, sandık, paket gerçek model (kamyon, yuva ve hayatta kalan hâlâ küp). Sokak lambaları direksiz duvar feneriydi → direkli `street_lamp_01`. Lamba parlaması, fener ve görev ışını kısıldı. 🧪 | Claude |
+| 2026-12-23 | 26.5 | **Üst katlara çıkılamamasının asıl nedeni bulundu**: merdiven başında 40 cm yer + yanda korkuluk (karakter 72 cm). 1,2 m sahanlık açıldı. Kale haritası yeniden kuruldu; ana binada karakter oyunda 3 katı yürüyerek çıktı (`cb_walk_stairs.py`). Diğer çok katlı haritalar bekliyor. 🧪 | Claude |
+| 2026-12-23 | 26.6 | Zırhlı kamyon (sf_mrap), zombi yuvası, hayatta kalan, ikmal sandığı gerçek model; nesneler görünen zemine oturuyor; görev ışını kısıldı; fener yakın yüzeyde kendini kısıyor; bina içinde yağmur kesildi. Kamyon/yuva/bidon/paket karede görüldü; sandık, hayatta kalan kıyafeti, iç yağmur ve yakın fener son hâli derlendi ama henüz oyunda görülmedi. 🧪 | Claude |
+
+## ▶ KALINAN YER (2026-12-23 gece)
+1. Editörü aç (VS > Start Without Debugging: gecenin son kodu tam derlensin; şimdiye kadar Live Coding ile derlendi).
+2. Harita kuyruğu: `Saved/cb_batch_ids.txt` = `city,village,snow,harbor,hospital,desert,campus,river,mall,industrial,airport,lunapark`, sonra `Saved/cb_run_build.flag` = `py:cb_rebuild_batch.py`. Sonuç `Saved/cb_batch.txt`. Durdurmak için `Saved/cb_batch.stop`. Hata olursa eski harita geri konur. (İlk deneme Köy'de kayıt defteri gecikmesinden durdu; betik düzeltildi, yeni hâli henüz denenmedi: önce tek `village` ile dene.)
+3. Şehir şu an yeni kuruldu ama sahanlık düzeltmesi YOK (düzeltmeden önce kuruldu) → yeniden kurulacak. Kale tamam.
+4. Test: `Saved/cb_shot_map.txt` = `L_City` → `py:cb_probe_interior2.py` → `py:cb_walk_stairs.py`; görev nesneleri `py:cb_mode_shots.py`; genel kare `py:cb_play_shots.py`.
+5. Kullanıcı kararı bekleyenler: 26.3 asker paketi, 26.4 foto-taramalı fabrika paketi.
 
 
 ---

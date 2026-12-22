@@ -21,15 +21,26 @@ def note(m, mode="a"):
         f.write(time.strftime("%H:%M:%S ") + m + "\n")
 
 
-def build(mid):
+def names(mid):
     name = "L_%s.umap" % mid.capitalize()
     cur, bak = os.path.join(MAPS, name), os.path.join(BACK, name.replace(".umap", "_%s.umap" % STAMP))
+    return cur, bak
+
+
+def move_away(mid):
+    cur, bak = names(mid)
     if not les.load_level("/Game/CB/Maps/L_Scratch"):
         raise RuntimeError("scratch map did not open")
     unreal.SystemLibrary.collect_garbage()
     old = os.path.getsize(cur) if os.path.exists(cur) else 0
     if old:
         os.replace(cur, bak)
+    return old
+
+
+def build(mid, old):
+    cur, bak = names(mid)
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game/CB/Maps"], True)
     t = time.time()
     try:
         src = open(os.path.join(PROJECT, "SourceArt", "cb_build_world.py"), encoding="utf-8").read()
@@ -56,16 +67,21 @@ def tick(dt):
         return
     Q["busy"], Q["wait"] = True, 0.0
     try:
-        if not Q["ids"] or os.path.exists(STOP):
+        if not Q.get("cur") and (not Q["ids"] or os.path.exists(STOP)):
             unreal.unregister_slate_post_tick_callback(handle)
             note("BATCH DONE, left: %s" % Q["ids"])
             fix = os.path.join(PROJECT, "SourceArt", "cb_fix_materials.py")
             if os.path.exists(fix):
                 exec(compile(open(fix, encoding="utf-8").read(), "cb_fix_materials.py", "exec"), {"__name__": "cb_fix_materials"})
             return
-        mid = Q["ids"].pop(0)
-        note("%s start" % mid)
-        build(mid)
+        if Q.get("cur"):
+            mid, old = Q.pop("cur")
+            build(mid, old)
+        else:
+            mid = Q["ids"].pop(0)
+            note("%s start" % mid)
+            Q["cur"] = (mid, move_away(mid))
+            Q["wait"] = -15.0  # the editor must notice that the old file is gone, or it refuses to rebuild
     except Exception:
         note("batch error\n" + traceback.format_exc())
     finally:
