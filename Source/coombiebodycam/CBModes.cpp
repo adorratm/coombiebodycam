@@ -5,6 +5,7 @@
 #include "CBAudio.h"
 #include "CBCharacter.h"
 #include "CBFx.h"
+#include "CBPropActor.h"
 #include "CBZombie.h"
 
 #include "Components/DirectionalLightComponent.h"
@@ -67,6 +68,22 @@ AStaticMeshActor* ACBGameMode::SpawnProp(const FVector& At, const FVector& SizeC
 		MID->SetVectorParameterValue(TEXT("Color"), Color);
 		C->SetMaterial(0, MID);
 	}
+	return A;
+}
+
+/** A26: objective props were plain coloured cubes - put a real model on the actor, base on the ground, LongCm = longest side */
+static AStaticMeshActor* CBDressObjective(AStaticMeshActor* A, const TCHAR* Name, const FVector& Ground, float LongCm)
+{
+	if (!A || CBProps::LoadAll(Name).Num() == 0) return A; // model missing: keep the cube
+	const FBox B = CBProps::Bounds(Name);
+	if (!B.IsValid) return A;
+	UStaticMeshComponent* C = A->GetStaticMeshComponent();
+	C->EmptyOverrideMaterials();
+	C->SetStaticMesh(CBProps::LoadAll(Name)[0]);
+	const float S = LongCm / FMath::Max(1.f, static_cast<float>(B.GetSize().GetMax()));
+	A->SetActorScale3D(FVector(S));
+	A->SetActorLocation(Ground - FVector(0.f, 0.f, B.Min.Z * S));
+	CBProps::AddParts(C, Name);
 	return A;
 }
 
@@ -174,7 +191,7 @@ void ACBGameMode::SetupMode()
 			FindObjectivePoint(P, N == 1 ? 500.f : 900.f, N == 1 ? 1200.f : 2600.f);
 			FCBObjective& O = AddObjective(CBObj::Defend, P, 320.f, TEXT("Jenerat\u00F6r"), ColDefend);
 			O.MaxHp = O.Hp = Mode == ECBMode::Defense ? 900.f : 600.f;
-			O.Prop = SpawnProp(P, FVector(170.f, 130.f, 160.f), FLinearColor(0.15f, 0.25f, 0.12f), true);
+			O.Prop = CBDressObjective(SpawnProp(P, FVector(170.f, 130.f, 160.f), FLinearColor(0.15f, 0.25f, 0.12f), true), TEXT("portable_generator"), P, 190.f);
 		}
 		break;
 	}
@@ -187,7 +204,7 @@ void ACBGameMode::SetupMode()
 			FVector P;
 			FindObjectivePoint(P, 1500.f, 5000.f);
 			FCBObjective& O = AddObjective(CBObj::Pickup, P, 200.f, TEXT("Yak\u0131t bidonu"), ColPick);
-			O.Prop = SpawnProp(P, FVector(45.f, 30.f, 65.f), FLinearColor(0.6f, 0.08f, 0.05f), false);
+			O.Prop = CBDressObjective(SpawnProp(P, FVector(45.f, 30.f, 65.f), FLinearColor(0.6f, 0.08f, 0.05f), false), TEXT("metal_jerrycan"), P, 55.f);
 		}
 		break;
 	case ECBMode::Boss:      NextBossAt = 30.f; StageCount = 3; break;
@@ -213,7 +230,7 @@ void ACBGameMode::SetupMode()
 			FVector P;
 			FindObjectivePoint(P, 1200.f, 6500.f);
 			FCBObjective& O = AddObjective(CBObj::Pickup, P, 200.f, TEXT("\u0130kmal sand\u0131\u011F\u0131"), ColPick);
-			O.Prop = SpawnProp(P, FVector(90.f, 60.f, 50.f), FLinearColor(0.25f, 0.28f, 0.16f), false);
+			O.Prop = CBDressObjective(SpawnProp(P, FVector(90.f, 60.f, 50.f), FLinearColor(0.25f, 0.28f, 0.16f), false), TEXT("old_military_crate"), P, 110.f);
 		}
 		break;
 	case ECBMode::King:      StageTimer = 0.f; break;
@@ -731,7 +748,7 @@ void ACBGameMode::TickMode(float Dt)
 			{
 				FindObjectivePoint(P, 2000.f, 5500.f);
 				Cur = &AddObjective(CBObj::Pickup, P, 220.f, TEXT("Paket"), ColPick);
-				Cur->Prop = SpawnProp(P, FVector(60.f, 60.f, 45.f), FLinearColor(0.45f, 0.32f, 0.15f), false);
+				Cur->Prop = CBDressObjective(SpawnProp(P, FVector(60.f, 60.f, 45.f), FLinearColor(0.45f, 0.32f, 0.15f), false), TEXT("cardboard_box_01"), P, 60.f);
 			}
 			else
 			{

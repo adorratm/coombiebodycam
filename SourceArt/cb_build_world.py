@@ -1111,7 +1111,7 @@ def write_game_config(models, zombies, body=None):
 PROPS = {
     "barrier": ("concrete_road_barrier_02", 1.3, True),
     "car": ("covered_car", 1.0, True),
-    "lamp": ("street_lamp_02", 1.6, True),
+    "lamp": ("street_lamp_01", 1.17, True),
     # A15.7: small clutter (trash/cans/boxes) = no collision; walkable cover keeps collide
     "trashcan": ("metal_trash_can", 1.0, False),
     "trashbag": ("trashbag", 1.0, False),

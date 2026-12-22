@@ -1,5 +1,6 @@
 #include "CBGameMode.h"
 #include "CBGraphics.h"
+#include "CBPropActor.h"
 #include "CBInteractable.h"
 
 #include "CBAtmosphere.h"
@@ -901,6 +902,21 @@ void ACBGameMode::ApplyRenderBudget()
 		// const FString Folder = It->GetFolderPath().ToString();
 		const FString Label = It->GetActorNameOrLabel();
 		UStaticMeshComponent* SMC = It->GetStaticMeshComponent();
+		// A26: the maps used a WALL lantern (street_lamp_02) as the street lamp - it hung in the air without a post
+		if (SMC && !bMenu && SMC->GetStaticMesh() && SMC->GetStaticMesh()->GetName().StartsWith(TEXT("street_lamp_02")))
+		{
+			if (UStaticMesh* Post = CBProps::Load(TEXT("street_lamp_01")))
+			{
+				SMC->SetMobility(EComponentMobility::Movable);
+				SMC->EmptyOverrideMaterials();
+				SMC->SetStaticMesh(Post);
+				It->SetActorScale3D(FVector(1.35f)); // lantern at 4.5 m, where the map's light sits
+				It->SetActorLocation(FVector(It->GetActorLocation().X, It->GetActorLocation().Y, 0.f));
+				It->SetActorRotation(FRotator(0.f, It->GetActorRotation().Yaw, 0.f));
+				SMC->SetCastShadow(false);     // the light is inside the glass
+				continue;
+			}
+		}
 		// A26: every static mesh had its shadow turned off here - nothing in the world was grounded. Only the
 		// flat road decals stay shadowless; the Performance preset also skips small props.
 		const bool bFlat = Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase) || Label.Contains(TEXT("dashes"), ESearchCase::IgnoreCase);
