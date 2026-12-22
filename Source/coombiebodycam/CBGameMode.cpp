@@ -783,6 +783,10 @@ void ACBGameMode::StartFromMenu()
 		FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *Profile->ModeId, Profile->Difficulty));
 }
 
+// A26: the window frames / sills / parapets were hidden in every run (old floating-board bug); rebuilt maps have them right
+static TAutoConsoleVariable<int32> CVarShowFacade(TEXT("cb.world.Facade"), 1, TEXT("1 = show merged window frames and parapets, 0 = hide them (old behaviour)"));
+static TAutoConsoleVariable<int32> CVarWorldShadows(TEXT("cb.world.Shadows"), 1, TEXT("1 = world geometry casts shadows, 0 = none (old behaviour)"));
+
 void ACBGameMode::ApplyRenderBudget()
 {
 	// Procedural maps are thousands of non-Nanite BasicShapes \u2014 keep them out of VSM marking,
@@ -794,7 +798,6 @@ void ACBGameMode::ApplyRenderBudget()
 			CVar->Set(Value, ECVF_SetByCode);
 		}
 	};
-	SetCVar(TEXT("r.Shadow.Virtual.NonNanite.IncludeInVSM"), 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.MarkCoarsePagesLocal"), 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), 8192.f);
 	SetCVar(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"), 0.f);
@@ -854,6 +857,9 @@ void ACBGameMode::ApplyRenderBudget()
 		{
 			FC->SetFogDensity(FMath::Min(FC->FogDensity, bMenu ? 0.008f : 0.022f));
 			FC->SetFogMaxOpacity(FMath::Min(FC->FogMaxOpacity, 0.85f));
+			// A26: the presets switched the cvar on but no map's fog was volumetric, so lights never had beams
+			FC->SetVolumetricFog(!bMenu && CBGraphics::VolumetricFog());
+			FC->SetVolumetricFogExtinctionScale(0.6f);
 			if (bMenu) It->SetActorHiddenInGame(true);
 		}
 	}
@@ -895,12 +901,18 @@ void ACBGameMode::ApplyRenderBudget()
 		// const FString Folder = It->GetFolderPath().ToString();
 		const FString Label = It->GetActorNameOrLabel();
 		UStaticMeshComponent* SMC = It->GetStaticMeshComponent();
-		if (SMC) SMC->SetCastShadow(false);
+		// A26: every static mesh had its shadow turned off here - nothing in the world was grounded. Only the
+		// flat road decals stay shadowless; the Performance preset also skips small props.
+		const bool bFlat = Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase) || Label.Contains(TEXT("dashes"), ESearchCase::IgnoreCase);
+		if (SMC) SMC->SetCastShadow(!bMenu && !bFlat && CVarWorldShadows.GetValueOnGameThread() != 0
+			&& (CBGraphics::Current() > CBGraphics::Performance || SMC->Bounds.SphereRadius > 200.f));
 		if (bMenu)
 		{
 			It->SetActorHiddenInGame(true);
 			continue;
 		}
+		if (CVarShowFacade.GetValueOnGameThread() != 0
+			&& (Label.StartsWith(TEXT("Merged_windows")) || Label.StartsWith(TEXT("Merged_parapets")))) continue;
 		// Floating black window boards + roof parapet frames are the main "black square / floating junk" bugs.
 		if (Label.Contains(TEXT("window"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("Merged_windows"), ESearchCase::IgnoreCase)
@@ -951,7 +963,7 @@ void ACBGameMode::ApplyRenderBudget()
 			{
 				S->SetVisibility(true);
 				if (S->Intensity < 0.5f) S->SetIntensity(1.2f);
-				S->SetCastShadows(false);
+				S->SetCastShadows(CBGraphics::Current() >= CBGraphics::Quality); // A26: sky light no longer leaks into rooms
 			}
 		}
 	}

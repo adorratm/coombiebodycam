@@ -28,6 +28,12 @@ static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
 // A24.4: passive support on its own clock (CBSupport.cpp)
 ACBSupport* CBCallPassiveSupport(ACBCharacter* InCaller, ECBSupportKind InKind, const FVector& InTarget);
 static TMap<const ACBCharacter*, float> GNextPassiveSupport;
+// A26: bodycam feel. The arms and gun lead, the chest camera follows; rounds go where the gun points.
+static TAutoConsoleVariable<float> CVarFreeAim(TEXT("cb.cam.FreeAim"), 7.f, TEXT("degrees the gun may lead the chest camera (0 = off, camera and gun locked)"));
+static TAutoConsoleVariable<float> CVarFreeAimLag(TEXT("cb.cam.FreeAimLag"), 8.5f, TEXT("how fast the chest camera catches up with the gun (higher = tighter)"));
+static TAutoConsoleVariable<float> CVarLens(TEXT("cb.cam.Lens"), 0.2f, TEXT("wide-angle barrel distortion of the body camera, 0 = off"));
+static TMap<const ACBCharacter*, FRotator> GGunLead;
+static TWeakObjectPtr<UMaterialInstanceDynamic> GLensMID;
 // A25.1: V is a buttstroke / pistol-whip or a front kick, picked when the strike starts
 static TMap<const ACBCharacter*, bool> GShoveKick;
 static void ViewBobOffsetForKick(ACBCharacter* C) { if (C) C->AddDashCameraKick(-6.f, 0.f); }
@@ -172,9 +178,9 @@ ACBCharacter::ACBCharacter()
 	Move->MaxWalkSpeed = WalkSpeed;
 	Move->MaxWalkSpeedCrouched = 130.f;
 	Move->GetNavAgentPropertiesRef().bCanCrouch = true;
-	Move->BrakingDecelerationWalking = 1500.f;
+	Move->BrakingDecelerationWalking = 1200.f; // A26: a loaded man takes a step to stop
 	Move->GroundFriction = 7.f;
-	Move->MaxAcceleration = 1400.f;
+	Move->MaxAcceleration = 1050.f;
 	Move->JumpZVelocity = 360.f;
 	Move->AirControl = 0.12f;
 	// A15.6: auto step onto clutter ≤45 cm; taller low cover uses TryVault on Space
@@ -311,7 +317,7 @@ ACBCharacter::ACBCharacter()
 	Flashlight->SetOuterConeAngle(38.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
 	// visible beam when volumetric fog is on (graphics preset Dengeli and up)
-	Flashlight->SetVolumetricScatteringIntensity(6.f);
+	Flashlight->SetVolumetricScatteringIntensity(2.f); // A26: the fog really is volumetric now
 	Flashlight->SetCastShadows(true);
 
 	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));
@@ -348,6 +354,16 @@ void ACBCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyMapExposure();
+	// A26: wide-angle lens (SourceArt/cb_make_lens.py builds the material; without it the image stays rectilinear)
+	if (UMaterialInterface* LensMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/CB/Materials/M_CB_BodycamLens.M_CB_BodycamLens"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		if (UMaterialInstanceDynamic* LensMID = UMaterialInstanceDynamic::Create(LensMat, this))
+		{
+			LensMID->SetScalarParameterValue(TEXT("Strength"), CVarLens.GetValueOnGameThread());
+			Camera->PostProcessSettings.AddBlendable(LensMID, 1.f);
+			GLensMID = LensMID;
+		}
+	}
 	SetupBody();
 	ApplyOperator();
 }
@@ -1246,9 +1262,9 @@ void ACBCharacter::NotifyControllerChanged()
 		{
 			Sub->AddMappingContext(MappingContext, 0);
 		}
-		PC->ConsoleCommand(TEXT("r.Upscale.Panini.D 0.45"));
+		PC->ConsoleCommand(TEXT("r.Upscale.Panini.D 0.3"));
 		PC->ConsoleCommand(TEXT("r.Upscale.Panini.S 0.05"));
-		PC->ConsoleCommand(TEXT("r.Tonemapper.Sharpen 1.2"));
+		PC->ConsoleCommand(TEXT("r.Tonemapper.Sharpen 0.6"));
 	}
 }
 
@@ -1779,7 +1795,8 @@ void ACBCharacter::FireOnce()
 	LastFireTime = Now;
 
 	const FVector Start = Camera->GetComponentLocation();
-	const FVector Forward = Camera->GetForwardVector();
+	// A26: free aim - the shot leaves along the gun, which may lead the camera by a few degrees
+	const FVector Forward = Camera->GetComponentTransform().TransformVectorNoScale(GGunLead.FindOrAdd(this).Vector());
 	float Spread = FMath::Lerp(Weapon.SpreadHip, Weapon.SpreadADS, AimAlpha);
 	Spread += (GetVelocity().Size2D() / 600.f) * (bAiming ? 0.4f : 1.5f);
 	if (!GetCharacterMovement()->IsMovingOnGround()) Spread += 3.f;
@@ -2769,8 +2786,20 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		SmoothedView = Ctrl;
 		bBodycamInit = true;
 	}
-	SmoothedView = FMath::RInterpTo(SmoothedView, Ctrl, Dt, bAiming ? AimLagSpeed : CameraLagSpeed);
-	const FRotator LagDelta = (Ctrl - SmoothedView).GetNormalized();
+	const double FreeMax = FMath::Max(0.f, CVarFreeAim.GetValueOnGameThread());
+	const bool bFreeAim = FreeMax > 0.1 && !Weapon.bMelee && Weapon.Archetype != ECBWeaponArchetype::Melee;
+	SmoothedView = FMath::RInterpTo(SmoothedView, Ctrl, Dt, bAiming ? AimLagSpeed : (bFreeAim ? CVarFreeAimLag.GetValueOnGameThread() : CameraLagSpeed));
+	FRotator LagDelta = (Ctrl - SmoothedView).GetNormalized();
+	if (bFreeAim)
+	{
+		// never let the camera trail further than the arms can lead
+		LagDelta.Yaw = FMath::Clamp(LagDelta.Yaw, -FreeMax, FreeMax);
+		LagDelta.Pitch = FMath::Clamp(LagDelta.Pitch, -FreeMax * 0.7, FreeMax * 0.7);
+		LagDelta.Roll = 0.0;
+		SmoothedView = (Ctrl - LagDelta).GetNormalized();
+	}
+	GGunLead.FindOrAdd(this) = bFreeAim ? LagDelta * (1.f - AimAlpha) : FRotator::ZeroRotator;
+	if (GLensMID.IsValid()) GLensMID->SetScalarParameterValue(TEXT("Strength"), CVarLens.GetValueOnGameThread());
 
 	const bool bGrounded = GetCharacterMovement()->IsMovingOnGround();
 	const float Speed2D = GetVelocity().Size2D();
@@ -2896,7 +2925,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		// Look inertia \u2014 heavier weapons lag the camera more (stock mass).
 		const float LagMul = 0.28f + HoldWeight * 0.4f;
 		const float KickMul = 0.55f + HoldWeight * 0.45f;
-		WLoc += FVector(-WeaponKick * KickMul, -LagDelta.Yaw * LagMul, -LagDelta.Pitch * LagMul) * (1.f - AimAlpha * 0.55f);
+		WLoc += FVector(-WeaponKick * KickMul, LagDelta.Yaw * (bFreeAim ? 0.35f : -LagMul), LagDelta.Pitch * (bFreeAim ? 0.3f : -LagMul)) * (1.f - AimAlpha * 0.55f);
 		WLoc += FVector(0.f, BobY * 0.5f, BobZ * 0.5f) * (1.f - AimAlpha * 0.75f) * FMath::Lerp(1.f, 0.55f, HoldWeight);
 
 		const float Rl = ReloadAlpha;
@@ -2909,10 +2938,10 @@ void ACBCharacter::UpdateBodycam(float Dt)
 		WRot.Pitch -= 38.f * WallAlpha * (1.f - AimAlpha * 0.5f);
 		WLoc += SprintOff * SprintAlpha + FVector(2.f, -4.f, -3.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
 
-		WRot.Pitch += -LagDelta.Pitch * (0.35f + HoldWeight * 0.35f) + WeaponKick * KickMul
+		WRot.Pitch += LagDelta.Pitch * (bFreeAim ? 1.f - AimAlpha : -(0.35f + HoldWeight * 0.35f)) + WeaponKick * KickMul
 			- SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 8.f : 16.f)
 			+ Rl * 6.f + Mag * 3.f;
-		WRot.Yaw += -LagDelta.Yaw * (0.35f + HoldWeight * 0.3f)
+		WRot.Yaw += LagDelta.Yaw * (bFreeAim ? 1.f - AimAlpha : -(0.35f + HoldWeight * 0.3f))
 			+ SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 18.f : 30.f)
 			+ Rl * 3.f;
 		// CoD-style reload cant: ~20 deg roll toward the support hand, small lift while seating the mag
