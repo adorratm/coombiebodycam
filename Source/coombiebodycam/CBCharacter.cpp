@@ -21,6 +21,8 @@
 #include "Misc/ScopeExit.h"
 #include "CBZombie.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 // sight point per character (WeaponRoot space); kept out of the header so Live Coding can patch it
 static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
 // no new grab until this time (after every grab, escaped or not) - keeps the latch rare
