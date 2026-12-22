@@ -111,6 +111,19 @@ for o in data["ops"]:
             ov = T(unreal.SystemLibrary.capsule_trace_single(world, cap, cap + unreal.Vector(0, 0, 1.0), 34.0, 88.0, VIS, False, [], unreal.DrawDebugTrace.NONE, True))
             if ov[0]:
                 heads += 1
+        # A26.5: real head room above every step of every flight (the overlap test above also catches the next step)
+        for fl in range(floors - 1):
+            low = 999.0
+            for i in range(nst):
+                for dc in (-0.3, 0.0, 0.3):
+                    p = W3(a0 + (i + 0.5) * run, 0, sc_ + dc)
+                    top = base + (fl * floor_h + (i + 1) * rise - 0.22) * CM
+                    u = T(unreal.SystemLibrary.line_trace_single(world, unreal.Vector(p.x, p.y, top + 12.0), unreal.Vector(p.x, p.y, top + 230.0),
+                                                                 VIS, False, [], unreal.DrawDebugTrace.NONE, True))
+                    if u[0]:
+                        low = min(low, u[5].z - top)
+            stats["flight_ok" if low >= 184.0 else "flight_low"] = stats.get("flight_ok" if low >= 184.0 else "flight_low", 0) + 1
+            line += " | flight%d head %.0f" % (fl, low)
         missing = sum(1 for v in tops if v == -999)
         if missing > 6:
             stats["stair_missing"] += 1
