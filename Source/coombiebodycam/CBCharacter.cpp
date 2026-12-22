@@ -2521,7 +2521,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		const FVector LampAt = Flashlight->GetComponentLocation();
 		const bool bNear = GetWorld()->LineTraceSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, ECC_Visibility, LampQ);
 		const float LampDist = bNear ? LampHit.Distance : 900.f;
-		const float LampWant = 230.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.4f), 0.08f, 1.f);
+		const float LampWant = 230.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.75f), 0.01f, 1.f);
 		Flashlight->SetIntensity(FMath::FInterpTo(Flashlight->Intensity, LampWant, DeltaSeconds, 7.f));
 	}
 
