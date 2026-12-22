@@ -10,6 +10,9 @@ import random
 import unreal
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+_sel = os.path.join(PROJECT, "Saved", "cb_shot_map.txt")  # optional: which map to test
+if os.path.exists(_sel):
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level("/Game/CB/Maps/" + open(_sel).read().strip())
 world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 LAYOUT, CM = 1.55, 100.0
 VIS = unreal.TraceTypeQuery.TRACE_TYPE_QUERY1
