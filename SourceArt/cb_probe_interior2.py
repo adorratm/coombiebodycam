@@ -64,13 +64,14 @@ for o in data["ops"]:
     along_x = (ix1 - ix0) >= (iz1 - iz0)
     long0, long1 = (ix0, ix1) if along_x else (iz0, iz1)
     cross0, cross1 = (iz0, iz1) if along_x else (ix0, ix1)
-    L = min(long1 - long0 - 1.6, 4.6)
+    foot = 1.3
+    L = min(long1 - long0 - 1.2 - foot, 4.6)
     sw = 1.15
     stairs = L >= 3.0 and (cross1 - cross0) >= 3.2
     front_cross = fdz if along_x else fdx
     side = 1.0 if front_cross < (cross0 + cross1) / 2 else -1.0
     sc_ = (cross1 - sw / 2 - 0.02) if side > 0 else (cross0 + sw / 2 + 0.02)
-    a0 = long0 + 0.4
+    a0 = long0 + foot
     part_at = a0 + L + 1.4 if stairs else (long0 + long1) / 2
     has_part = (long1 - part_at) > 2.6 and (part_at - long0) > 2.6 and (cross1 - cross0) > 3.0
 
@@ -125,8 +126,9 @@ for o in data["ops"]:
                         low = min(low, u[5].z - top)
             stats["flight_ok" if low >= 184.0 else "flight_low"] = stats.get("flight_ok" if low >= 184.0 else "flight_low", 0) + 1
             line += " | flight%d head %.0f" % (fl, low)
-        A, B = W3(a0 - 0.45, 0, sc_), W3(a0 + L + 0.5, 0, sc_)
-        WALKS.append({"b": [x, z], "floors": floors, "base": base, "a": [A.x, A.y], "e": [B.x, B.y]})
+        A, B = W3(a0 - 0.55, 0, sc_), W3(a0 + L + 0.5, 0, sc_)
+        N = W3(a0 - 0.55, 0, sc_ - 1.6 * side)  # in the room, beside the landing
+        WALKS.append({"b": [x, z], "floors": floors, "base": base, "n": [N.x, N.y], "a": [A.x, A.y], "e": [B.x, B.y]})
         missing = sum(1 for v in tops if v == -999)
         if missing > 6:
             stats["stair_missing"] += 1

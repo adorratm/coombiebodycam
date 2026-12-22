@@ -16,7 +16,7 @@ for prop in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"
         break
     except Exception as ex:  # noqa
         perf, perf_msg = None, str(ex)
-MAP = "/Game/CB/Maps/L_City"
+MAP = "/Game/CB/Maps/" + (open(os.path.join(PROJECT, "Saved", "cb_shot_map.txt")).read().strip() if os.path.exists(os.path.join(PROJECT, "Saved", "cb_shot_map.txt")) else "L_City")
 import json
 WALKS = json.load(open(os.path.join(PROJECT, "Saved", "cb_walks.json")))
 WALKS = sorted(WALKS, key=lambda q: -q["floors"])[:3] + WALKS[:3]
@@ -68,12 +68,21 @@ def tick(dt):
             q, f = LEGS[S["i"]]
             if S["phase"] == 2 and el > (12 if S["i"] == 0 else 0.1) and pawn:
                 z = q["base"] + (f * 310.0 - (22.0 if f else 0.0)) + 97.0
-                pawn.set_actor_location(unreal.Vector(q["a"][0], q["a"][1], z), False, True)
+                pawn.set_actor_location(unreal.Vector(q["n"][0], q["n"][1], z), False, True)
+                S["in"] = False
                 S["z0"], S["top"], S["hit"] = z, z, None
                 S["phase"], S["mark"] = 3, S["t"]
             elif S["phase"] == 3 and pawn:
                 l = pawn.get_actor_location()
                 S["top"] = max(S["top"], l.z)
+                if not S["in"]:  # from the room onto the landing
+                    v = unreal.Vector(q["a"][0] - l.x, q["a"][1] - l.y, 0.0)
+                    if v.length() < 25.0 or el > 3.0:
+                        S["in"], S["mark"], S["entry"] = True, S["t"], v.length()
+                    else:
+                        pawn.add_movement_input(unreal.Vector(v.x / v.length(), v.y / v.length(), 0.0), 1.0, True)
+                    S["busy"] = False
+                    return
                 d = unreal.Vector(q["e"][0] - q["a"][0], q["e"][1] - q["a"][1], 0.0)
                 n = d.length()
                 left = ((q["e"][0] - l.x) * d.x + (q["e"][1] - l.y) * d.y) / n
@@ -83,7 +92,7 @@ def tick(dt):
                     pawn.add_movement_input(unreal.Vector(d.x / n, d.y / n, 0.0), 1.0, True)
                 if left <= 10.0 or el > 7.0:
                     want = 288.0 if f == 0 else 310.0
-                    out("bld %s %dfl flight %d: climbed %.0f / %.0f cm, %.0f cm left, %.1f s -> %s" % (q["b"], q["floors"], f, l.z - S["z0"], want, left, el, "OK" if l.z - S["z0"] > want - 25 else "STUCK"))
+                    out("bld %s %dfl flight %d: climbed %.0f / %.0f cm, %.0f cm left, %.1f s -> %s" % (q["b"], q["floors"], f, l.z - S["z0"], want, left, el, ("entry %.0f " % S["entry"]) + "OK" if l.z - S["z0"] > want - 25 else ("entry %.0f " % S["entry"]) + "STUCK"))
                     if S["i"] == 1:
                         cmd(w, "HighResShot 1920x1080")
                     S["i"] += 1

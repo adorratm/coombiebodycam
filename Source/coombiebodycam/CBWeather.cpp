@@ -102,6 +102,23 @@ void ACBWeather::Rebuild()
 	}
 }
 
+/** A26: it rained inside the buildings. Height of the topmost static surface per 1.5 m cell, traced once per cell (a few per frame). */
+static float CBRoofHeight(UWorld* World, const FVector& P, float CamZ, int32& Budget)
+{
+	static TWeakObjectPtr<UWorld> For;
+	static TMap<FIntPoint, float> Roof;
+	if (For.Get() != World || Roof.Num() > 60000) { Roof.Reset(); For = World; }
+	const FIntPoint Cell(FMath::FloorToInt(P.X / 150.f), FMath::FloorToInt(P.Y / 150.f));
+	if (const float* Z = Roof.Find(Cell)) return *Z;
+	if (Budget <= 0) return MAX_flt; // not known yet: no drop rather than a drop under a roof
+	--Budget;
+	const FVector C((Cell.X + 0.5f) * 150.f, (Cell.Y + 0.5f) * 150.f, CamZ);
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBRainRoof), true);
+	const bool bHit = World->LineTraceSingleByObjectType(Hit, C + FVector(0.f, 0.f, 6000.f), C - FVector(0.f, 0.f, 4000.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+	return Roof.Add(Cell, bHit ? static_cast<float>(Hit.ImpactPoint.Z) : -MAX_flt);
+}
+
 void ACBWeather::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -113,6 +130,7 @@ void ACBWeather::Tick(float DeltaSeconds)
 	const FVector Vel = Fall + Wind * (Fall.Z < -500.f ? 0.25f : 1.f);
 	const FQuat Tilt = Fall.Z < -500.f ? FRotationMatrix::MakeFromZ(-Vel.GetSafeNormal()).ToQuat() : FQuat::Identity;
 	const float E2 = Extent * 2.f;
+	int32 RoofBudget = 48;
 
 	for (int32 i = 0; i < Offsets.Num(); ++i)
 	{
@@ -123,7 +141,9 @@ void ACBWeather::Tick(float DeltaSeconds)
 		W.X = FMath::Fmod(W.X - Cam.X + Extent * 1000.f, E2) - Extent;
 		W.Y = FMath::Fmod(W.Y - Cam.Y + Extent * 1000.f, E2) - Extent;
 		W.Z = FMath::Fmod(W.Z - Cam.Z + Extent * 1000.f, Extent * 1.2f) - Extent * 0.5f;
-		Xf[i].SetLocation(Cam + W);
+		FVector At = Cam + W;
+		if (At.Z < CBRoofHeight(GetWorld(), At, Cam.Z, RoofBudget)) At.Z -= 50000.f; // under a roof / below the ground
+		Xf[i].SetLocation(At);
 		Xf[i].SetRotation(Tilt);
 	}
 	Particles->BatchUpdateInstancesTransforms(0, Xf, true, true, true);

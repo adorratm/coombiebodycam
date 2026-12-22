@@ -1953,7 +1953,7 @@ class Level(object):
         plaster = self.mats.color(rng.choice([0xbdb6a8, 0xa9a399, 0xc7bfae, 0x9fa3a0]), rough=0.92)
         floor_tex = "concrete_floor_worn_001" if "concrete_floor_worn_001" in self.mats.textures else o["wall"]
         floor_mat = self.mats.surf(floor_tex, 2.0, 0x8f877c)
-        step_mat = self.mats.color(0x6f6a63, rough=0.9)
+        step_mat = self.mats.surf(floor_tex, 1.2, 0x6f675d)  # flat colour read as white plastic in the flashlight
         # door spots (local) - keep furniture and partitions out of them
         doors = []
         for fi, u in gaps.items():
@@ -1967,14 +1967,16 @@ class Level(object):
         along_x = (ix1 - ix0) >= (iz1 - iz0)
         long0, long1 = (ix0, ix1) if along_x else (iz0, iz1)
         cross0, cross1 = (iz0, iz1) if along_x else (ix0, ix1)
-        L = min(long1 - long0 - 1.6, 4.6)
+        # A26.5: 1.2 m landing at the foot. It was 0.4 m next to a full-length rail: nobody fitted in to start the 2nd flight
+        foot = 1.3
+        L = min(long1 - long0 - 1.2 - foot, 4.6)
         sw = 1.15
         stairs = floors > 1 and L >= 3.0 and (cross1 - cross0) >= 3.2
         fdx, fdz = doors[0]
         front_cross = fdz if along_x else fdx
         side = 1.0 if front_cross < (cross0 + cross1) / 2 else -1.0
         sc_ = (cross1 - sw / 2 - 0.02) if side > 0 else (cross0 + sw / 2 + 0.02)
-        a0 = long0 + 0.4
+        a0 = long0 + foot
 
         def LB(lng, y, crs, bl, bh, bc, mat, collide=True, group="buildings"):
             """box in (long, cross) coords"""
@@ -2040,7 +2042,7 @@ class Level(object):
                 lng, crs = (lx, lz) if along_x else (lz, lx)
                 if near_door(lx, lz):
                     continue
-                if hole and hole[0] - 0.6 < lng < hole[1] + 0.6 and hole[2] - 0.6 < crs < hole[3] + 0.6:
+                if hole and hole[0] - 1.3 < lng < hole[1] + 0.6 and hole[2] - 0.6 < crs < hole[3] + 0.6:
                     continue
                 if has_part and abs(lng - part_at) < 0.9:
                     continue
