@@ -313,13 +313,13 @@ ACBCharacter::ACBCharacter()
 	Flashlight->SetRelativeLocation(FVector(30.f, 4.f, -3.f));
 	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
 	// A12.6: stronger / wider cone so night is playable when the key is pressed
-	Flashlight->SetIntensity(1600.f);
+	Flashlight->SetIntensity(420.f); // A26: 1600 cd burned the whole near field to white
 	Flashlight->SetAttenuationRadius(4200.f);
 	Flashlight->SetInnerConeAngle(14.f);
 	Flashlight->SetOuterConeAngle(38.f);
 	Flashlight->SetLightColor(FLinearColor(1.f, 0.95f, 0.86f));
 	// visible beam when volumetric fog is on (graphics preset Dengeli and up)
-	Flashlight->SetVolumetricScatteringIntensity(2.f); // A26: the fog really is volumetric now
+	Flashlight->SetVolumetricScatteringIntensity(0.7f); // A26: the fog really is volumetric now
 	Flashlight->SetCastShadows(true);
 
 	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));

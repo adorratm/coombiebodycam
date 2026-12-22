@@ -66,6 +66,20 @@ def tick(dt):
             pc = unreal.GameplayStatics.get_player_controller(w, 0)
             pawn = unreal.GameplayStatics.get_player_pawn(w, 0)
             out("pawn %s at %s" % (pawn.get_class().get_name() if pawn else None, pawn.get_actor_location() if pawn else None))
+            if pawn:  # what stands around the operator (finds untextured / odd meshes)
+                for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Actor):
+                    try:
+                        dist = a.get_distance_to(pawn)
+                        if dist > 1500 or a == pawn:
+                            continue
+                        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                            m = c.static_mesh
+                            if m and c.is_visible():
+                                mt = c.get_material(0)
+                                l = c.get_world_location()
+                                out("NEAR %.0f %s | %s | %s | (%.0f %.0f %.0f)" % (dist, a.get_name(), m.get_name(), mt.get_name() if mt else None, l.x, l.y, l.z))
+                    except Exception:  # noqa
+                        pass
             S["phase"], S["mark"] = 3, S["t"]
         elif S["phase"] == 3 and w:
             el = S["t"] - S["mark"]

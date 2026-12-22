@@ -859,7 +859,7 @@ void ACBGameMode::ApplyRenderBudget()
 			FC->SetFogMaxOpacity(FMath::Min(FC->FogMaxOpacity, 0.85f));
 			// A26: the presets switched the cvar on but no map's fog was volumetric, so lights never had beams
 			FC->SetVolumetricFog(!bMenu && CBGraphics::VolumetricFog());
-			FC->SetVolumetricFogExtinctionScale(0.6f);
+			FC->SetVolumetricFogExtinctionScale(0.35f);
 			if (bMenu) It->SetActorHiddenInGame(true);
 		}
 	}
