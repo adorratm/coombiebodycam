@@ -349,10 +349,10 @@ namespace CBSoldier
 		if (!Driver || !Driver->GetOwner() || !Driver->IsRegistered()) return false;
 		USkeletalMesh* DMesh = Driver->GetSkeletalMeshAsset();
 		static TWeakObjectPtr<USkeletalMesh> Meshes[2];
-		TWeakObjectPtr<USkeletalMesh>& OMesh = Meshes[Part == EPart::Body ? 0 : 1];
+		TWeakObjectPtr<USkeletalMesh>& OMesh = Meshes[Part == EPart::Arms ? 1 : 0];
 		if (!OMesh.IsValid())
 		{
-			OMesh = LoadObject<USkeletalMesh>(nullptr, Part == EPart::Body ? TEXT("/Game/CB/Quantum/SKM_Character.SKM_Character") : TEXT("/Game/CB/Quantum/SKM_Arms.SKM_Arms"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			OMesh = LoadObject<USkeletalMesh>(nullptr, Part != EPart::Arms ? TEXT("/Game/CB/Quantum/SKM_Character.SKM_Character") : TEXT("/Game/CB/Quantum/SKM_Arms.SKM_Arms"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (OMesh.IsValid()) OMesh->AddToRoot();
 		}
 		static TWeakObjectPtr<UMaterialInterface> Hidden;
@@ -407,6 +407,7 @@ namespace CBSoldier
 				const FString N = Slots[i].ToString();
 				const bool bShirt = N.Contains(TEXT("Shirt")), bPants = N.Contains(TEXT("Jeans"));
 				const bool bGear = N.Contains(TEXT("Cap")) || N.Contains(TEXT("Bulletproof")) || N.Contains(TEXT("Holster")) || N.Contains(TEXT("Drops"));
+				if (Part == EPart::Legs && !bPants && !N.Contains(TEXT("Holster")) && !N.Contains(TEXT("Drops")) && !N.Contains(TEXT("Pistol"))) { Out->SetMaterial(i, Hidden.Get()); continue; }
 				if (N.Contains(TEXT("Patches"))) { Out->SetMaterial(i, Hidden.Get()); continue; } // the shop's own name badge
 				if (!bShirt && !bPants && !bGear) continue;
 				Out->SetMaterial(i, nullptr);
@@ -442,7 +443,7 @@ namespace CBSoldier
 			if (d != INDEX_NONE)
 			{
 				T.SetRotation((DP[d].GetRotation() * Rig->Pre[i]).GetNormalized());
-				if (Rig->CopyPos[i]) T.SetLocation(DP[d].GetLocation());
+				if (Rig->CopyPos[i] && Part != EPart::Legs) T.SetLocation(DP[d].GetLocation());
 				else if (i == Rig->Pelvis) { FVector L = DP[d].GetLocation(); L.Z *= Rig->HipRatio; T.SetLocation(L); }
 			}
 			else if (Rig->TwistHand[i] != INDEX_NONE && Rig->Drv[Rig->TwistHand[i]] != INDEX_NONE)

@@ -34,8 +34,9 @@ namespace CBOperatorKit
  *  the animation, IK and hand work ("puppeteer") but is drawn invisible; the soldier copies its pose every frame. */
 namespace CBSoldier
 {
-	/** Body = the whole man (lobby); Arms = only the bare arms (first person, also over the M4 kit's hands) */
-	enum class EPart : uint8 { Body, Arms };
+	/** Body = the whole man (lobby); Arms = only the bare arms (first person, also over the M4 kit's hands);
+	 *  Legs = trousers, boots and holster under the bodycam (the torso round the lens stays hidden) */
+	enum class EPart : uint8 { Body, Arms, Legs };
 	/** Call after the driver's pose is final for this frame. Creates the soldier on first use. False = pack missing / switched off. */
 	COOMBIEBODYCAM_API bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted = true);
 }

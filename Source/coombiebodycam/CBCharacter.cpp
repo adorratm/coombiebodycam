@@ -2646,6 +2646,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		const FString OpId = CBData::OperatorId(Operator);
 		CBSoldier::Wear(FPArms, CBSoldier::EPart::Arms, OpId, !OperatorDef.bFemale);
 		CBSoldier::Wear(FPKit, CBSoldier::EPart::Arms, OpId, !OperatorDef.bFemale);
+		if (bKitBody) CBSoldier::Wear(GetMesh(), CBSoldier::EPart::Legs, OpId, !OperatorDef.bFemale);
 	}
 }
 

@@ -7,6 +7,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "CBGraphics.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -259,6 +260,23 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 		Sun->SetIntensity(FMath::Lerp(NightLux, DayLux, DayAmt));
 		Sun->SetLightColor(SunCol);
 		Sun->SetVisibility(true);
+	}
+
+	// A27: rain fell out of a clear blue sky. Clouds thicken the haze and wash the blue out (no volumetric clouds: too dear)
+	{
+		static TWeakObjectPtr<USkyAtmosphereComponent> Air;
+		if (!Air.IsValid() || Air->GetWorld() != GetWorld())
+			for (TActorIterator<ASkyAtmosphere> It(GetWorld()); It; ++It) { Air = It->GetComponent(); break; }
+		static float LastCloud = -1.f;
+		static TWeakObjectPtr<USkyAtmosphereComponent> LastAir;
+		const float C = FMath::Clamp(Cloud, 0.f, 1.f);
+		if (Air.IsValid() && (LastAir != Air || FMath::Abs(C - LastCloud) > 0.01f))
+		{
+			LastAir = Air; LastCloud = C;
+			Air->SetRayleighScatteringScale(FMath::Lerp(0.0331f, 0.009f, C));
+			Air->SetMieScatteringScale(FMath::Lerp(0.004f, 0.06f, C));
+			Air->SetMieAnisotropy(FMath::Lerp(0.8f, 0.35f, C));
+		}
 	}
 
 	// A27: every map carries a moonlit HDRI dome; it hid the real sky all day long
