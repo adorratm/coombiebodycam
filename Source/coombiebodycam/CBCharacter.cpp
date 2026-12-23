@@ -386,7 +386,7 @@ void ACBCharacter::ApplyMapExposure()
 	PP.bOverride_AutoExposureMaxBrightness = true;
 	PP.bOverride_AutoExposureBias = true;
 	PP.AutoExposureMinBrightness = -1.4f;
-	PP.AutoExposureMaxBrightness = 2.4f;
+	PP.AutoExposureMaxBrightness = 4.2f; // A27: room for real daylight (night never gets near it)
 	PP.AutoExposureBias = 0.35f;
 	PP.bOverride_AutoExposureSpeedUp = true;
 	PP.bOverride_AutoExposureSpeedDown = true;

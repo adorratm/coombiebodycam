@@ -252,16 +252,35 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 		if (SunActor.IsValid()) SunActor->SetActorRotation(FRotator(Pitch, Yaw, 0.f));
 		else Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
 		// night: keep a usable moon fill instead of crushing the directional to near-zero
-		Sun->SetIntensity(SunBaseIntensity * SunMul * (Elev < 0.f ? 0.85f : 1.f));
+		// A27: the maps' own sun value is a moon (0.9 - 2.3 lux), so noon looked like dusk. By day use real daylight,
+		// weaker under rain clouds; the authored value stays the night look.
+		const float NightLux = SunBaseIntensity * SunMul * (Elev < 0.f ? 0.85f : 1.f);
+		const float DayLux = 9.f * (1.f - Cloud * 0.6f) * (1.f - Dark * 0.85f);
+		Sun->SetIntensity(FMath::Lerp(NightLux, DayLux, DayAmt));
 		Sun->SetLightColor(SunCol);
 		Sun->SetVisibility(true);
 	}
 
+	// A27: every map carries a moonlit HDRI dome; it hid the real sky all day long
+	{
+		static TWeakObjectPtr<UWorld> DomeWorld;
+		static TArray<TWeakObjectPtr<AActor>> Domes;
+		if (DomeWorld.Get() != GetWorld())
+		{
+			DomeWorld = GetWorld();
+			Domes.Reset();
+			for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+				if (It->GetClass()->GetName().Contains(TEXT("HDRIBackdrop"))) Domes.Add(*It);
+		}
+		for (const TWeakObjectPtr<AActor>& D : Domes)
+			if (D.IsValid() && D->IsHidden() != (DayAmt > 0.12f)) D->SetActorHiddenInGame(DayAmt > 0.12f);
+	}
+
 	if (Sky.IsValid())
 	{
-		Sky->SetIntensity(SkyBaseIntensity * SkyMul);
-		const FLinearColor SkyTint = LerpColor(FLinearColor(0.12f, 0.15f, 0.26f), FLinearColor(0.55f, 0.65f, 0.85f), DayAmt);
-		Sky->SetLightColor(LerpColor(SkyTint, FLinearColor(0.35f, 0.32f, 0.3f), Cloud * 0.5f));
+		Sky->SetIntensity(FMath::Lerp(SkyBaseIntensity * SkyMul, 1.25f * (1.f - Dark * 0.7f), DayAmt));
+		const FLinearColor SkyTint = LerpColor(FLinearColor(0.12f, 0.15f, 0.26f), FLinearColor(0.92f, 0.96f, 1.f), DayAmt);
+		Sky->SetLightColor(LerpColor(SkyTint, FLinearColor(0.35f, 0.32f, 0.3f), Cloud * 0.5f * (1.f - DayAmt)));
 		const float Now = GetWorld()->GetTimeSeconds();
 		if (Now >= SkyRecaptureAt)
 		{
@@ -286,6 +305,8 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 			FogCol = LerpColor(FogCol, FLinearColor(0.16f, 0.1f, 0.08f), 0.55f);
 		if (WeatherTo == ECBWeatherState::Snow || WeatherFrom == ECBWeatherState::Snow)
 			FogCol = LerpColor(FogCol, FLinearColor(0.35f, 0.38f, 0.42f), 0.4f);
+		// A27: the map fog colours are near black (night); daylight haze is bright and grey-blue, dimmed by clouds
+		FogCol = LerpColor(FogCol, LerpColor(FLinearColor(0.42f, 0.5f, 0.6f), FLinearColor(0.34f, 0.36f, 0.39f), Cloud) * (1.f - Dark * 0.8f), DayAmt * 0.85f);
 		Fog->SetFogInscatteringColor(FogCol);
 		// volumetric fog follows the graphics preset: it is what makes the flashlight / muzzle light read as beams in the air
 		const bool bVol = CBGraphics::VolumetricFog();
