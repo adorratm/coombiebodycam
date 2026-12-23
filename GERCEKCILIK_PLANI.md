@@ -379,10 +379,14 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-23 | 26.6 | Zırhlı kamyon (sf_mrap), zombi yuvası, hayatta kalan, ikmal sandığı gerçek model; nesneler görünen zemine oturuyor; görev ışını kısıldı; fener yakın yüzeyde kendini kısıyor; bina içinde yağmur kesildi. Kamyon/yuva/bidon/paket karede görüldü; sandık, hayatta kalan kıyafeti, iç yağmur ve yakın fener son hâli derlendi ama henüz oyunda görülmedi. 🧪 | Claude |
 | 2026-12-23 | 26.5 | 12 çok katlı harita sahanlıkla yeniden kuruldu, hatasız (`cb_rebuild_batch.py`). Şehir'de karakter 17 merdiven denemesinin 16'sında üst kata yürüyerek çıktı; kalan 1'inde sahanlığa ulaşamadı (muhtemelen dolap, kurucuda yol boş bırakıldı, sonraki kurulumda girer). Diğer 11 haritada yürüme testi yapılmadı. 🧪 | Claude |
 | 2026-12-23 | 27.1 | Quantum ücretsiz asker modeli (UE5 iskeleti, 4K yüz/kol) `/Game/CB/Quantum`'a alındı, malzemeleri kuruldu, Lyra tüfek animasyonları doğrudan çalışıyor. İlk kullanım: kurtarma modundaki hayatta kalan; oyunda görüldü. Konvoy aracının fırlayan tekerleği düzeldi, görüldü. 🧪 | Claude |
+| 2026-12-23 | 27.2 | Erkek operatörlerin lobi gövdesi Quantum asker (`CBSoldier::Wear`: eski iskelet görünmez kuklacı, poz her kare kopyalanır; operatör başına kıyafet rengi). Lobide Warden ile görüldü. Kadın operatörler eski modelde. `cb.soldier 0` eskiye döner. 🧪 | Claude |
+| 2026-12-23 | 27.3 | Birinci şahıs kollar `SKM_Arms` (M4 kiti + IK kolları). Tabanca, piyade tüfeği, SMG, dürbünlü, Thompson karelerinde görüldü; şarjör değiştirme, bıçak ve yetenekler sırasında bakılmadı. 🧪 | Claude |
+| 2026-12-23 | 27.5 | Karakterler yere gömülüyordu: yollar oyun başında 16 cm kaldırılıyormuş, kaldırma söküldü (yol üstü zeminden 1-3 cm yukarıda; zombi ayağı ölçüldü, görüldü). 🧪 | Claude |
+| 2026-12-23 | 27.6 | Gece/gündüz: oyun 09:30'da başlar, gündüz 10,5 dk, gece 3,5 dk. Haritaların güneşi ay kadar zayıftı ve hep gece HDRI'si vardı → gündüz gerçek güneş/gökyüzü. Şehir'de gündüz görüldü; gece geçişi, diğer haritalar ve gündüz kare hızı ölçülmedi (bir koşuda 38-42 FPS, editör arka plandayken; güvenilir değil). 🧪 | Claude |
 
 ## ▶ KALINAN YER (2026-12-23)
-1. 27.2: Operatörlerin gövdesi olarak Quantum asker (lobi + takım arkadaşı): Rocketbox klipleri UE5 iskeletine taşınacak, operatör başına kıyafet rengi/teçhizat.
-2. 27.3: Birinci şahıs eller: `SKM_Arms` M4 kitinin ve IK kollarının yerine.
+1. 27.7: Oyun içi gövde (bacaklar, gölge, takım arkadaşı) da asker olacak; gündüz FPS ölçümü (editör öndeyken `py:cb_fps_probe.py`); yağmurlu havada bulutlu gökyüzü.
+2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 27.4: Derelict Corridor (Megascans, ücretsiz) projeye eklenince tek iç mekân haritası (dikey dilim).
 4. Test: `Saved/cb_shot_map.txt` + `py:cb_probe_interior2.py` + `py:cb_walk_stairs.py`; görev nesneleri `Saved/cb_shot_modes.txt` + `py:cb_mode_shots.py`.
 5. Quantum örneğinin lisansı Fab sayfasında teyit edilecek (yayınlamadan önce).
