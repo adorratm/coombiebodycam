@@ -51,10 +51,12 @@ def tick(dt):
             if not les.is_in_play_in_editor():
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
-        elif S["phase"] == 1 and w and el > 14:
+        elif S["phase"] == 1 and w and el > 12 + 6 * S.get("n", 0):  # the stage turns by itself: a few sides
             cmd(w, "HighResShot 1920x1080")
-            out("lobby shot")
-            S["phase"], S["mark"] = 2, S["t"]
+            S["n"] = S.get("n", 0) + 1
+            out("lobby shot %d" % S["n"])
+            if S["n"] >= 4:
+                S["phase"], S["mark"] = 2, S["t"]
         elif S["phase"] == 2 and w and el > 3:
             cmd(w, "open %s?play=1?diff=0" % MAP)
             S["phase"], S["mark"] = 3, S["t"]
@@ -68,17 +70,18 @@ def tick(dt):
                 pawn.set_actor_location(unreal.Vector(0, 930, 95), False, True)
                 pc.set_control_rotation(unreal.Rotator(0, -4, 0))
                 S["phase"], S["mark"] = 4, S["t"]
-            elif S["phase"] == 4 and el > 2 + 4 * S["i"]:
-                cmd(w, "HighResShot 1920x1080")
-                out("first person shot %d" % S["i"])
-                S["i"] += 1
-                try:
-                    pawn.call_method("SwitchWeapon", (S["i"],))
-                except Exception as ex:  # noqa
-                    out("no weapon switch: %s" % str(ex)[:80])
-                    S["i"] = 9
-                if S["i"] >= 3:
-                    S["phase"], S["mark"] = 5, S["t"]
+            elif S["phase"] == 4:
+                what = ("CBWeapon pistol", "CBWeapon rifle", "CBWeapon smg", "CBWeapon sniper")
+                if el > 0.2 and S.get("sent") != S["i"]:
+                    S["sent"] = S["i"]
+                    cmd(w, what[S["i"]])
+                if el > 4:
+                    cmd(w, "HighResShot 1920x1080")
+                    out(what[S["i"]])
+                    S["i"] += 1
+                    S["mark"] = S["t"] + 1.0
+                    if S["i"] >= len(what):
+                        S["phase"], S["mark"] = 5, S["t"]
             elif S["phase"] == 5 and el > 4:
                 finish("done")
     except Exception as ex:  # noqa
