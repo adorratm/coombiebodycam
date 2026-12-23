@@ -2042,6 +2042,9 @@ class Level(object):
                 lng, crs = (lx, lz) if along_x else (lz, lx)
                 if near_door(lx, lz):
                     continue
+                # the way from the room to the stair foot stays clear too (1 of 17 landings was blocked by a cabinet)
+                if hole and hole[0] - 1.4 < lng < hole[0] + 0.4 and hole[2] - 1.6 < crs < hole[3] + 1.6:
+                    continue
                 if hole and hole[0] - 1.3 < lng < hole[1] + 0.6 and hole[2] - 0.6 < crs < hole[3] + 0.6:
                     continue
                 if has_part and abs(lng - part_at) < 0.9:

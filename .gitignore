@@ -27,3 +27,6 @@ SourceArt/FPKits/M4/
 SourceArt/Sketchfab/*.glb
 __pycache__/
 SourceArt/Audio/Weapons/g/
+
+# Quantum Modular Character Free Sample (Fab): source files may not be redistributed
+SourceArt/Quantum/

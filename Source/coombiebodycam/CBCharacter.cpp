@@ -2519,9 +2519,9 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		FHitResult LampHit;
 		FCollisionQueryParams LampQ(SCENE_QUERY_STAT(CBLampDim), false, this);
 		const FVector LampAt = Flashlight->GetComponentLocation();
-		const bool bNear = GetWorld()->LineTraceSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, ECC_Visibility, LampQ);
+		const bool bNear = GetWorld()->SweepSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(18.f), LampQ);
 		const float LampDist = bNear ? LampHit.Distance : 900.f;
-		const float LampWant = 230.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.75f), 0.01f, 1.f);
+		const float LampWant = 150.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.75f), 0.01f, 1.f);
 		Flashlight->SetIntensity(FMath::FInterpTo(Flashlight->Intensity, LampWant, DeltaSeconds, 7.f));
 	}
 

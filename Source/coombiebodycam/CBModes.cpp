@@ -122,23 +122,14 @@ static void CBObjectiveExtra(AStaticMeshActor* A, const TCHAR* Name, const FVect
 	}
 }
 
-/** the convoy truck: model base on the road, nose along the driving direction, wheels rolling */
-static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw, float MovedCm)
+/** the convoy truck: model base on the road, nose along the driving direction */
+static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw)
 {
 	if (!A) return;
 	const FBox B = CBProps::Bounds(TEXT("sf_mrap"));
 	if (!B.IsValid) { A->SetActorLocationAndRotation(Ground + FVector(0.f, 0.f, 130.f), FRotator(0.f, Yaw, 0.f)); return; }
 	A->SetActorLocationAndRotation(Ground - FVector(0.f, 0.f, B.Min.Z * A->GetActorScale3D().Z), FRotator(0.f, Yaw + CBProps::NoseYaw(TEXT("sf_mrap")), 0.f));
-	TArray<USceneComponent*> Comps;
-	A->GetComponents(Comps);
-	for (USceneComponent* W : Comps)
-	{
-		if (!W || W->ComponentTags.Num() < 3 || W->ComponentTags[0] != TEXT("cb_wheel")) continue;
-		const float Rad = FCString::Atof(*W->ComponentTags[1].ToString().RightChop(5)) * 0.1f * W->GetComponentScale().GetMax();
-		const int32 Axle = FCString::Atoi(*W->ComponentTags[2].ToString().RightChop(5));
-		if (Rad < 1.f) continue;
-		W->AddLocalRotation(FQuat(Axle == 1 ? FVector::YAxisVector : (Axle == 2 ? FVector::ZAxisVector : FVector::XAxisVector), -MovedCm / Rad));
-	}
+	// no wheel roll: this model's wheel parts hold several wheels each, so turning them threw the tyres off the axle
 }
 
 /** a real person instead of the blue post */
@@ -151,6 +142,10 @@ static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& At,
 	A->SetActorScale3D(FVector::OneVector);
 	A->SetActorLocation(Ground + FVector(0.f, 0.f, 95.f));
 	A->GetStaticMeshComponent()->SetVisibility(false);
+	// invisible, but the flashlight's distance ray must see a person here (it dims the lamp on near surfaces)
+	A->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	A->GetStaticMeshComponent()->SetCollisionResponseToAllChannels(ECR_Ignore);
+	A->GetStaticMeshComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(A);
 	Body->SetupAttachment(A->GetRootComponent());
 	Body->SetSkeletalMeshAsset(Kit.Mesh);
@@ -322,7 +317,7 @@ void ACBGameMode::SetupMode()
 		FCBObjective& Truck = AddObjective(CBObj::Escort, HomeLocation + FVector(300.f, 0.f, -90.f), 800.f, TEXT("Z\u0131rhl\u0131 kamyon"), ColDefend);
 		Truck.MaxHp = Truck.Hp = 100.f;
 		Truck.Prop = CBDressObjective(SpawnProp(Truck.Location, FVector(520.f, 230.f, 260.f), FLinearColor(0.12f, 0.14f, 0.1f), true), TEXT("sf_mrap"), Truck.Location, 640.f);
-		CBPlaceTruck(Truck.Prop, Truck.Location, (End - Truck.Location).Rotation().Yaw, 0.f);
+		CBPlaceTruck(Truck.Prop, Truck.Location, (End - Truck.Location).Rotation().Yaw);
 		AddObjective(CBObj::Drop, End, 600.f, TEXT("Tahliye noktas\u0131"), ColHold);
 		StageCount = 3;
 		StageTimer = ConvoyAmbushSeconds;
@@ -726,7 +721,7 @@ void ACBGameMode::TickMode(float Dt)
 				Truck.Location = NewLoc;
 				if (Truck.Prop)
 				{
-					CBPlaceTruck(Truck.Prop, NewLoc, ToGoal.Rotation().Yaw, Step.Size2D());
+					CBPlaceTruck(Truck.Prop, NewLoc, ToGoal.Rotation().Yaw);
 				}
 				if (ACBFx* F = Truck.Ring.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 8.f));
 				if (ACBFx* F = Truck.Beacon.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 1500.f));
