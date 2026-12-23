@@ -51,11 +51,11 @@ def tick(dt):
             if not les.is_in_play_in_editor():
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
-        elif S["phase"] == 1 and w and el > 12 + 6 * S.get("n", 0):  # the stage turns by itself: a few sides
+        elif S["phase"] == 1 and w and el > 24 + 3 * S.get("n", 0):  # the stage turns by itself: a few sides
             cmd(w, "HighResShot 1920x1080")
             S["n"] = S.get("n", 0) + 1
             out("lobby shot %d" % S["n"])
-            if S["n"] >= 4:
+            if S["n"] >= 2:
                 S["phase"], S["mark"] = 2, S["t"]
         elif S["phase"] == 2 and w and el > 3:
             cmd(w, "open %s?play=1?diff=0" % MAP)
@@ -71,7 +71,7 @@ def tick(dt):
                 pc.set_control_rotation(unreal.Rotator(0, -4, 0))
                 S["phase"], S["mark"] = 4, S["t"]
             elif S["phase"] == 4:
-                what = ("CBWeapon pistol", "CBWeapon rifle", "CBWeapon smg", "CBWeapon sniper")
+                what = ("CBWeapon toxin_smg", "CBWeapon rifle", "CBOperator 4", "CBOperator 8")
                 if el > 0.2 and S.get("sent") != S["i"]:
                     S["sent"] = S["i"]
                     cmd(w, what[S["i"]])

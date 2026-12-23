@@ -821,7 +821,7 @@ void ACBCharacter::ApplyWeaponMesh()
 		WeaponMesh->SetRelativeLocation(GripShift * S);
 		const FVector MuzzleLocal((Model->Muzzle.Z - Model->GripZ) * 100.f * S + 2.f, 0.f, Model->Muzzle.Y * 100.f * S);
 		Muzzle->SetRelativeLocation(MuzzleLocal);
-		Flashlight->SetRelativeLocation(FVector(MuzzleLocal.X * 0.6f, 3.f, MuzzleLocal.Z - 4.f));
+		Flashlight->SetRelativeLocation(FVector(MuzzleLocal.X + 2.f, 3.f, MuzzleLocal.Z - 4.f));
 		CBWeaponModels::PolishMesh(WeaponMesh, Model, Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee);
 		if (bHasMagPart) CBWeaponModels::PolishMesh(MagMesh, Model, false);
 		Grips = CBGunHold::Make(Model, Weapon, S);
@@ -850,7 +850,7 @@ void ACBCharacter::ApplyWeaponMesh()
 		WeaponMesh->SetRelativeLocation(WeaponMeshOffset - CenterRotated);
 		const float HalfLen = Size.GetMax() * 0.5f * WeaponMeshScale;
 		Muzzle->SetRelativeLocation(WeaponMeshOffset + FVector(HalfLen, 0.f, 2.f));
-		Flashlight->SetRelativeLocation(WeaponMeshOffset + FVector(HalfLen * 0.6f, 3.f, -3.f));
+		Flashlight->SetRelativeLocation(WeaponMeshOffset + FVector(HalfLen + 2.f, 3.f, -3.f));
 	}
 	// realistic melee (Poly Haven, real-world scale): handle at the bottom of the model, head / tip up.
 	// Stand it along +X (forward) with the hand 10 cm up the handle.
@@ -2518,6 +2518,21 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	{
 		FHitResult LampHit;
 		FCollisionQueryParams LampQ(SCENE_QUERY_STAT(CBLampDim), false, this);
+		// A27: the lamp sits at the muzzle (at 60 % of the barrel it burned the front sight white); pulled back when the
+		// muzzle is inside a wall
+		static TMap<TWeakObjectPtr<ACBCharacter>, TPair<FVector, FVector>> LampSpot; // wanted, last applied
+		TPair<FVector, FVector>& Spot = LampSpot.FindOrAdd(this, TPair<FVector, FVector>(Flashlight->GetRelativeLocation(), Flashlight->GetRelativeLocation()));
+		if (!Spot.Value.Equals(Flashlight->GetRelativeLocation(), 0.05f)) Spot.Key = Flashlight->GetRelativeLocation(); // a new gun moved it
+		FVector Applied = Spot.Key;
+		if (Camera && WeaponRoot)
+		{
+			const FVector From = Camera->GetComponentLocation(), WantAt = WeaponRoot->GetComponentTransform().TransformPosition(Spot.Key);
+			FHitResult WallHit;
+			if (GetWorld()->LineTraceSingleByChannel(WallHit, From, WantAt + (WantAt - From).GetSafeNormal() * 12.f, ECC_Visibility, LampQ))
+				Applied = WeaponRoot->GetComponentTransform().InverseTransformPosition(From + (WantAt - From).GetSafeNormal() * FMath::Max(5.f, WallHit.Distance - 12.f));
+		}
+		Flashlight->SetRelativeLocation(Applied);
+		Spot.Value = Applied;
 		const FVector LampAt = Flashlight->GetComponentLocation();
 		const bool bNear = GetWorld()->SweepSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(18.f), LampQ);
 		const float LampDist = bNear ? LampHit.Distance : 900.f;
