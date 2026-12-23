@@ -6,7 +6,10 @@
 #include "AnimationRuntime.h"
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "UObject/UObjectIterator.h"
 #include "Engine/SkeletalMesh.h"
 #include "Modules/ModuleManager.h"
 
@@ -183,5 +186,281 @@ namespace CBOperatorKit
 		}
 		for (int32 i = 0; i < Comp->GetNumMaterials(); ++i) Comp->SetMaterial(i, Skin);
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE: skin %s -> %s"), *Name, *Skin->GetName());
+	}
+}
+
+// ------------------------------------------------------------------ A27: the soldier over the old rig
+
+static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = realistic soldier body / arms over the old rigs, 0 = old models"));
+
+namespace CBSoldier
+{
+	struct FBonePair { const TCHAR* Out; const TCHAR* Rocket; const TCHAR* Kit; const TCHAR* Child; };
+	// %s = side. Rocket: "left"/"right" + name; Kit: "Left"/"Right" + name
+	static const FBonePair GTorso[] = {
+		{ TEXT("pelvis"), TEXT("hips"), nullptr, nullptr }, { TEXT("spine_01"), TEXT("spine"), nullptr, nullptr },
+		{ TEXT("spine_03"), TEXT("chest"), nullptr, nullptr }, { TEXT("spine_05"), TEXT("upperChest"), nullptr, nullptr },
+		{ TEXT("neck_01"), TEXT("neck"), nullptr, nullptr }, { TEXT("head"), TEXT("head"), nullptr, nullptr } };
+	static const FBonePair GSide[] = {
+		{ TEXT("clavicle"), TEXT("Shoulder"), nullptr, nullptr },
+		{ TEXT("upperarm"), TEXT("UpperArm"), TEXT("Arm"), TEXT("lowerarm") },
+		{ TEXT("lowerarm"), TEXT("LowerArm"), TEXT("ForeArm"), TEXT("hand") },
+		{ TEXT("hand"), TEXT("Hand"), TEXT("Hand"), TEXT("middle_01") },
+		{ TEXT("thumb_01"), TEXT("ThumbMetacarpal"), TEXT("HandThumb1"), TEXT("thumb_02") },
+		{ TEXT("thumb_02"), TEXT("ThumbProximal"), TEXT("HandThumb2"), TEXT("thumb_03") },
+		{ TEXT("thumb_03"), TEXT("ThumbDistal"), TEXT("HandThumb3"), nullptr },
+		{ TEXT("index_01"), TEXT("IndexProximal"), TEXT("HandIndex1"), TEXT("index_02") },
+		{ TEXT("index_02"), TEXT("IndexIntermediate"), TEXT("HandIndex2"), TEXT("index_03") },
+		{ TEXT("index_03"), TEXT("IndexDistal"), TEXT("HandIndex3"), nullptr },
+		{ TEXT("middle_01"), TEXT("MiddleProximal"), TEXT("HandMiddle1"), TEXT("middle_02") },
+		{ TEXT("middle_02"), TEXT("MiddleIntermediate"), TEXT("HandMiddle2"), TEXT("middle_03") },
+		{ TEXT("middle_03"), TEXT("MiddleDistal"), TEXT("HandMiddle3"), nullptr },
+		{ TEXT("ring_01"), TEXT("RingProximal"), TEXT("HandRing1"), TEXT("ring_02") },
+		{ TEXT("ring_02"), TEXT("RingIntermediate"), TEXT("HandRing2"), TEXT("ring_03") },
+		{ TEXT("ring_03"), TEXT("RingDistal"), TEXT("HandRing3"), nullptr },
+		{ TEXT("pinky_01"), TEXT("LittleProximal"), TEXT("HandPinky1"), TEXT("pinky_02") },
+		{ TEXT("pinky_02"), TEXT("LittleIntermediate"), TEXT("HandPinky2"), TEXT("pinky_03") },
+		{ TEXT("pinky_03"), TEXT("LittleDistal"), TEXT("HandPinky3"), nullptr },
+		{ TEXT("thigh"), TEXT("UpperLeg"), nullptr, TEXT("calf") }, { TEXT("calf"), TEXT("LowerLeg"), nullptr, TEXT("foot") },
+		{ TEXT("foot"), TEXT("Foot"), nullptr, TEXT("ball") }, { TEXT("ball"), TEXT("Toes"), nullptr, nullptr } };
+
+	struct FRig
+	{
+		TWeakObjectPtr<const USkeletalMesh> D, O;
+		TArray<int32> Drv;            // per soldier bone: driver bone or none
+		TArray<FQuat> Pre;            // inv(driver ref) * align * soldier ref
+		TArray<bool> CopyPos;         // take the driver's joint position (arm chain: the hands stay on the gun)
+		TArray<int32> TwistHand;      // forearm twist bones: the hand they follow
+		TArray<float> TwistPart;
+		float HipRatio = 1.f;
+		int32 Pelvis = INDEX_NONE;
+	};
+
+	static const FRig* GetRig(const USkeletalMesh* D, const USkeletalMesh* O)
+	{
+		static TArray<TUniquePtr<FRig>> Rigs;
+		for (const TUniquePtr<FRig>& R : Rigs) if (R->D.Get() == D && R->O.Get() == O) return R.Get();
+		const FReferenceSkeleton& DR = D->GetRefSkeleton();
+		const FReferenceSkeleton& OR = O->GetRefSkeleton();
+		const int32 N = OR.GetNum();
+		TUniquePtr<FRig> R = MakeUnique<FRig>();
+		R->D = D; R->O = O;
+		R->Drv.Init(INDEX_NONE, N); R->Pre.Init(FQuat::Identity, N); R->CopyPos.Init(false, N);
+		R->TwistHand.Init(INDEX_NONE, N); R->TwistPart.Init(0.f, N);
+		TArray<FTransform> DC, OC;
+		FAnimationRuntime::FillUpComponentSpaceTransforms(DR, DR.GetRefBonePose(), DC);
+		FAnimationRuntime::FillUpComponentSpaceTransforms(OR, OR.GetRefBonePose(), OC);
+		TArray<FQuat> Al; Al.Init(FQuat::Identity, N);
+		TArray<int32> ChildO; ChildO.Init(INDEX_NONE, N);
+		auto Pair = [&](const FString& OutName, const FString& DrvName, const FString& ChildName, bool bArm)
+		{
+			const int32 o = OR.FindBoneIndex(FName(*OutName)), d = DR.FindBoneIndex(FName(*DrvName));
+			if (o == INDEX_NONE || d == INDEX_NONE) return;
+			R->Drv[o] = d;
+			R->CopyPos[o] = bArm;
+			if (!ChildName.IsEmpty()) ChildO[o] = OR.FindBoneIndex(FName(*ChildName));
+		};
+		const bool bKit = DR.FindBoneIndex(TEXT("RightForeArm")) != INDEX_NONE && DR.FindBoneIndex(TEXT("rightLowerArm")) == INDEX_NONE;
+		if (!bKit) for (const FBonePair& B : GTorso) Pair(B.Out, B.Rocket, FString(), false);
+		for (int32 s = 0; s < 2; ++s)
+		{
+			const TCHAR* Suf = s == 0 ? TEXT("_l") : TEXT("_r");
+			for (const FBonePair& B : GSide)
+			{
+				const TCHAR* Src = bKit ? B.Kit : B.Rocket;
+				if (!Src) continue;
+				const bool bLeg = FCString::Strcmp(B.Out, TEXT("thigh")) == 0 || FCString::Strcmp(B.Out, TEXT("calf")) == 0
+					|| FCString::Strcmp(B.Out, TEXT("foot")) == 0 || FCString::Strcmp(B.Out, TEXT("ball")) == 0;
+				Pair(FString(B.Out) + Suf, FString(bKit ? (s == 0 ? TEXT("Left") : TEXT("Right")) : (s == 0 ? TEXT("left") : TEXT("right"))) + Src,
+					B.Child ? FString(B.Child) + Suf : FString(), !bLeg);
+			}
+			// thumb side of the palm: gives the wrist and forearm their roll
+			const int32 oI = OR.FindBoneIndex(FName(*(FString(TEXT("index_01")) + Suf))), oP = OR.FindBoneIndex(FName(*(FString(TEXT("pinky_01")) + Suf)));
+			const int32 oH = OR.FindBoneIndex(FName(*(FString(TEXT("hand")) + Suf))), oL = OR.FindBoneIndex(FName(*(FString(TEXT("lowerarm")) + Suf)));
+			if (oI != INDEX_NONE && oP != INDEX_NONE && R->Drv[oI] != INDEX_NONE && R->Drv[oP] != INDEX_NONE)
+			{
+				const FVector LatO = OC[oI].GetLocation() - OC[oP].GetLocation(), LatD = DC[R->Drv[oI]].GetLocation() - DC[R->Drv[oP]].GetLocation();
+				for (const int32 b : { oL, oH })
+				{
+					if (b == INDEX_NONE || R->Drv[b] == INDEX_NONE || ChildO[b] == INDEX_NONE || R->Drv[ChildO[b]] == INDEX_NONE) continue;
+					const FQuat QO = FRotationMatrix::MakeFromXZ(OC[ChildO[b]].GetLocation() - OC[b].GetLocation(), LatO).ToQuat();
+					const FQuat QD = FRotationMatrix::MakeFromXZ(DC[R->Drv[ChildO[b]]].GetLocation() - DC[R->Drv[b]].GetLocation(), LatD).ToQuat();
+					Al[b] = QD * QO.Inverse();
+					ChildO[b] = -2; // solved
+				}
+			}
+			for (const TCHAR* Tw : { TEXT("lowerarm_twist_01"), TEXT("lowerarm_twist_02") })
+			{
+				const int32 t = OR.FindBoneIndex(FName(*(FString(Tw) + Suf)));
+				if (t == INDEX_NONE || oH == INDEX_NONE) continue;
+				R->TwistHand[t] = oH;
+				R->TwistPart[t] = FMath::Clamp(OR.GetRefBonePose()[t].GetLocation().Size() / FMath::Max(1.0, OR.GetRefBonePose()[oH].GetLocation().Size()), 0.0, 1.0);
+			}
+		}
+		for (int32 i = 0; i < N; ++i)
+		{
+			const int32 Par = OR.GetParentIndex(i);
+			if (ChildO[i] != -2)
+			{
+				const FQuat Base = Par != INDEX_NONE ? Al[Par] : FQuat::Identity;
+				Al[i] = Base;
+				if (ChildO[i] >= 0 && R->Drv[i] != INDEX_NONE && R->Drv[ChildO[i]] != INDEX_NONE)
+				{
+					const FVector DirO = Base.RotateVector(OC[ChildO[i]].GetLocation() - OC[i].GetLocation()).GetSafeNormal();
+					const FVector DirD = (DC[R->Drv[ChildO[i]]].GetLocation() - DC[R->Drv[i]].GetLocation()).GetSafeNormal();
+					Al[i] = FQuat::FindBetweenNormals(DirO, DirD) * Base;
+				}
+			}
+			if (R->Drv[i] != INDEX_NONE) R->Pre[i] = DC[R->Drv[i]].GetRotation().Inverse() * Al[i] * OC[i].GetRotation();
+		}
+		R->Pelvis = OR.FindBoneIndex(TEXT("pelvis"));
+		if (R->Pelvis != INDEX_NONE && R->Drv[R->Pelvis] != INDEX_NONE)
+			R->HipRatio = OC[R->Pelvis].GetLocation().Z / FMath::Max(1.0, DC[R->Drv[R->Pelvis]].GetLocation().Z);
+		int32 Mapped = 0;
+		for (int32 d : R->Drv) Mapped += d != INDEX_NONE;
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: soldier rig %s <- %s, %d bones mapped, hip ratio %.2f"), *O->GetName(), *D->GetName(), Mapped, R->HipRatio);
+		Rigs.Add(MoveTemp(R));
+		return Rigs.Last().Get();
+	}
+
+	/** shirt / trousers / vest colours per operator (multiplied with the beige - blue originals) */
+	static void Outfit(const FString& Id, FLinearColor& Shirt, FLinearColor& Pants, FLinearColor& Gear)
+	{
+		struct F { const TCHAR* Id; FLinearColor S, P, G; };
+		static const F Rows[] = {
+			{ TEXT("warden"),   { 0.16f, 0.2f, 0.32f },  { 0.18f, 0.2f, 0.28f },  { 0.16f, 0.17f, 0.2f } },
+			{ TEXT("ghost"),    { 0.1f, 0.1f, 0.11f },   { 0.12f, 0.12f, 0.13f }, { 0.12f, 0.12f, 0.13f } },
+			{ TEXT("ironclad"), { 0.35f, 0.35f, 0.36f }, { 0.3f, 0.3f, 0.32f },   { 0.3f, 0.31f, 0.34f } },
+			{ TEXT("breaker"),  { 0.55f, 0.42f, 0.26f }, { 0.4f, 0.4f, 0.42f },   { 0.55f, 0.5f, 0.42f } },
+			{ TEXT("havoc"),    { 0.5f, 0.2f, 0.13f },   { 0.35f, 0.32f, 0.28f }, { 0.32f, 0.3f, 0.27f } },
+			{ TEXT("tox"),      { 0.4f, 0.45f, 0.2f },   { 0.4f, 0.42f, 0.3f },   { 0.42f, 0.44f, 0.32f } },
+			{ TEXT("reis"),     { 0.3f, 0.34f, 0.22f },  { 0.4f, 0.42f, 0.32f },  { 0.45f, 0.47f, 0.36f } },
+			{ TEXT("sahin"),    { 0.75f, 0.68f, 0.5f },  { 0.85f, 0.8f, 0.68f },  { 0.8f, 0.75f, 0.62f } },
+			{ TEXT("kasap"),    { 0.42f, 0.08f, 0.07f }, { 0.22f, 0.22f, 0.25f }, { 0.28f, 0.22f, 0.18f } },
+		};
+		Shirt = Pants = Gear = FLinearColor(0.5f, 0.5f, 0.45f);
+		for (const F& R : Rows) if (Id.Equals(R.Id, ESearchCase::IgnoreCase)) { Shirt = R.S; Pants = R.P; Gear = R.G; return; }
+	}
+
+	bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted)
+	{
+		struct FWorn { TWeakObjectPtr<UPoseableMeshComponent> Out; FString Id; TArray<TWeakObjectPtr<UMaterialInterface>> Old; };
+		static TMap<TWeakObjectPtr<USkeletalMeshComponent>, FWorn> All;
+		if (!Driver || !Driver->GetOwner() || !Driver->IsRegistered()) return false;
+		USkeletalMesh* DMesh = Driver->GetSkeletalMeshAsset();
+		static TWeakObjectPtr<USkeletalMesh> Meshes[2];
+		TWeakObjectPtr<USkeletalMesh>& OMesh = Meshes[Part == EPart::Body ? 0 : 1];
+		if (!OMesh.IsValid())
+		{
+			OMesh = LoadObject<USkeletalMesh>(nullptr, Part == EPart::Body ? TEXT("/Game/CB/Quantum/SKM_Character.SKM_Character") : TEXT("/Game/CB/Quantum/SKM_Arms.SKM_Arms"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (OMesh.IsValid()) OMesh->AddToRoot();
+		}
+		static TWeakObjectPtr<UMaterialInterface> Hidden;
+		if (!Hidden.IsValid())
+		{
+			Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/CB/Quantum/M_CB_QHidden.M_CB_QHidden"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (Hidden.IsValid()) Hidden->AddToRoot();
+		}
+		const bool bOn = bWanted && DMesh && OMesh.IsValid() && Hidden.IsValid() && CVarSoldier.GetValueOnGameThread() != 0;
+		FWorn* W = All.Find(Driver);
+		// the kit draws hands and gun with one mesh: only its hand slots are replaced
+		auto OurSlot = [Driver](int32 i)
+		{
+			const TArray<FName> Slots = Driver->GetMaterialSlotNames();
+			const FString N = Slots.IsValidIndex(i) ? Slots[i].ToString() : FString();
+			return !(N.Contains(TEXT("M4")) || N.Contains(TEXT("Bullet")));
+		};
+		if (!bOn)
+		{
+			if (W && W->Out.IsValid() && W->Out->IsVisible())
+			{
+				W->Out->SetVisibility(false);
+				for (int32 i = 0; i < Driver->GetNumMaterials(); ++i)
+					if (Driver->GetMaterial(i) == Hidden.Get() && W->Old.IsValidIndex(i) && W->Old[i].IsValid()) Driver->SetMaterial(i, W->Old[i].Get());
+			}
+			return false;
+		}
+		if (!W || !W->Out.IsValid())
+		{
+			for (auto It = All.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+			FWorn New;
+			UPoseableMeshComponent* P = NewObject<UPoseableMeshComponent>(Driver->GetOwner());
+			P->SetupAttachment(Driver);
+			P->SetSkinnedAssetAndUpdate(OMesh.Get());
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			P->LightingChannels = Driver->LightingChannels;
+			P->SetCastShadow(Driver->CastShadow);
+			P->SetBoundsScale(4.f);
+			P->RegisterComponent();
+			New.Out = P;
+			W = &All.Add(Driver, MoveTemp(New));
+		}
+		UPoseableMeshComponent* Out = W->Out.Get();
+		if (W->Id != OperatorId || Out->GetNumMaterials() == 0)
+		{
+			W->Id = OperatorId;
+			FLinearColor Shirt, Pants, Gear;
+			Outfit(OperatorId, Shirt, Pants, Gear);
+			const TArray<FName> Slots = Out->GetMaterialSlotNames();
+			for (int32 i = 0; i < Slots.Num(); ++i)
+			{
+				const FString N = Slots[i].ToString();
+				const bool bShirt = N.Contains(TEXT("Shirt")), bPants = N.Contains(TEXT("Jeans"));
+				const bool bGear = N.Contains(TEXT("Cap")) || N.Contains(TEXT("Bulletproof")) || N.Contains(TEXT("Holster")) || N.Contains(TEXT("Drops"));
+				if (N.Contains(TEXT("Patches"))) { Out->SetMaterial(i, Hidden.Get()); continue; } // the shop's own name badge
+				if (!bShirt && !bPants && !bGear) continue;
+				Out->SetMaterial(i, nullptr);
+				if (UMaterialInstanceDynamic* M = Out->CreateDynamicMaterialInstance(i)) M->SetVectorParameterValue(TEXT("ClothTint"), bShirt ? Shirt : bPants ? Pants : Gear);
+			}
+		}
+		const bool bShow = Driver->IsVisible() && !Driver->bHiddenInGame;
+		if (Out->IsVisible() != bShow) Out->SetVisibility(bShow);
+		if (!bShow) return true;
+		W->Old.SetNum(FMath::Max(W->Old.Num(), Driver->GetNumMaterials()));
+		for (int32 i = 0; i < Driver->GetNumMaterials(); ++i)
+		{
+			UMaterialInterface* Cur = Driver->GetMaterial(i);
+			if (Cur == Hidden.Get() || !OurSlot(i)) continue;
+			W->Old[i] = Cur;
+			Driver->SetMaterial(i, Hidden.Get());
+		}
+
+		const FRig* Rig = GetRig(DMesh, OMesh.Get());
+		const TArray<FTransform>& DP = Driver->GetComponentSpaceTransforms();
+		const FReferenceSkeleton& OR = OMesh->GetRefSkeleton();
+		const int32 N = OR.GetNum();
+		if (!Rig || DP.Num() != DMesh->GetRefSkeleton().GetNum() || Out->BoneSpaceTransforms.Num() != N) return true;
+		static TArray<FTransform> CS;
+		CS.SetNumUninitialized(N, EAllowShrinking::No);
+		const TArray<FTransform>& Ref = OR.GetRefBonePose();
+		for (int32 i = 0; i < N; ++i)
+		{
+			const int32 Par = OR.GetParentIndex(i);
+			const FTransform PT = Par != INDEX_NONE ? CS[Par] : FTransform::Identity;
+			FTransform T = Ref[i] * PT;
+			const int32 d = Rig->Drv[i];
+			if (d != INDEX_NONE)
+			{
+				T.SetRotation((DP[d].GetRotation() * Rig->Pre[i]).GetNormalized());
+				if (Rig->CopyPos[i]) T.SetLocation(DP[d].GetLocation());
+				else if (i == Rig->Pelvis) { FVector L = DP[d].GetLocation(); L.Z *= Rig->HipRatio; T.SetLocation(L); }
+			}
+			else if (Rig->TwistHand[i] != INDEX_NONE && Rig->Drv[Rig->TwistHand[i]] != INDEX_NONE)
+			{
+				// share of the wrist roll, so the skin does not wring at the wrist
+				const int32 h = Rig->TwistHand[i];
+				const FQuat HandLocal = PT.GetRotation().Inverse() * (DP[Rig->Drv[h]].GetRotation() * Rig->Pre[h]);
+				const FQuat Delta = (HandLocal * Ref[h].GetRotation().Inverse()).GetNormalized();
+				FVector Axis = Ref[h].GetLocation().GetSafeNormal();
+				const float Roll = FRotator::NormalizeAxis(FMath::RadiansToDegrees(Delta.GetTwistAngle(Axis))) * Rig->TwistPart[i];
+				T.SetRotation((PT.GetRotation() * FQuat(Axis, FMath::DegreesToRadians(Roll)) * Ref[i].GetRotation()).GetNormalized());
+			}
+			T.SetScale3D(FVector::OneVector);
+			CS[i] = T;
+			Out->BoneSpaceTransforms[i] = T.GetRelativeTransform(PT);
+		}
+		Out->MarkRefreshTransformDirty();
+		Out->RefreshBoneTransforms();
+		return true;
 	}
 }

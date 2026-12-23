@@ -995,6 +995,16 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 		Model->RefreshBoneTransforms();
 		SnapLobbyGunToHand();
 		if (bLyraHold) ApplyLobbyRifleHold(); // gun follows this frame's authored hand
+		{
+			// A27: the male operators wear the realistic soldier body
+			bool bWoman = false;
+			for (int32 o = 0; o < 32; ++o)
+			{
+				const ECBOperator Op = static_cast<ECBOperator>(o);
+				if (CBData::OperatorId(Op).Equals(Current, ESearchCase::IgnoreCase)) { bWoman = CBData::GetOperator(Op).bFemale; break; }
+			}
+			CBSoldier::Wear(Model, CBSoldier::EPart::Body, Current, !bWoman);
+		}
 		SanitizeLobbyFace(Model);
 		if (!GFaceCulledIds.Contains(GetUniqueID())
 			&& Model->GetNumBones() > 0

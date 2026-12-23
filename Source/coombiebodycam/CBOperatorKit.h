@@ -29,3 +29,13 @@ namespace CBOperatorKit
 	 *  or a runtime MID of M_CB_Operator fed with the atlas textures. */
 	COOMBIEBODYCAM_API void ApplySkin(USkeletalMeshComponent* Comp);
 }
+
+/** A27: the realistic soldier (Quantum sample, UE5 skeleton) worn over an existing animated mesh. The old mesh keeps doing all
+ *  the animation, IK and hand work ("puppeteer") but is drawn invisible; the soldier copies its pose every frame. */
+namespace CBSoldier
+{
+	/** Body = the whole man (lobby); Arms = only the bare arms (first person, also over the M4 kit's hands) */
+	enum class EPart : uint8 { Body, Arms };
+	/** Call after the driver's pose is final for this frame. Creates the soldier on first use. False = pack missing / switched off. */
+	COOMBIEBODYCAM_API bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted = true);
+}

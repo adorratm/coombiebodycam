@@ -2641,6 +2641,12 @@ void ACBCharacter::Tick(float DeltaSeconds)
 	// Minigun barrel spin (runs for both kit and procedural arms)
 	if (Weapon.bMinigunSpinUp) UpdateMinigunBarrel(DeltaSeconds, Now);
 	UpdateKit(DeltaSeconds);
+	// A27: realistic bare arms over both first-person rigs (women keep their own arms until there is a female model)
+	{
+		const FString OpId = CBData::OperatorId(Operator);
+		CBSoldier::Wear(FPArms, CBSoldier::EPart::Arms, OpId, !OperatorDef.bFemale);
+		CBSoldier::Wear(FPKit, CBSoldier::EPart::Arms, OpId, !OperatorDef.bFemale);
+	}
 }
 
 void ACBCharacter::UpdateTrail()
