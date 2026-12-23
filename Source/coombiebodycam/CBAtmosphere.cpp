@@ -57,7 +57,10 @@ void ACBAtmosphere::Tick(float DeltaSeconds)
 
 	if (bAdvanceTime && DayLengthSeconds > 1.f)
 	{
-		TimeOfDay = FMath::Fmod(TimeOfDay + (24.f / DayLengthSeconds) * DeltaSeconds + 24.f, 24.f);
+		// A27: the clock runs slowly by day and fast by night: 06-19 takes 3/4 of the cycle, 19-06 the rest
+		const bool bDayHours = TimeOfDay >= 6.f && TimeOfDay < 19.f;
+		const float HoursPerSecond = bDayHours ? 13.f / (DayLengthSeconds * 0.75f) : 11.f / (DayLengthSeconds * 0.25f);
+		TimeOfDay = FMath::Fmod(TimeOfDay + HoursPerSecond * DeltaSeconds + 24.f, 24.f);
 	}
 
 	TickWeather(DeltaSeconds);
@@ -201,7 +204,7 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 	const float Hour = TimeOfDay;
 	// Elevation: +1 noon, 0 horizon, -1 midnight
 	const float Elev = FMath::Sin((Hour / 24.f - 0.25f) * 2.f * PI);
-	const float DayAmt = FMath::SmoothStep(-0.15f, 0.55f, Elev);
+	const float DayAmt = FMath::SmoothStep(-0.15f, 0.3f, Elev) /* full daylight from ~07:10 to ~16:50, was 08:15-15:45 */;
 	const float NightAmt = 1.f - DayAmt;
 	const float DuskAmt = FMath::Clamp(1.f - FMath::Abs(Elev) * 2.2f, 0.f, 1.f) * DayAmt;
 

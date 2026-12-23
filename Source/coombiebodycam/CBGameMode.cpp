@@ -183,8 +183,8 @@ void ACBGameMode::EnsureAtmosphere()
 		{
 			Atmosphere->PreferredWeather = Pref;
 			Atmosphere->Weather = StartWeather;
-			Atmosphere->TimeOfDay = 16.75f;
-			Atmosphere->DayLengthSeconds = 720.f;
+			Atmosphere->TimeOfDay = 9.5f; // A27: a run starts in the morning
+			Atmosphere->DayLengthSeconds = 840.f; // 10.5 min of day, 3.5 min of night (CBAtmosphere)
 			Atmosphere->bAdvanceTime = true;
 			UGameplayStatics::FinishSpawningActor(Atmosphere, FTransform::Identity);
 		}
@@ -192,8 +192,8 @@ void ACBGameMode::EnsureAtmosphere()
 	if (!Atmosphere) return;
 
 	Atmosphere->SetPreferredWeather(Pref);
-	Atmosphere->TimeOfDay = 16.75f;
-	Atmosphere->DayLengthSeconds = 720.f;
+	Atmosphere->TimeOfDay = 9.5f; // A27: a run starts in the morning
+	Atmosphere->DayLengthSeconds = 840.f; // 10.5 min of day, 3.5 min of night (CBAtmosphere)
 	Atmosphere->bAdvanceTime = true;
 	Atmosphere->SetWeather(StartWeather, true);
 }
@@ -940,16 +940,19 @@ void ACBGameMode::ApplyRenderBudget()
 			It->SetActorHiddenInGame(true);
 			continue;
 		}
-		// Ground road/patch plates sit on Z\u22480 with the ground slab \u2192 heavy Z-fighting shimmer.
+		// A27: these plates have no collision. They used to be LIFTED 16 cm against shimmer, so everybody waded ankle-deep
+		// through the asphalt. Their tops belong 1-3 cm above the ground slab (dashes just above the road).
 		if (SMC && (Label.Contains(TEXT("Merged_patches"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("Merged_dashes"), ESearchCase::IgnoreCase)
 			|| Label.Contains(TEXT("patch"), ESearchCase::IgnoreCase)))
 		{
 			if (SMC->Mobility != EComponentMobility::Movable) SMC->SetMobility(EComponentMobility::Movable);
-			const FVector Loc = It->GetActorLocation();
-			if (Loc.Z < 18.f)
+			static const FName Seated(TEXT("cb_seated"));
+			if (!It->Tags.Contains(Seated))
 			{
-				It->SetActorLocation(FVector(Loc.X, Loc.Y, Loc.Z + 16.f));
+				It->Tags.Add(Seated);
+				const float Drop = Label.Contains(TEXT("dashes"), ESearchCase::IgnoreCase) ? 1.7f : 2.4f;
+				It->SetActorLocation(It->GetActorLocation() - FVector(0.f, 0.f, Drop));
 			}
 			continue;
 		}

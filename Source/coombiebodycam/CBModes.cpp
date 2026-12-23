@@ -84,7 +84,7 @@ static FVector CBObjectiveGround(AActor* A, const FVector& P)
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBObjGround), true, A);
 	FCollisionObjectQueryParams Obj(ECC_WorldStatic);
-	if (A->GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 90.f), P - FVector(0.f, 0.f, 200.f), Obj, Q)) return Hit.ImpactPoint + FVector(0.f, 0.f, 3.f); // road slabs (no collision) lie 3-5 cm above the ground
+	if (A->GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 90.f), P - FVector(0.f, 0.f, 200.f), Obj, Q)) return Hit.ImpactPoint + FVector(0.f, 0.f, 2.f); // road slabs (no collision) lie 1-3 cm above the ground
 	return P;
 }
 
