@@ -103,10 +103,12 @@ manny = unreal.load_asset("/Game/Characters/Heroes/Mannequin/Meshes/SK_Mannequin
 for name in ("SKM_Character", "SKM_Character_NoHead", "SKM_Arms"):
     a = unreal.load_asset(DST + "/" + name)
     ms = a.get_editor_property("materials")
-    for s in ms:
+    for i in range(len(ms)):  # array elements come out as copies: write each one back
+        s = ms[i]
         mi = INST.get(str(s.get_editor_property("material_slot_name")))
         if mi:
             s.set_editor_property("material_interface", mi)
+            ms[i] = s
         else:
             rep.append("no material for slot %s" % s.get_editor_property("material_slot_name"))
     a.set_editor_property("materials", ms)
@@ -117,6 +119,7 @@ for name in ("SKM_Character", "SKM_Character_NoHead", "SKM_Arms"):
         rep.append("%s compatible with %s" % (sk.get_name(), manny.get_name()))
     except Exception as ex:  # noqa
         rep.append("compatible skeletons failed: %s" % ex)
+    rep.append("%s now uses %s" % (name, [str(m.get_editor_property("material_interface").get_name()) if m.get_editor_property("material_interface") else None for m in a.get_editor_property("materials")]))
     eal.save_loaded_asset(a)
 for name in ("SM_Cap", "SM_Rifle"):
     a = unreal.load_asset(DST + "/" + name)
