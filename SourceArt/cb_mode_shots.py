@@ -17,7 +17,8 @@ for prop in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"
     except Exception as ex:  # noqa
         perf, perf_msg = None, str(ex)
 MAP = "/Game/CB/Maps/L_City"
-MODES = ("convoy", "nests", "rescue", "evac", "supply", "delivery")
+_sel = os.path.join(PROJECT, "Saved", "cb_shot_modes.txt")  # optional subset, comma separated
+MODES = tuple(open(_sel).read().strip().split(",")) if os.path.exists(_sel) else ("convoy", "nests", "rescue", "evac", "supply", "delivery")
 S = {"t": 0.0, "phase": 0, "i": 0, "log": [], "busy": False}
 
 

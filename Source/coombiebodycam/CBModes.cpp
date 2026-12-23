@@ -16,6 +16,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -132,13 +133,46 @@ static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw)
 	// no wheel roll: this model's wheel parts hold several wheels each, so turning them threw the tyres off the axle
 }
 
+/** A27: the realistic soldier (Quantum sample, UE5 skeleton) with a rifle; Lyra clip. False = pack not imported on this machine */
+static bool CBQuantumSoldier(AActor* A, float HalfHeight, const TCHAR* Clip, const FLinearColor& Cloth)
+{
+	USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/CB/Quantum/SKM_Character.SKM_Character"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!A || !Mesh) return false;
+	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(A);
+	Body->SetupAttachment(A->GetRootComponent());
+	Body->SetSkeletalMeshAsset(Mesh);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->RegisterComponent();
+	Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -HalfHeight), FRotator(0.f, -90.f, 0.f)); // the model looks along +Y
+	const TArray<FName> Slots = Body->GetMaterialSlotNames();
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		const FString N = Slots[i].ToString();
+		if (!(N.Contains(TEXT("Shirt")) || N.Contains(TEXT("Jeans")) || N.Contains(TEXT("Cap")))) continue;
+		if (UMaterialInstanceDynamic* M = Body->CreateDynamicMaterialInstance(i)) M->SetVectorParameterValue(TEXT("ClothTint"), Cloth);
+	}
+	if (UAnimSequence* Seq = LoadObject<UAnimSequence>(nullptr, Clip, nullptr, LOAD_NoWarn | LOAD_Quiet)) Body->PlayAnimation(Seq, true);
+	if (UStaticMesh* Rifle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/CB/Quantum/SM_Rifle.SM_Rifle"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UStaticMeshComponent* Gun = NewObject<UStaticMeshComponent>(A);
+		Gun->SetMobility(EComponentMobility::Movable);
+		Gun->SetStaticMesh(Rifle);
+		Gun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Gun->SetupAttachment(Body, TEXT("hand_r"));
+		Gun->RegisterComponent();
+		// Lyra's weapon_r in hand_r space (cb_quantum_grip.py); this rifle's barrel is +Y, the weapon bone's is +X
+		Gun->SetRelativeTransform(FTransform(FRotator(0.f, -90.f, 0.f)) * FTransform(FRotator(-12.98f, -176.f, 6.2f), FVector(-6.6f, 3.3f, -0.2f)));
+	}
+	return true;
+}
+
 /** a real person instead of the blue post */
 static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& At, int32 Index)
 {
 	const FVector Ground = CBObjectiveGround(A, At);
 	static const TCHAR* Ids[] = { TEXT("spark"), TEXT("reis"), TEXT("valkyrie") } /* no white coat: it burns out in the flashlight */;
 	const FCBOperatorKit& Kit = CBOperatorKit::Get(Ids[Index % UE_ARRAY_COUNT(Ids)]);
-	if (!A || !Kit.IsValid()) return A;
+	if (!A) return A;
 	A->SetActorScale3D(FVector::OneVector);
 	A->SetActorLocation(Ground + FVector(0.f, 0.f, 95.f));
 	A->GetStaticMeshComponent()->SetVisibility(false);
@@ -146,6 +180,9 @@ static AStaticMeshActor* CBDressSurvivor(AStaticMeshActor* A, const FVector& At,
 	A->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	A->GetStaticMeshComponent()->SetCollisionResponseToAllChannels(ECR_Ignore);
 	A->GetStaticMeshComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	static const FLinearColor Cloths[] = { FLinearColor(0.62f, 0.68f, 0.5f), FLinearColor(0.5f, 0.5f, 0.55f), FLinearColor(0.85f, 0.72f, 0.55f) };
+	if (CBQuantumSoldier(A, 95.f, TEXT("/Game/Characters/Heroes/Mannequin/Animations/Locomotion/Rifle/MM_Rifle_Crouch_Idle.MM_Rifle_Crouch_Idle"), Cloths[Index % 3])) return A;
+	if (!Kit.IsValid()) return A;
 	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(A);
 	Body->SetupAttachment(A->GetRootComponent());
 	Body->SetSkeletalMeshAsset(Kit.Mesh);
