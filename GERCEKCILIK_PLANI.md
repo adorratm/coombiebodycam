@@ -384,6 +384,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-23 | 27.5 | Karakterler yere gömülüyordu: yollar oyun başında 16 cm kaldırılıyormuş, kaldırma söküldü (yol üstü zeminden 1-3 cm yukarıda; zombi ayağı ölçüldü, görüldü). 🧪 | Claude |
 | 2026-12-23 | 27.6 | Gece/gündüz: oyun 09:30'da başlar, gündüz 10,5 dk, gece 3,5 dk. Haritaların güneşi ay kadar zayıftı ve hep gece HDRI'si vardı → gündüz gerçek güneş/gökyüzü. Şehir'de gündüz görüldü; gece geçişi, diğer haritalar ve gündüz kare hızı görülmedi. GPU kare süresi gündüz 9,4 ms / gece 9,5 ms (ProfileGPU): gün ışığı yük getirmiyor. 🧪 | Claude |
 | 2026-12-23 | 27.7 | Yağmurda gökyüzü gri (görüldü). El feneri namlu ucuna taşındı: arpacık artık bembeyaz parlamıyor (görüldü), duvara dayanınca geri çekilme görülmedi. Oyun içi bacaklar asker modeli: derlendi, karede bacak görünmediği için doğrulanmadı. 🧪 | Claude |
+| 2026-12-24 | 27.8 | Nişan (sağ tık): silahın uzaklığı hiç hesaplanmıyordu, Thompson/Uzi gibi silahlarda arka gez kameranın arkasında kalıyordu → gez gözün en az 22 cm önünde (`cb.ads.EyeRelief`). 40 silahın hepsi `cb_ads_shots.py` ile nişanda çekildi. M9 dışındaki tabancalarda eller kabzanın gerçek yüksekliğine indi (nişangâhı kapatıyordu), 5 tabancada görüldü. Kalan: çivi tabancası ve minigun'da gövde görüşü kapatıyor, G3 karesinde silah yana yatıktı. 🧪 | Claude |
+| 2026-12-24 | 27.6 | Gündüz ışığı 20 haritanın hepsinde görüldü (`cb_day_maps.py`). Kapalı havada gökyüzü ışığı artırıldı (cepheler simsiyahtı). 🧪 | Claude |
+| 2026-12-24 | 27.1 | Asker malzemeleri editör kapanınca kayboluyordu (model kaydedilmemişti) → zorla kaydediliyor; editör yeniden açılınca doğrulanacak. 🧪 | Claude |
 
 ## ▶ KALINAN YER (2026-12-23)
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.

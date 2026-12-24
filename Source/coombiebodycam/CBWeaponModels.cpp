@@ -104,7 +104,7 @@ namespace CBWeaponModels
 			{ TEXT("sfw_ump"), 0.030f, 0.095f },              // red-dot
 			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
-			{ TEXT("sfw_uzi"), -0.240f, 0.110f },
+			{ TEXT("sfw_uzi"), -0.170f, 0.110f },
 			{ TEXT("sfw_double_barrel"), 0.100f, 0.070f },     // rib + bead
 			{ TEXT("sfw_spas12"), 0.270f, 0.075f },
 			{ TEXT("sfw_saiga12"), 0.095f, 0.095f },
