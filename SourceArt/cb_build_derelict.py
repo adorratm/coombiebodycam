@@ -87,10 +87,10 @@ NEVER = ("SM_Cable", "WallVent", "WallFan", "CeilingVent", "Light", "Glass", "Pi
 GRAFFITI = ("raffiti", "Tag", "Spray", "Paint")
 
 meshes, lights, decals, volumes, single = [], [], [], [], []
-LIGHT_PROPS = ["intensity", "intensity_units", "light_color", "attenuation_radius", "use_temperature", "temperature", "cast_shadows", "indirect_lighting_intensity",
+LIGHT_PROPS = ["intensity_units", "light_color", "attenuation_radius", "use_temperature", "temperature", "cast_shadows", "indirect_lighting_intensity",
                "volumetric_scattering_intensity", "source_width", "source_height", "barn_door_angle", "barn_door_length", "inner_cone_angle", "outer_cone_angle",
                "source_radius", "soft_source_radius", "source_length", "light_function_material", "ies_texture", "use_ies_brightness", "ies_brightness_scale", "specular_scale",
-               "cast_volumetric_shadow", "source_texture", "affect_translucent_lighting", "inverse_exposure_blend"]
+               "cast_volumetric_shadow", "source_texture", "affect_translucent_lighting", "inverse_exposure_blend", "intensity"]  # units first: changing them converts the intensity
 
 
 def props(o, names):
@@ -345,6 +345,8 @@ def build():
             c.set_editor_property("max_distance_fade_range", 900.0)
             if wing in ("B", "D") and random.random() < 0.35:
                 c.set_editor_property("intensity", c.get_editor_property("intensity") - 1.5)  # EV units: a dying wing
+            if wing == "A":
+                log("light %s %s src %s -> %s %s" % (lab, d.get("intensity_units"), d.get("intensity"), c.get_editor_property("intensity_units"), c.get_editor_property("intensity")))
             nl += 1
         for lab, st, unb, prio, br, bw, o, e in volumes:
             if unb and wing != "A":
@@ -365,6 +367,7 @@ def build():
         if cls is unreal.SkyLight:
             c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
         put(c, d)
+        log("%s src %s -> %s" % (cls.__name__, {k: str(v)[:60] for k, v in d.items()}, {k: str(c.get_editor_property(k))[:60] for k in d}))
     log("decals %d, lights %d" % (nd, nl))
 
     ps = eas.spawn_actor_from_class(unreal.PlayerStart, V(7950, -1030, 120), R(0, 0, 180))
