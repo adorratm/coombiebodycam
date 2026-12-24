@@ -446,7 +446,7 @@ bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) cons
 	if (!Player && !Near) return false;
 
 	const FVector Origin = Near ? *Near : Player->GetActorLocation();
-	if (CBData::IsIndoor(GetWorld()))
+	if (CBData::IsAuthored(GetWorld()))
 	{
 		if (!CBIndoorPoint(GetWorld(), Origin, Near ? 300.f : 1200.f, Near ? 1400.f : 6000.f, Player, OutLocation)) return false;
 		OutLocation.Z += 100.f;
@@ -494,7 +494,7 @@ bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) cons
 bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist, const FVector* From) const
 {
 	const FVector Origin = From ? *From : HomeLocation;
-	if (CBData::IsIndoor(GetWorld()))
+	if (CBData::IsAuthored(GetWorld()))
 	{
 		if (CBIndoorPoint(GetWorld(), Origin, MinDist * 0.5f, FMath::Max(1500.f, MaxDist), nullptr, Out)) return true;
 		Out = Origin;
@@ -938,8 +938,10 @@ void ACBGameMode::ApplyRenderBudget()
 		}
 	}
 
+	const bool bAuthored = !bMenu && CBData::IsAuthored(World); // A29: its windows, parapets and patches are meant to be there
 	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 	{
+		if (bAuthored) break;
 		// const FString Folder = It->GetFolderPath().ToString();
 		const FString Label = It->GetActorNameOrLabel();
 		UStaticMeshComponent* SMC = It->GetStaticMeshComponent();

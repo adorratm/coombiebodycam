@@ -199,6 +199,9 @@ namespace CBData
 	COOMBIEBODYCAM_API FString MapPath(const FString& MapId);
 	/** A28: a map that is one closed building with its own authored lighting: no sun / weather, spawns come from the nav mesh */
 	COOMBIEBODYCAM_API bool IsIndoor(const UWorld* World);
+	/** A29: a level built by hand from a Fab pack (castle, frozen forest, village...): no clean-up of our box cities in it,
+	 *  and spawns / goals must be reachable on the nav mesh, because it has walls, cliffs and closed gates */
+	COOMBIEBODYCAM_API bool IsAuthored(const UWorld* World);
 	/** A28: that building is lit in real units (EV 8-12); our lamps and flashes were set for EV -1..4 and would vanish in it */
 	COOMBIEBODYCAM_API float LightGain(const UWorld* World);
 

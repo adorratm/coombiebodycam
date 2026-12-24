@@ -125,8 +125,22 @@ namespace CBData
 	{
 		FString Id = MapId.ToLower();
 		if (Id.IsEmpty()) Id = TEXT("city");
+		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
+		static const TCHAR* Better[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("village"), TEXT("OldVillage") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") } };
+		for (const auto& B : Better)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
+			if (Id == B[0] && FPackageName::DoesPackageExist(Path)) return Path;
+		}
 		Id[0] = FChar::ToUpper(Id[0]);
 		return FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id);
+	}
+
+	bool IsAuthored(const UWorld* World)
+	{
+		if (!World) return false;
+		const FString N = World->GetMapName();
+		return N.Contains(TEXT("Derelict")) || N.Contains(TEXT("Castle")) || N.Contains(TEXT("FrostForest")) || N.Contains(TEXT("OldVillage"));
 	}
 
 	bool IsIndoor(const UWorld* World)

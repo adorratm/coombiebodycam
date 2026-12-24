@@ -400,12 +400,19 @@ void ACBCharacter::ApplyMapExposure()
 		if (MuzzleFlash) MuzzleFlash->SetIntensity(120.f * CBData::LightGain(GetWorld()));
 		return;
 	}
+	if (CBData::IsAuthored(GetWorld()))
+	{
+		// A29: the packs come with a fixed (manual) exposure; the day / night clock needs the eye to adapt
+		FPostProcessSettings& PA = Camera->PostProcessSettings;
+		PA.bOverride_AutoExposureMethod = true;
+		PA.AutoExposureMethod = AEM_Histogram;
+	}
 	float Sun = -1.f;
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
 		if (const ULightComponent* L = It->GetLightComponent()) Sun = FMath::Max(Sun, L->Intensity);
 	}
-	if (Sun < 0.f || Sun > 4.f) return; // test arena / bright custom level: keep the wide range
+	if (Sun < 0.f || (Sun > 4.f && !CBData::IsAuthored(GetWorld()))) return; // test arena / bright custom level: keep the wide range
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	PP.bOverride_AutoExposureMinBrightness = true;
 	PP.bOverride_AutoExposureMaxBrightness = true;
