@@ -3,6 +3,26 @@
 #include "Misc/PackageName.h"
 #include "CBWebData.h"
 
+#if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#include "UObject/UnrealType.h"
+#include "WorldPartition/WorldPartition.h"
+/** A29: World Partition loads and drops rooms while you walk (hitches of seconds). This makes the open level one always
+ *  loaded piece; Python cannot reach the property. Editor: cb.wp.Static, then save the level. */
+static FAutoConsoleCommandWithWorld GCBStaticWorld(TEXT("cb.wp.Static"), TEXT("switch World Partition streaming off in the open level"),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		UWorldPartition* WP = World ? World->GetWorldPartition() : nullptr;
+		FBoolProperty* Prop = FindFProperty<FBoolProperty>(UWorldPartition::StaticClass(), TEXT("bEnableStreaming"));
+		if (!WP || !Prop) { UE_LOG(LogTemp, Warning, TEXT("COOMBIE: cb.wp.Static: partition %d property %d"), WP != nullptr, Prop != nullptr); return; }
+		const bool bWas = Prop->GetPropertyValue_InContainer(WP);
+		WP->Modify();
+		Prop->SetPropertyValue_InContainer(WP, false);
+		World->MarkPackageDirty();
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: cb.wp.Static: %s streaming %d -> 0"), *World->GetMapName(), bWas);
+	}));
+#endif
+
 namespace
 {
 	FLinearColor HexColor(uint32 C)

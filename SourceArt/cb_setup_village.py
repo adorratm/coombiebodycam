@@ -32,18 +32,40 @@ try:
     acts = eas.get_all_level_actors()
     c = collections.Counter(a.get_class().get_name() for a in acts)
     w("actors %d %s" % (len(acts), c.most_common(45)))
-    try:
-        wp = ws.get_editor_property("world_partition")
-        w("wp %s streaming %s" % (wp, wp.get_editor_property("enable_streaming")))
-        wp.set_editor_property("enable_streaming", False)
-        w("streaming now %s" % wp.get_editor_property("enable_streaming"))
-    except Exception as ex:  # noqa
-        w("wp: %s" % str(ex)[:200])
-    for a in acts:
-        l = a.get_actor_location()
-        if isinstance(a, (unreal.PlayerStart, unreal.DirectionalLight, unreal.SkyLight, unreal.CineCameraActor)) or "Landscape" in a.get_class().get_name():
-            o, e = a.get_actor_bounds(False)
-            w("%s %s (%.0f %.0f %.0f) yaw %.0f bounds %s %s" % (a.get_class().get_name(), a.get_actor_label(), l.x, l.y, l.z, a.get_actor_rotation().yaw, [round(o.x), round(o.y), round(o.z)], [round(e.x), round(e.y), round(e.z)]))
+    unreal.SystemLibrary.execute_console_command(world, "cb.wp.Static")      # C++ (CBTypes.cpp), see the log line
+    ws.set_editor_property("default_game_mode", None)
+    KILL = ("CineCameraActor", "CameraActor", "LevelSequenceActor", "BP_TimeOfDay_C", "BP_TimeOfDayTrigger_C", "BP_PerfAnalysis_C", "BP_ScarecrowTrigger_C", "BP_CreepyScarecrow_C",
+            "ScarecrowNavPoint_C", "TriggerBox", "PlayerStart", "NavMeshBoundsVolume", "BP_LanternCinematic_C", "AmbientSound")
+    gone = [a for a in acts if a.get_class().get_name() in KILL or a.get_actor_label().startswith("CB_")]
+    n = len(gone)
+    eas.destroy_actors(gone)
+    left = eas.get_all_level_actors()
+    lights = 0
+    for a in left:
+        for c in a.get_components_by_class(unreal.LocalLightComponent):
+            c.set_editor_property("cast_shadows", False)
+            c.set_editor_property("max_draw_distance", 5000.0)
+            c.set_editor_property("max_distance_fade_range", 1500.0)
+            lights += 1
+        if isinstance(a, (unreal.DirectionalLight, unreal.SkyLight)):
+            c = a.get_component_by_class(unreal.LightComponentBase)
+            w("%s intensity %s mobility %s" % (a.get_actor_label(), c.get_editor_property("intensity"), c.get_editor_property("mobility")))
+        if isinstance(a, unreal.PostProcessVolume):
+            s = a.settings
+            w("PPV %s" % {k: str(s.get_editor_property(k))[:40] for k in ("auto_exposure_method", "auto_exposure_bias", "auto_exposure_min_brightness", "auto_exposure_max_brightness")})
+    x, y, z = 2300.0, -3000.0, 0.0
+    h = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(x, y, 3000), unreal.Vector(x, y, -3000), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)
+    t = h.to_tuple() if h else None
+    if t and t[0]:
+        z = t[5].z
+        w("start stands on %s at %.0f" % (t[9].get_actor_label() if t[9] else None, z))
+    ps = eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x, y, z + 110), unreal.Rotator(0, 0, 135))
+    ps.set_actor_label("CB_PlayerStart")
+    nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), unreal.Vector(1500, -3000, 500), unreal.Rotator(0, 0, 0))
+    nav.set_actor_scale3d(unreal.Vector(150, 150, 40))
+    nav.set_actor_label("CB_NavBounds")
+    w("removed %d, lights %d, saving" % (n, lights))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
     w("DONE")
 except Exception:  # noqa
     w("FAILED " + traceback.format_exc())
