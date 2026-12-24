@@ -125,14 +125,13 @@ namespace CBData
 	{
 		FString Id = MapId.ToLower();
 		if (Id.IsEmpty()) Id = TEXT("city");
-		if (Id == TEXT("derelict")) return TEXT("/Game/DerelictCorridor/Maps/DerelictCorridor");
 		Id[0] = FChar::ToUpper(Id[0]);
 		return FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id);
 	}
 
 	bool IsIndoor(const UWorld* World)
 	{
-		return World && World->GetMapName().Contains(TEXT("DerelictCorridor"));
+		return World && World->GetMapName().Contains(TEXT("Derelict"));
 	}
 
 	float LightGain(const UWorld* World) { return IsIndoor(World) ? 18.f : 1.f; }

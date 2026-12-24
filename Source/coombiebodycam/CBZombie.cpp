@@ -169,6 +169,8 @@ void ACBZombie::BeginPlay()
 	{
 		InitZombie(Kind, Wave); // placed in level by hand
 	}
+	// A28: doors in the scanned building are 2.1 m: the giants (up to 3.3 m) stood jammed in every opening
+	if (CBData::IsIndoor(GetWorld()) && Stats.Scale > 1.f) Stats.Scale = 1.f + (Stats.Scale - 1.f) * 0.17f;
 	SetActorScale3D(FVector(Stats.Scale)); // after FinishSpawning so the spawn transform can't reset it
 	ApplyConfiguredMesh();
 	SetupCollisionForMesh();
