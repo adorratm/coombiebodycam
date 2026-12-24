@@ -54,7 +54,7 @@ def tick(dt):
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
         elif S["phase"] == 1 and w and el > 6:
-            cmd(w, "open /Game/DerelictCorridor/Maps/DerelictCorridor?play=1?diff=0" % MAP)
+            cmd(w, "open /Game/DerelictCorridor/Maps/DerelictCorridor?play=1?diff=0")
             S["phase"], S["mark"] = 2, S["t"]
         elif S["phase"] >= 2 and w:
             for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Character):
