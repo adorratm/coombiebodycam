@@ -387,11 +387,14 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 27.8 | Nişan (sağ tık): silahın uzaklığı hiç hesaplanmıyordu, Thompson/Uzi gibi silahlarda arka gez kameranın arkasında kalıyordu → gez gözün en az 22 cm önünde (`cb.ads.EyeRelief`). 40 silahın hepsi `cb_ads_shots.py` ile nişanda çekildi. M9 dışındaki tabancalarda eller kabzanın gerçek yüksekliğine indi (nişangâhı kapatıyordu), 5 tabancada görüldü. Kalan: çivi tabancası ve minigun'da gövde görüşü kapatıyor, G3 karesinde silah yana yatıktı. 🧪 | Claude |
 | 2026-12-24 | 27.6 | Gündüz ışığı 20 haritanın hepsinde görüldü (`cb_day_maps.py`). Kapalı havada gökyüzü ışığı artırıldı (cepheler simsiyahtı). 🧪 | Claude |
 | 2026-12-24 | 27.1 | Asker malzemeleri editör kapanınca kayboluyordu (model kaydedilmemişti) → zorla kaydediliyor; editör yeniden açılınca doğrulanacak. 🧪 | Claude |
+| 2026-12-24 | 28.1 | Yeni harita "Terk Edilmiş Koridor" (Derelict Corridor, foto-taramalı bina içi): lobide seçilebiliyor, zombiler navmesh ile geliyor, 97 parçaya çarpışma eklendi (duvarların içinden geçiliyordu), hava/güneş kapalı, pozlama ve fener haritanın gerçek ışık birimlerine uyarlandı. Oyun içinde görüldü. 🧪 | Claude |
+| 2026-12-24 | 28.2 | Nişana geçerken silah önce yüze yapışıp sonra kayıyordu (Thompson) → tek harekette oturuyor. 22 silahın namlu hattı model ortasından kaçıktı (Saiga 1,2 cm, AWM 2 cm) → ortalandı; 18 silahın gez yüksekliği düzeltildi (`cb_ads_raise.py`, `cb_ads_shots.py`). 🧪 | Claude |
+| 2026-12-24 | 27.8 | G3 modeli onarıldı (ortalandı, kopuk susturucu kaldırıldı); dürbün metali hâlâ fazla parlak. 🧪 | Claude |
 
 ## ▶ KALINAN YER (2026-12-23)
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
-3. 27.4: Derelict Corridor (Megascans, ücretsiz) projeye eklenince tek iç mekân haritası (dikey dilim).
+3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_setup.py` → `py:cb_derelict_collision.py` → `py:cb_derelict_thumb.py`.
 4. Test: `Saved/cb_shot_map.txt` + `py:cb_probe_interior2.py` + `py:cb_walk_stairs.py`; görev nesneleri `Saved/cb_shot_modes.txt` + `py:cb_mode_shots.py`.
 5. Quantum örneğinin lisansı Fab sayfasında teyit edilecek (yayınlamadan önce).
 
