@@ -48,6 +48,8 @@ def setup(key):
             continue
         if isinstance(a, unreal.PlayerStart):
             has_start = a
+        if isinstance(a, unreal.PostProcessVolume) and key == "castle":
+            a.set_editor_property("blend_weight", 0.45)      # its teal / orange grade is heavy under the bodycam look
         for c in a.get_components_by_class(unreal.LocalLightComponent):
             # torches: a hundred shadowed point lights are the whole frame; keep the glow, only the big ones cast
             c.set_editor_property("cast_shadows", False)

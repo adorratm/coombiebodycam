@@ -126,7 +126,8 @@ namespace CBData
 		FString Id = MapId.ToLower();
 		if (Id.IsEmpty()) Id = TEXT("city");
 		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
-		static const TCHAR* Better[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("village"), TEXT("OldVillage") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") } };
+		if (Id == TEXT("village") && FPackageName::DoesPackageExist(TEXT("/Game/Maps/MedievalVillage_P_WP"))) return TEXT("/Game/Maps/MedievalVillage_P_WP");
+		static const TCHAR* Better[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") } };
 		for (const auto& B : Better)
 		{
 			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
@@ -140,7 +141,7 @@ namespace CBData
 	{
 		if (!World) return false;
 		const FString N = World->GetMapName();
-		return N.Contains(TEXT("Derelict")) || N.Contains(TEXT("Castle")) || N.Contains(TEXT("FrostForest")) || N.Contains(TEXT("OldVillage"));
+		return N.Contains(TEXT("Derelict")) || N.Contains(TEXT("Castle")) || N.Contains(TEXT("FrostForest")) || N.Contains(TEXT("MedievalVillage"));
 	}
 
 	bool IsIndoor(const UWorld* World)
@@ -349,7 +350,7 @@ namespace CBData
 			Add(TEXT("forest"), TEXT("Orman"), TEXT("Sis \u00B7 \u00C7am a\u011Fa\u00E7lar\u0131"));
 			Add(TEXT("highway"), TEXT("Otoyol"), TEXT("Terk edilmi\u015F trafik"));
 			Add(TEXT("industrial"), TEXT("Sanayi"), TEXT("Fabrikalar \u00B7 Borular"));
-			Add(TEXT("snow"), TEXT("Kar"), TEXT("Kar f\u0131rt\u0131nas\u0131"));
+			Add(TEXT("snow"), TEXT("Karl\u0131 Orman"), TEXT("400 m \u00B7 Donmu\u015F g\u00F6l"));
 			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("Toz \u00B7 S\u0131cak"));
 			Add(TEXT("lab"), TEXT("Laboratuvar"), TEXT("Kapal\u0131 tesis"));
 			Add(TEXT("village"), TEXT("K\u00F6y"), TEXT("K\u0131rsal \u00B7 Gece"));
@@ -358,7 +359,7 @@ namespace CBData
 			Add(TEXT("campus"), TEXT("Kamp\u00FCs"), TEXT("\u00DCniversite"));
 			Add(TEXT("river"), TEXT("Nehir"), TEXT("K\u00F6pr\u00FCler"));
 			Add(TEXT("canyon"), TEXT("Kanyon"), TEXT("Kayal\u0131klar"));
-			Add(TEXT("fortress"), TEXT("Kale"), TEXT("Surlar"));
+			Add(TEXT("fortress"), TEXT("Kale"), TEXT("Orta\u00E7a\u011F surlar\u0131"));
 			Add(TEXT("volcano"), TEXT("Volkan"), TEXT("Lav \u00B7 K\u00FCl"));
 			Add(TEXT("maze"), TEXT("Labirent"), TEXT("\u00C7it labirenti"));
 			Add(TEXT("lunapark"), TEXT("Terk Edilmi\u015F Lunapark"), TEXT("Gece \u00B7 Renkli ampuller"));
