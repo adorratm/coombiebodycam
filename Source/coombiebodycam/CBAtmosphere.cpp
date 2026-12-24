@@ -256,7 +256,7 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 		// A27: the maps' own sun value is a moon (0.9 - 2.3 lux), so noon looked like dusk. By day use real daylight,
 		// weaker under rain clouds; the authored value stays the night look.
 		const float NightLux = SunBaseIntensity * SunMul * (Elev < 0.f ? 0.85f : 1.f);
-		const float DayLux = 9.f * (1.f - Cloud * 0.6f) * (1.f - Dark * 0.85f);
+		const float DayLux = 9.f * (1.f - Cloud * 0.75f) * (1.f - Dark * 0.85f);
 		Sun->SetIntensity(FMath::Lerp(NightLux, DayLux, DayAmt));
 		Sun->SetLightColor(SunCol);
 		Sun->SetVisibility(true);
@@ -296,7 +296,7 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 
 	if (Sky.IsValid())
 	{
-		Sky->SetIntensity(FMath::Lerp(SkyBaseIntensity * SkyMul, 1.25f * (1.f - Dark * 0.7f), DayAmt));
+		Sky->SetIntensity(FMath::Lerp(SkyBaseIntensity * SkyMul, FMath::Lerp(1.6f, 3.4f, FMath::Clamp(Cloud, 0.f, 1.f)) * (1.f - Dark * 0.7f), DayAmt) /* overcast: the light comes from the whole sky, not from the sun - facades were black */);
 		const FLinearColor SkyTint = LerpColor(FLinearColor(0.12f, 0.15f, 0.26f), FLinearColor(0.92f, 0.96f, 1.f), DayAmt);
 		Sky->SetLightColor(LerpColor(SkyTint, FLinearColor(0.35f, 0.32f, 0.3f), Cloud * 0.5f * (1.f - DayAmt)));
 		const float Now = GetWorld()->GetTimeSeconds();

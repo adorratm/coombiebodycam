@@ -25,6 +25,19 @@
 #include "Materials/MaterialInstanceDynamic.h"
 // sight point per character (WeaponRoot space); kept out of the header so Live Coding can patch it
 static TMap<const ACBCharacter*, FVector> GAdsSightLocal;
+static TAutoConsoleVariable<float> CVarAdsRelief(TEXT("cb.ads.EyeRelief"), 22.f, TEXT("cm the rear sight / eyepiece stays in front of the lens while aiming"));
+
+/** A27: the ADS solver centred the sight but never asked how far away it is: on guns with the rear sight near the stock
+ *  (Thompson, Uzi, nail gun) it ended up BEHIND the lens and only showed when the recoil threw the gun about.
+ *  Returns the push along the view axis; smoothed, so the kick of a shot still comes through. */
+static float CBAdsPush(const ACBCharacter* C, float SightAheadCm, float Aim, float Dt)
+{
+	static TMap<TWeakObjectPtr<const ACBCharacter>, float> Push;
+	float& P = Push.FindOrAdd(C, 0.f);
+	const float Want = FMath::Clamp(CVarAdsRelief.GetValueOnGameThread() - SightAheadCm, 0.f, 45.f);
+	P = FMath::FInterpTo(P, Aim > 0.01f ? Want : 0.f, FMath::Max(Dt, 0.001f), 9.f);
+	return P * Aim;
+}
 // no new grab until this time (after every grab, escaped or not) - keeps the latch rare
 static TMap<const ACBCharacter*, float> GGrabImmuneUntil;
 // A24.4: passive support on its own clock (CBSupport.cpp)
@@ -3040,6 +3053,11 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			&& !(Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee))
 		{
 			const FTransform CamT = Camera->GetComponentTransform();
+			{
+				const FVector Sight = GAdsSightLocal.FindOrAdd(this).IsNearlyZero() ? FVector(8.f, 0.f, AdsSightHeight) : GAdsSightLocal.FindOrAdd(this);
+				WLoc.X += CBAdsPush(this, CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(Sight)).X, AimAlpha, GetWorld()->GetDeltaSeconds());
+				WeaponRoot->SetRelativeLocation(WLoc);
+			}
 			for (int32 Pass = 0; Pass < 2; ++Pass)
 			{
 				const FVector CS = CamT.InverseTransformPosition(WeaponRoot->GetComponentTransform().TransformPosition(GAdsSightLocal.FindOrAdd(this).IsNearlyZero() ? FVector(8.f, 0.f, AdsSightHeight) : GAdsSightLocal.FindOrAdd(this)));
@@ -4060,7 +4078,13 @@ void ACBCharacter::UpdateKit(float Dt)
 			const FQuat Part = FQuat::Slerp(FQuat::Identity, Fix, AimAlpha);
 			FPKit->SetRelativeRotation(Part * FPKit->GetRelativeRotation().Quaternion());
 		}
-		// 2) sight point onto the axis
+		// 2) sight point far enough in front of the lens
+		{
+			const FVector Sight = (bKitOwnGun && !GAdsSightLocal.FindOrAdd(this).IsNearlyZero()) ? GAdsSightLocal.FindOrAdd(this) : FVector(8.f, 0.f, H);
+			L.X += CBAdsPush(this, CamT.InverseTransformPosition(GunFrame().TransformPosition(Sight)).X, AimAlpha, GetWorld()->GetDeltaSeconds());
+			FPKit->SetRelativeLocation(L);
+		}
+		// 3) sight point onto the axis
 		for (int32 Pass = 0; Pass < 2; ++Pass)
 		{
 			const FVector CS = CamT.InverseTransformPosition(GunFrame().TransformPosition((bKitOwnGun && !GAdsSightLocal.FindOrAdd(this).IsNearlyZero()) ? GAdsSightLocal.FindOrAdd(this) : FVector(8.f, 0.f, H)));
