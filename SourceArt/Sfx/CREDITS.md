@@ -57,3 +57,13 @@ Samples were converted to mono Ogg Vorbis (44.1 kHz) and loudness-normalized wit
 - Metal: Eelke, https://freesound.org/people/Eelke/sounds/462598/ (**CC BY 4.0, credit required**)
 - Water: EminYILDIRIM, https://freesound.org/people/EminYILDIRIM/sounds/608663/ (**CC BY 4.0, credit required**)
 - The gravel, boots, wood, metal and water takes were cut by the C-Dogs SDL project (github.com/cxong/cdogs-sdl). Changed: pitched, layered, filtered, levelled.
+
+## Zombie voices and feet (A28) - NOT all CC0
+
+`zombie/*.wav`, mixed by `SourceArt/make_zombie_sounds.py` (pitched, layered, filtered, saturated) from
+
+- Zombies Sound Pack by artisticdude, https://opengameart.org/content/zombies-sound-pack (CC0)
+- RPG Sound Pack by artisticdude ("gutteral beast"), OpenGameArt (CC0); both via github.com/Mcamento8/open-game-sfx-index
+- CC-Sounds (github.com/Fris0uman/CDDA-Soundpacks), originals on freesound.org:
+  - CC0: FuzzyTuesday 730386, mazlyn 338267, bananplyte 452347, tonsil5 555412, PaulMorek 196725, MrPokephile 155973, micahlg 413181-413185, Teebee_Deael 620932, Nox_Sound 554906, dmoran87 128772, SpliceSound 338106
+  - **CC BY, credit required**: -sihiL 213848 (3.0), missozzy 169841, LittleRobotSoundFactory 316208, Audionautics 133968, tim.kahn 631835 (4.0), nuFF3 477390-477396

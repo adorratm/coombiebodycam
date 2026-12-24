@@ -86,6 +86,7 @@ SKIP = {
           (7463, -567, 60, ("Cube",)), (5316, -1571, 60, ("Cube",)),
           (10496, -3584, 60, ("SM_Wall",)), (10513, -3614, 60, ("Cube",)),     # its far room -> H2
           (10240, -3328, 140, DOORLEAF),
+          (10240, -3130, 270, ("Shelf", "Plank", "Rubble_Pile", "Pile_Rubble", "Pallet", "Beam", "Chair", "Cabinet")),
           (7424, -3584, 200, FRAME), (7406, -3545, 60, ("Cube",)),
           (6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage", "Container_", "Beam", "Toolbox", "Sheet_")),  # the passage itself is cleared
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],  # end of the side room open (to F)

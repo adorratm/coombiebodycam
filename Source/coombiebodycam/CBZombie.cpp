@@ -370,10 +370,38 @@ FString ACBZombie::SfxPrefix() const
 	}
 }
 
+/** A28: feet you can hear coming: bare soles, now and then one that drags; the big ones are heavy. One step per stride. */
+static void CBZombieFeet(ACBZombie* Z, float Scale, bool bHeavy, float Dt)
+{
+	if (!Z->GetCharacterMovement()->IsMovingOnGround()) return;
+	const float Speed = Z->GetVelocity().Size2D();
+	const APawn* Listener = UGameplayStatics::GetPlayerPawn(Z, 0);
+	if (Speed < 25.f || !Listener || FVector::DistSquared(Listener->GetActorLocation(), Z->GetActorLocation()) > FMath::Square(2200.f)) return;
+	struct FGait { float Walked = 0.f; int32 Step = 0; };
+	static TMap<TWeakObjectPtr<ACBZombie>, FGait> Gaits;
+	if (Gaits.Num() > 256) for (auto It = Gaits.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+	FGait& G = Gaits.FindOrAdd(Z);
+	G.Walked += Speed * Dt;
+	const float Stride = FMath::Clamp(45.f + Speed * 0.28f, 55.f, 165.f) * Scale;
+	if (G.Walked < Stride) return;
+	G.Walked = 0.f;
+	++G.Step;
+	const bool bLimps = Z->GetUniqueID() % 3 == 0; // a third of them pull one foot
+	const TCHAR* What = bHeavy ? TEXT("heavy") : ((bLimps && (G.Step & 1) && Speed < 260.f) ? TEXT("drag") : TEXT("foot"));
+	const float Volume = (bHeavy ? 0.9f : 0.55f) * FMath::GetMappedRangeValueClamped(FVector2D(60.f, 450.f), FVector2D(0.7f, 1.f), Speed);
+	UCBAudio::Play(Z, FString::Printf(TEXT("zombie/%s_%d"), What, FMath::RandRange(1, 8)), Z->GetActorLocation() - FVector(0.f, 0.f, 45.f * Scale), Volume, 1.f);
+}
+
 void ACBZombie::PlaySfx(const TCHAR* What, float Volume)
 {
-	const float Pitch = FMath::Clamp(1.15f / FMath::Max(0.6f, Stats.Scale), 0.65f, 1.35f) * FMath::FRandRange(0.92f, 1.08f);
-	UCBAudio::Play(this, UCBAudio::Variant(this, SfxPrefix() + What, 3), GetActorLocation(), Volume, Pitch);
+	// A28: every body keeps its own voice (0.86-1.14); recordings are already low, so size bends it less than before
+	const float Voice = 0.86f + 0.28f * FMath::Frac(GetUniqueID() * 0.61803f);
+	const float Pitch = FMath::Clamp(1.f / FMath::Pow(FMath::Max(0.6f, Stats.Scale), 0.35f), 0.75f, 1.2f) * Voice;
+	const FString Name(What);
+	FString Sound = SfxPrefix() + Name;
+	if (Kind == ECBZombieKind::Screamer && (Name == TEXT("attack") || Name == TEXT("roar"))) Sound = TEXT("zombie/scream");
+	else if (Name == TEXT("roar") || Name == TEXT("growl")) Sound = TEXT("zombie/boss_") + Name; // only the big voice has them
+	UCBAudio::Play(this, UCBAudio::Variant(this, Sound, 8), GetActorLocation() + FVector(0.f, 0.f, 60.f * Stats.Scale), Volume, Pitch);
 }
 
 void ACBZombie::BloaterBurst()
@@ -878,6 +906,7 @@ void ACBZombie::Tick(float DeltaSeconds)
 	}
 
 	GroundFeet(DeltaSeconds);
+	if (!bCloaked && !bBurrowed) CBZombieFeet(this, Stats.Scale, SfxPrefix() == TEXT("zombie/boss_"), DeltaSeconds);
 
 	const float Now = GetWorld()->GetTimeSeconds();
 
@@ -900,7 +929,7 @@ void ACBZombie::Tick(float DeltaSeconds)
 	{
 		if (GrowlSound) UGameplayStatics::PlaySoundAtLocation(this, GrowlSound, GetActorLocation());
 		else if (!bCloaked) PlaySfx(Kind == ECBZombieKind::Boss && FMath::FRand() < 0.4f ? TEXT("growl") : TEXT("idle"), 0.7f);
-		NextGrowlTime = Now + FMath::FRandRange(5.f, 11.f);
+		NextGrowlTime = Now + FMath::FRandRange(4.f, 10.f);
 	}
 
 	if (!Target)
