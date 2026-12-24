@@ -394,9 +394,9 @@ void ACBCharacter::ApplyMapExposure()
 	{
 		// A28: authored for EV 8-12; our night range burned every lit wall to white. One and a half stops more shadow for play.
 		FPostProcessSettings& PI_ = Camera->PostProcessSettings;
-		PI_.AutoExposureMinBrightness = 6.5f;
+		PI_.AutoExposureMinBrightness = 5.3f;
 		PI_.AutoExposureMaxBrightness = 12.f;
-		PI_.AutoExposureBias = 0.4f;
+		PI_.AutoExposureBias = 0.8f;
 		if (MuzzleFlash) MuzzleFlash->SetIntensity(120.f * CBData::LightGain(GetWorld()));
 		return;
 	}

@@ -344,8 +344,8 @@ def build():
             c.set_editor_property("mobility", unreal.ComponentMobility.STATIONARY if False else unreal.ComponentMobility.MOVABLE)
             c.set_editor_property("max_draw_distance", 4200.0)
             c.set_editor_property("max_distance_fade_range", 900.0)
-            if wing in ("B", "D") and random.random() < 0.35:
-                c.set_editor_property("intensity", c.get_editor_property("intensity") - 1.5)  # EV units: a dying wing
+            if wing in ("B", "D") and random.random() < 0.25:
+                c.set_editor_property("intensity", c.get_editor_property("intensity") - 1.0)  # EV units: a dying wing
             if wing == "A":
                 log("light %s %s src %s -> %s %s" % (lab, d.get("intensity_units"), d.get("intensity"), c.get_editor_property("intensity_units"), c.get_editor_property("intensity")))
             nl += 1
