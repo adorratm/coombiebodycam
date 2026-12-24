@@ -16,7 +16,7 @@ for prop in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"
     except Exception as ex:  # noqa
         perf, perf_msg = None, str(ex)
 MAP = "/Game/CB/Maps/L_City"
-SPOTS = [None, (6500, -1000, 0), (8700, -1000, 180), (10240, -1700, -90), (9900, -2900, 90), (9000, -3600, 180), (8900, -2300, 0)]  # x, y, yaw
+SPOTS = [None, (7168, -1100, 90), (7168, 200, 90), (5200, 1536, 180), (2700, 1536, 180), (-512, -348, 90), (3700, -1000, 0), (5848, -3568, 0), (7848, -6168, 180), (8704, -5000, 90), (8704, -3400, -90), (4900, -1024, 0)]  # x, y, yaw
 S = {"t": 0.0, "phase": 0, "i": 0, "log": [], "busy": False}
 
 
@@ -46,14 +46,14 @@ def tick(dt):
         S["t"] += dt
         w = ues.get_game_world()
         el = S["t"] - S.get("mark", 0.0)
-        if S["t"] > 170:
+        if S["t"] > 175:
             finish("timeout in phase %d" % S["phase"])
         elif S["phase"] == 0:
             if not les.is_in_play_in_editor():
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
         elif S["phase"] == 1 and w and el > 6:
-            cmd(w, "open /Game/DerelictCorridor/Maps/DerelictCorridor?play=1?diff=0")
+            cmd(w, "open /Game/CB/Maps/L_Derelict?play=1?diff=0")
             S["phase"], S["mark"] = 2, S["t"]
         elif S["phase"] == 2 and w and el > 25:
             pawn = unreal.GameplayStatics.get_player_pawn(w, 0)
@@ -77,11 +77,11 @@ def tick(dt):
                 if p:
                     pawn.set_actor_location(unreal.Vector(p[0], p[1], 130), False, True)
                     pc.set_control_rotation(unreal.Rotator(0, -4, p[2]))
-            if el > 5 and not S.get("shot"):
+            if el > 3.5 and not S.get("shot"):
                 S["shot"] = True
                 cmd(w, "HighResShot 1920x1080")
                 out("shot %s at %s" % (p, pawn.get_actor_location()))
-            if el > 8:
+            if el > 5.5:
                 S["i"] += 1
                 S["mark"], S["shot"], S["aim"] = S["t"], False, False
                 if S["i"] >= len(SPOTS):

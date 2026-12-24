@@ -53,12 +53,12 @@ def tick(dt):
                 les.editor_request_begin_play()
             S["phase"], S["mark"] = 1, S["t"]
         elif S["phase"] == 1 and w and el > 6:
-            cmd(w, "open /Game/DerelictCorridor/Maps/DerelictCorridor?play=1?diff=0")
+            cmd(w, "open /Game/CB/Maps/L_Derelict?play=1?diff=0")
             S["phase"], S["mark"] = 2, S["t"]
         elif S["phase"] == 2 and w and el > 8:
             pawn = unreal.GameplayStatics.get_player_pawn(w, 0)
             pc = unreal.GameplayStatics.get_player_controller(w, 0)
-            pawn.set_actor_location(unreal.Vector(10240, -1700, 130), False, True)
+            pawn.set_actor_location(unreal.Vector(7950, -1030, 130), False, True)
             S["phase"], S["mark"], S["n"] = 3, S["t"], 0
         elif S["phase"] == 3 and w:
             pawn = unreal.GameplayStatics.get_player_pawn(w, 0)
@@ -70,6 +70,11 @@ def tick(dt):
             elif S["n"] == 1 and el > 12:
                 cmd(w, "csvprofile start")
                 S["n"], S["mark"] = 2, S["t"]
+            elif S["n"] == 2 and el <= 20:  # a walk through the whole building
+                R = [(7168, -1030), (7168, 1500), (2400, 1536), (2400, 1000), (4400, -1024), (7950, -1030)]
+                k = min(int(el / 4.0), 4)
+                f = min(1.0, (el - 4.0 * k) / 4.0)
+                pawn.set_actor_location(unreal.Vector(R[k][0] + (R[k + 1][0] - R[k][0]) * f, R[k][1] + (R[k + 1][1] - R[k][1]) * f, 130), False, True)
             elif S["n"] == 2 and el > 20:
                 cmd(w, "csvprofile stop")
                 zs = [a for a in unreal.GameplayStatics.get_all_actors_of_class(w, unreal.Character) if a.get_class().get_name() == "CBZombie"]

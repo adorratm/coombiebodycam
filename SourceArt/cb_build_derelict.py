@@ -227,11 +227,11 @@ def build():
         s = t.scale3d
         neg = s.x * s.y * s.z < 0
         ok = solid(name, t, m)
-        if neg:
-            loose.append((m, mats, t, sh, ok, wing))
-            return
         l = t.translation
         nan = sme.get_nanite_settings(m).enabled if hasattr(sme, "get_nanite_settings") else m.get_editor_property("nanite_settings").enabled
+        if neg and not nan:   # Nanite flips mirrored instances by itself, ordinary instancing does not
+            loose.append((m, mats, t, sh, ok, wing))
+            return
         cell = "" if nan else "_%d_%d" % (l.x // 2048, l.y // 2048)
         groups.setdefault((wing + cell, m.get_path_name(), tuple(x.get_path_name() if x else "" for x in mats), sh, ok), [m, mats, []])[2].append(t)
 
