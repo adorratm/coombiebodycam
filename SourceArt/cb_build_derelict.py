@@ -351,6 +351,8 @@ def build():
             if name.startswith(STRUCT) or "Shelf" in name:
                 continue
             flat = z0 > 300 or z1 < 45
+            if z0 > 45 and z1 < 300:
+                continue            # hung on a wall: would float in the open
             if not flat and (dx > 175 or dy > 175):
                 continue            # hangs on a wall that is not there
             if not flat and any(k in name for k in ("Container_", "Toolbox", "Bracket", "Electric", "Vent", "Fan")):
@@ -552,7 +554,7 @@ def build():
         log("%s src %s -> %s" % (cls.__name__, {k: str(v)[:110] for k, v in d.items()}, {k: str(c.get_editor_property(k))[:110] for k in d}))
     log("decals %d, lights %d" % (nd, nl))
 
-    ps = eas.spawn_actor_from_class(unreal.PlayerStart, V(7950, -1030, 120), R(0, 0, 180))
+    ps = eas.spawn_actor_from_class(unreal.PlayerStart, V(7750, 1010, 120), R(0, 0, 0))
     ps.set_actor_label("CB_PlayerStart")
     nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), V(5650, -2300, 200), R(0, 0, 0))
     nav.set_actor_scale3d(V(74, 50, 5))
