@@ -43,6 +43,8 @@ def finish(msg):
 
 def probe(w):
     GS = unreal.GameplayStatics
+    gm = GS.get_game_mode(w)
+    out("game mode %s pawn %s atmosphere %s" % (gm.get_class().get_path_name() if gm else None, GS.get_player_pawn(w, 0).get_class().get_name(), [a.get_name() for a in GS.get_all_actors_of_class(w, unreal.load_class(None, "/Script/coombiebodycam.CBAtmosphere"))]))
     for cls in (unreal.DirectionalLight, unreal.SkyLight):
         for a in GS.get_all_actors_of_class(w, cls):
             c = a.get_component_by_class(unreal.LightComponentBase)
