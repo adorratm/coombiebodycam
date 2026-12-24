@@ -10,6 +10,11 @@ Layout (the sample sits on a 512 cm grid, rooms join door to door):
   D  copy of the long blue hallway, from B's far door (2304,1536) eastwards to (7424,1536)
   E  copy of the yellow hallway, from D up to A's south door (7168,-768)     -> loop A-B-D-E
   F  copy of a side room as a passage between C and A at x 8448..8960        -> loop A-C
+  H1 big hall 30 x 25 m east of E, doors from E and D                       -> loop D-E-H1
+  H2 big hall 30 x 20 m between B and C, one passage to each                -> loop A-B-H2-C
+  H3 big hall 25 x 25 m east of C, doors from C and (passage) A             -> loop A-C-H3
+  The halls are new rooms: rows of floor / ceiling / debris modules cut from the corridors, walls and windows from the
+  blue hallway's south side, pillars on a 10 m grid. Every wing has its own wall colour.
 Editor job: py:cb_build_derelict.py -> Saved/cb_build_derelict.txt (about 5 minutes)"""
 import os
 import random
@@ -69,15 +74,27 @@ SKIP = {
           (7463, -567, 60, ("Cube",)),                                         # 54 m shell across the new south door: re-made in two
           (7168, -768, 215, ("Beam_Metal_Rusty", "SM_Cage")),                   # blinds and window struts of the old door
           (7168, -768, 160, FRAME), (7265, -736, 60, ("Cube",)),               # south door -> frame placed below (to E)
+          (10240, -3840, 60, ("SM_Wall",)), (10243, -3874, 60, ("Cube",)),     # way to H3
+          (10240, -3328, 140, DOORLEAF),
+          (10240, -3130, 270, ("Shelf", "Plank", "Rubble_Pile", "Pile_Rubble", "Pallet", "Beam", "Chair", "Cabinet")),
           (8704, -3712, 60, ("SM_Wall",)), (8171, -3733, 60, ("Cube",))],      # way to F
-    "B": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),             # A's frame stands there
+    "B": [(7168, -768, 215, ("Beam_Metal_Rusty", "SM_Cage", "Rubble_Pile")), (7168, -768, 160, FRAME), (7265, -736, 60, ("Cube",)),
+          (7463, -567, 60, ("Cube",)),                                         # its south door -> H2
+          (4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),             # A's frame stands there
           (7424, -3584, 140, DOORLEAF), (7406, -3545, 60, ("Cube",))],         # door to D open
-    "C": [(7424, -3584, 200, FRAME), (7406, -3545, 60, ("Cube",)),
+    "C": [(4864, -1024, 140, DOORLEAF), (4785, -1074, 60, ("Cube",)),          # its west door -> H3
+          (7463, -567, 60, ("Cube",)), (5316, -1571, 60, ("Cube",)),
+          (10496, -3584, 60, ("SM_Wall",)), (10513, -3614, 60, ("Cube",)),     # its far room -> H2
+          (10240, -3328, 140, DOORLEAF),
+          (7424, -3584, 200, FRAME), (7406, -3545, 60, ("Cube",)),
           (6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage", "Container_", "Beam", "Toolbox", "Sheet_")),  # the passage itself is cleared
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],  # end of the side room open (to F)
     "D": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),
-          (10257, -1253, 60, ("Cube",))],
-    "E": [(10240, -3328, 200, FRAME),
+          (10257, -1253, 60, ("Cube",)),
+          (9984, -1024, 150, ("SM_Door_01", "ASY_DoubleDoor", "SM_Door_Glass", "Rubble_Pile", "Pile_Rubble")), (10010, -1000, (30, 330), ("Cube",))],  # end door -> H1
+    "E": [(10505, -2300, (30, 1100), ("Cube",)),                               # wall shared with H1: no black shell on it
+          (10496, -1536, (60, 250), ("SM_Window", "Glass", "Shutter", "Blind")),
+          (10240, -3328, 200, FRAME),
           (10240, -3130, 270, ("Shelf", "Plank", "Rubble_Pile", "Pile_Rubble", "Pallet", "Beam", "Chair", "Cabinet"))],  # a rack had fallen across the door
     "F": [(6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage", "Container_", "Beam", "Toolbox", "Sheet_")),
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],
@@ -185,7 +202,8 @@ def inside(win, l, pad=0.0):
 
 def skipped(wing, l, name, names2=""):
     for x, y, r, subs in SKIP.get(wing, []):
-        if abs(l.x - x) <= r and abs(l.y - y) <= r and any(s in name or s in names2 for s in subs):
+        rx, ry = r if isinstance(r, tuple) else (r, r)
+        if abs(l.x - x) <= rx and abs(l.y - y) <= ry and any(s in name or s in names2 for s in subs):
             return True
     return False
 
@@ -213,6 +231,20 @@ def solid(name, t, m):
     return max(zs) > 45                  # flat plates and low rubble: the ground slab carries you
 
 
+PAINT = {"B": {"MI_Walls_03": "MI_Walls_02", "MI_Walls_02": "MI_Walls_01", "MI_Walls_01": "MI_Walls_03", "MI_Walls_03_Pillars": "MI_Walls_02"},
+         "C": {"MI_Walls_03": "MI_Walls_01", "MI_Walls_02": "MI_Walls_03", "MI_Walls_01": "MI_Walls_02", "MI_Walls_03_Pillars": "MI_Walls_01"},
+         "D": {"MI_Walls_03": "MI_Walls_01", "MI_Walls_02": "MI_Walls_01", "MI_Walls_03_Pillars": "MI_Walls_01"},
+         "E": {"MI_Walls_02": "MI_Walls_03", "MI_Walls_01": "MI_Walls_03"},
+         "H1": {"MI_Walls_03": "MI_Walls_02", "MI_Walls_03_Pillars": "MI_Walls_02"},
+         "H2": {},
+         "H3": {"MI_Walls_03": "MI_Walls_01", "MI_Walls_02": "MI_Walls_01", "MI_Walls_03_Pillars": "MI_Walls_01"}}
+# halls: grid edges x0, y0, x1, y1; doors = modules (side, centre) left open, shared = modules whose wall belongs to a neighbour
+HALLS = [("H1", 7424, -256, 10496, 2304, [("W", 0), ("W", 1536)], [("W", 512)]),
+         ("H2", 768, -3840, 3840, -1792, [("S", 2560), ("E", -3584)], []),
+         ("H3", 9984, -6912, 12544, -4352, [("W", -6144), ("S", 10240)], [])]
+PASSAGES = [(2560, -1536, "Y", "H2"), (4096, -3584, "X", "H2"), (10240, -4096, "Y", "H3")]
+
+
 def build():
     random.seed(7)
     if unreal.EditorAssetLibrary.does_asset_exist(DST):
@@ -229,7 +261,15 @@ def build():
     cube = next(x for x in meshes if x[0].get_name() == "Cube")
     frame = next(x for x in meshes if x[0].get_name() == "SM_Door_Center_02")
 
+    painted = {}
+    for x in meshes:
+        for mt in x[1]:
+            if mt:
+                painted[mt.get_name()] = mt
+
     def give(wing, m, mats, t, sh, name):
+        if wing in PAINT:
+            mats = tuple(painted.get(PAINT[wing].get(mt.get_name(), ""), mt) if mt else mt for mt in mats)
         s = t.scale3d
         neg = s.x * s.y * s.z < 0
         ok = solid(name, t, m)
@@ -268,7 +308,6 @@ def build():
     piece(wall, 3584, 1280, 0)                                    # D: opening of the old side room
     piece(wall, 6912, 1024, 90)                                   # E: opening of the old green hall
     piece(wall, 6912, 512, 90), piece(wall, 6912, 0, 90)          # E: doors into nowhere -> walls behind the frames
-    piece(wall, 7424, 0, 90)                                      # E: old store room
     piece(wall, 6912, -512, 90)
     black = [c for c in meshes if c[0].get_name() == "Cube" and c[2].scale3d.x > 50]
     blk = black[0] if black else cube
@@ -277,12 +316,123 @@ def build():
         cx, cy, sx, sy = (x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) / 100.0, (y1 - y0) / 100.0
         give("J", cube[0], floor_mats, T(V(cx, cy, -40), R(0, 0, 0), V(sx, sy, 0.8)), True, "Cube")
         give("J", blk[0], blk[1], T(V(cx, cy, 480), R(0, 0, 0), V(sx, sy, 0.6)), True, "Cube")
-    for x0, y0, x1, y1 in ((2280, 1812, 7460, 1840), (2280, 1236, 6880, 1262), (7440, -760, 7468, 1840), (6868, -760, 6896, 1262),
+    for x0, y0, x1, y1 in ((2280, 1812, 7460, 1840), (2280, 1236, 6880, 1262), (7440, -760, 7468, -300), (7440, 1812, 7468, 1840), (6868, -760, 6896, 1262),
                            (8416, -4864, 8436, -3740), (8972, -4864, 8992, -3740),
+                           (-440, -1508, 2280, -1454), (2840, -1508, 4965, -1454), (4683, -6628, 9960, -6574), (8963, -5624, 9960, -5570),
                            (4763, -594, 6880, -540), (7460, -594, 10165, -540),
                            (7396, -3744, 8440, -3723), (8968, -3744, 8990, -3723)):
         give("J", blk[0], blk[1], T(V((x0 + x1) / 2.0, (y0 + y1) / 2.0, 200), R(0, 0, 0), V((x1 - x0) / 100.0, (y1 - y0) / 100.0, 5.4)), True, "Cube")
     piece(ceil, 8704, -3776, 0, z=ceil[2].translation.z, scale=V(1, 0.27, 1))
+
+    # ---- halls
+    ctr = []
+    for m, mats, t, sh, owner in meshes:
+        b = m.get_bounding_box()
+        lo = [t.transform_location(V(x, y, z)) for x in (b.min.x, b.max.x) for y in (b.min.y, b.max.y) for z in (b.min.z, b.max.z)]
+        c = t.transform_location((b.min + b.max) * 0.5)
+        ctr.append((c.x, c.y, min(q.z for q in lo), max(q.z for q in lo)))
+    STRUCT = ("SM_Wall_Center", "SM_Wall_Quarter", "SM_Door", "SM_DoubleDoor", "SM_Window", "SM_Pillar", "Cube", "SM_Water")
+    ROWS = {"blue": ([(x, -1024) for x in (7680, 8192, 8704, 9216, 9728, 5120)], 0),
+            "green": ([(x, -3584) for x in (7680, 8192, 8704, 9216, 9728)] + [(9216, -2048)], 0),
+            "yellow": ([(10240, y) for y in (-1536, -2048, -2560, -3072)], 90)}
+    WALLS = [5120, 7680, 8192, 8704, 9728]
+    WINS = [9216, 6656]
+    extra_d, extra_l = [], []
+
+    def module(wing, src, dst, yaw, drop):
+        """floor, ceiling and what lies in the middle of one 5 m corridor module, turned about its centre"""
+        tr = compose(shift(-src[0], -src[1]), T(V(dst[0], dst[1], 0), R(0, 0, yaw), V(1, 1, 1)))
+        for (m, mats, t, sh, owner), (cx, cy, z0, z1) in zip(meshes, ctr):
+            dx, dy = abs(cx - src[0]), abs(cy - src[1])
+            if dx > 256 or dy > 256:
+                continue
+            name = m.get_name()
+            if name.startswith(STRUCT) or "Shelf" in name:
+                continue
+            flat = z0 > 300 or z1 < 45
+            if not flat and (dx > 175 or dy > 175):
+                continue            # hangs on a wall that is not there
+            if not flat and any(k in name for k in ("Container_", "Toolbox", "Bracket", "Electric", "Vent", "Fan")):
+                continue
+            if any(k in name for k in ("Debris", "Plank", "Chair", "Rubble", "Tile_0")) and random.random() < drop:
+                continue
+            give(wing, m, mats, compose(t, tr), sh, name)
+        for d in decals:
+            l = d[4].translation
+            if abs(l.x - src[0]) <= 256 and abs(l.y - src[1]) <= 256 and abs(ML.get_forward_vector(d[4].rotation.rotator()).z) > 0.7:
+                extra_d.append((wing, d, compose(d[4], tr)))
+        for g in lights:
+            l = g[2].translation
+            if abs(l.x - src[0]) <= 256 and abs(l.y - src[1]) <= 170 and l.z > 200:
+                extra_l.append((wing, g, compose(g[2], tr)))
+
+    def edge(wing, sx, x, y, yaw):
+        """one 5 m piece of the blue hallway's south side: wall, pillars, pipes, windows with their light"""
+        tr = compose(shift(-sx, 768), T(V(x, y, 0), R(0, 0, yaw), V(1, 1, 1)))
+        for (m, mats, t, sh, owner), (cx, cy, z0, z1) in zip(meshes, ctr):
+            if abs(cx - sx) <= 262 and -870 <= cy <= -690 and not (m.get_name() == "Cube" and abs(t.scale3d.x) > 12):
+                give(wing, m, mats, compose(t, tr), sh, m.get_name())
+        for d in decals:
+            l = d[4].translation
+            if abs(l.x - sx) <= 256 and -800 <= l.y <= -700 and abs(ML.get_forward_vector(d[4].rotation.rotator()).z) < 0.5:
+                extra_d.append((wing, d, compose(d[4], tr)))
+        for g in lights:
+            l = g[2].translation
+            if abs(l.x - sx) <= 256 and l.y > -800:
+                extra_l.append((wing, g, compose(g[2], tr)))
+
+    def black_box(wing, x0, y0, x1, y1, z=200, h=5.4):
+        give(wing, blk[0], blk[1], T(V((x0 + x1) / 2.0, (y0 + y1) / 2.0, z), R(0, 0, 0), V((x1 - x0) / 100.0, (y1 - y0) / 100.0, h)), True, "Cube")
+
+    def slabs(wing, x0, y0, x1, y1):
+        give(wing, cube[0], floor_mats, T(V((x0 + x1) / 2.0, (y0 + y1) / 2.0, -40), R(0, 0, 0), V((x1 - x0) / 100.0, (y1 - y0) / 100.0, 0.8)), True, "Cube")
+        black_box(wing, x0, y0, x1, y1, 480, 0.6)
+
+    pillar = next(x for x in meshes if x[0].get_name() == "SM_Pillar_01")
+    dbl = next(x for x in meshes if x[0].get_name() == "SM_DoubleDoor_Center_02")
+    for wing, x0, y0, x1, y1, doors, shared in HALLS:
+        nx, ny = (x1 - x0) // 512, (y1 - y0) // 512
+        slabs(wing, x0 - 40, y0 - 40, x1 + 40, y1 + 40)
+        kinds = {"H1": ["blue", "yellow", "blue", "green", "yellow"], "H2": ["green", "blue", "green", "yellow"], "H3": ["yellow", "blue", "blue", "green", "blue"]}[wing]
+        for j in range(ny):
+            srcs, turn90 = ROWS[kinds[j % len(kinds)]]
+            flip = 180 if j % 2 else 0
+            off = random.randrange(len(srcs))
+            for i in range(nx):
+                k = (off + (nx - 1 - i if flip else i)) % len(srcs)
+                module(wing, srcs[k], (x0 + 256 + 512 * i, y0 + 256 + 512 * j), flip - turn90, 0.35)
+        for i in range(2, nx, 2):
+            for j in range(2, ny, 2) if ny > 4 else (2,):
+                give(wing, pillar[0], pillar[1], T(V(x0 + 512 * i, y0 + 512 * j, 0), R(0, 0, 0), V(1.7, 1.7, 1)), True, "SM_Pillar_01")
+        sides = [("S", x0 + 256 + 512 * i, None) for i in range(nx)] + [("N", x0 + 256 + 512 * i, None) for i in range(nx)] + [("E", None, y0 + 256 + 512 * j) for j in range(ny)] + [("W", None, y0 + 256 + 512 * j) for j in range(ny)]
+        for n, (sd, x, y) in enumerate(sides):
+            c = x if x is not None else y
+            px, py, yaw = {"S": (x, y1, 0), "N": (x, y0, 180), "E": (x1, y, -90), "W": (x0, y, 90)}[sd]
+            if (sd, c) in shared:
+                continue
+            if (sd, c) in doors:
+                if not (sd == "W"):          # west doors are the neighbour's own frames
+                    give(wing, dbl[0], dbl[1], T(V(px, py, 0), R(0, 0, yaw), V(1, 1, 1)), True, dbl[0].get_name())
+                continue
+            edge(wing, WINS[n % 2] if n % 3 == 1 else WALLS[(n * 3) % len(WALLS)], px, py, yaw)
+            ox, oy = {"S": (0, 75), "N": (0, -75), "E": (75, 0), "W": (-75, 0)}[sd]
+            hx, hy = (262, 6) if sd in "SN" else (6, 262)
+            black_box(wing, px + ox - hx, py + oy - hy, px + ox + hx, py + oy + hy)
+    for cx, cy, axis, wing in PASSAGES:
+        slabs(wing, cx - 300, cy - 300, cx + 300, cy + 300)
+        module(wing, (10240, -2048) if axis == "Y" else (8192, -1024), (cx, cy), 0, 0.5)
+        for sg in (-1, 1):
+            if axis == "Y":
+                give(wing, wall[0], wall[1], T(V(cx + sg * 256, cy, 0), R(0, 0, 90), V(1, 1, 1)), True, "SM_Wall_Center_01")
+                black_box(wing, cx + sg * 290 - 8, cy - 262, cx + sg * 290 + 8, cy + 262)
+            else:
+                give(wing, wall[0], wall[1], T(V(cx, cy + sg * 256, 0), R(0, 0, 0), V(1, 1, 1)), True, "SM_Wall_Center_01")
+                black_box(wing, cx - 262, cy + sg * 290 - 8, cx + 262, cy + sg * 290 + 8)
+    piece(frame, 2560, -1280, 0)                                  # B's south door
+    piece(dbl, 4352, -3584, 90)                                   # C's far room
+    piece(dbl, 10240, -3840, 0)                                   # A's far room
+    piece(wall, 7424, 1024, 90)                                   # E: its window on the shared wall
+    log("halls: %d decals %d lights" % (len(extra_d), len(extra_l)))
 
     # ---- instanced meshes
     n = 0
@@ -355,6 +505,30 @@ def build():
             if wing == "A":
                 log("light %s %s src %s -> %s %s" % (lab, d.get("intensity_units"), d.get("intensity"), c.get_editor_property("intensity_units"), c.get_editor_property("intensity")))
             nl += 1
+    for wing, (mat, size, order, fade, t, lab), w in extra_d:
+        if not mat or random.random() < 0.25:
+            continue
+        a = eas.spawn_actor_from_class(unreal.DecalActor, w.translation, w.rotation.rotator())
+        a.set_actor_transform(w, False, True)
+        a.set_folder_path("Decals/" + wing)
+        c = a.get_component_by_class(unreal.DecalComponent)
+        c.set_decal_material(mat)
+        c.set_editor_property("decal_size", size)
+        c.set_editor_property("sort_order", order)
+        c.set_editor_property("fade_screen_size", max(fade, 0.012))
+        nd += 1
+    for n, (wing, (cls, d, t, lab), w) in enumerate(extra_l):
+        a = eas.spawn_actor_from_class(cls, w.translation, w.rotation.rotator())
+        a.set_actor_transform(w, False, True)
+        a.set_actor_label("L_%s_%d_%s" % (wing, n, lab))
+        a.set_folder_path("Lights/" + wing)
+        c = a.get_component_by_class(unreal.LightComponent)
+        put(c, d)
+        c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        c.set_editor_property("max_draw_distance", 4200.0)
+        c.set_editor_property("max_distance_fade_range", 900.0)
+        nl += 1
+    for wing, wt, win in WINGS:
         for lab, st, unb, prio, br, bw, o, e in volumes:
             if unb and wing != "A":
                 continue
@@ -379,8 +553,8 @@ def build():
 
     ps = eas.spawn_actor_from_class(unreal.PlayerStart, V(7950, -1030, 120), R(0, 0, 180))
     ps.set_actor_label("CB_PlayerStart")
-    nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), V(4900, -2250, 200), R(0, 0, 0))
-    nav.set_actor_scale3d(V(64, 44, 5))
+    nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), V(5650, -2300, 200), R(0, 0, 0))
+    nav.set_actor_scale3d(V(74, 50, 5))
     nav.set_actor_label("CB_NavBounds")
     les.save_current_level()
     log("saved %s, actors %d" % (DST, len(eas.get_all_level_actors())))
