@@ -154,7 +154,13 @@ void ACBGameMode::StartPlay()
 	}
 	EnsureAtmosphere();
 	SetupMode();
-	SpawnInteractables();
+	if (CBData::IsAuthored(GetWorld()))
+	{
+		// A29: crates and ammo should lie all over the place, not only where the start can see: wait for the nav mesh
+		FTimerHandle Later;
+		GetWorldTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(this, [this]() { SpawnInteractables(); }), 6.f, false);
+	}
+	else SpawnInteractables();
 	Announce(FString::Printf(TEXT("BODYCAM AKT\u0130F  //  %s  //  %s"), *ModeDef.Name.ToUpper(), *Diff.Name.ToUpper()), 4.5f);
 }
 
@@ -496,8 +502,32 @@ bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist,
 	const FVector Origin = From ? *From : HomeLocation;
 	if (CBData::IsAuthored(GetWorld()))
 	{
-		if (CBIndoorPoint(GetWorld(), Origin, MinDist * 0.5f, FMath::Max(1500.f, MaxDist), nullptr, Out)) return true;
-		Out = Origin;
+		if (CBIndoorPoint(GetWorld(), Origin, MinDist * 0.75f, FMath::Max(1500.f, MaxDist), nullptr, Out)) return true;
+		// A29: the nav mesh is still being built when a run starts; "Out = Origin" put the generator on top of the player.
+		// Free ground in plain view of the origin instead.
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBObjView), false);
+		if (const ACBCharacter* P = GetAnyLivingPlayer()) Q.AddIgnoredActor(P);
+		float BestD = 0.f;
+		const float Turn = FMath::FRandRange(0.f, 360.f);
+		for (int32 k = 0; k < 32; ++k)
+		{
+			const FVector Dir = FRotator(0.f, Turn + k * 360.f / 32.f, 0.f).Vector();
+			for (const float Eye : { 30.f, 160.f })
+			{
+				const FVector From = Origin + FVector(0.f, 0.f, Eye);
+				const float Want = FMath::FRandRange(MinDist, FMath::Max(MinDist + 50.f, FMath::Min(MaxDist, 3000.f)));
+				FHitResult Side, Down;
+				const bool bHit = GetWorld()->SweepSingleByChannel(Side, From, From + Dir * (Want + 120.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(35.f), Q);
+				const float D = bHit ? Side.Distance - 160.f : Want;
+				if (D < 280.f || D <= BestD) continue;
+				if (!GetWorld()->LineTraceSingleByChannel(Down, From + Dir * D, From + Dir * D - FVector(0.f, 0.f, 900.f), ECC_Visibility, Q) || Down.ImpactNormal.Z < 0.8f) continue;
+				BestD = D;
+				Out = Down.ImpactPoint;
+			}
+			if (BestD >= MinDist) break;
+		}
+		if (BestD > 0.f) return true;
+		Out = Origin + FVector(450.f, 0.f, 0.f);
 		return false;
 	}
 	for (int32 Attempt = 0; Attempt < 60; ++Attempt)
