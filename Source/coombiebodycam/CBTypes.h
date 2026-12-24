@@ -195,6 +195,11 @@ struct FCBMapInfo
 
 namespace CBData
 {
+	/** A28: level package of a map id ("city" -> /Game/CB/Maps/L_City; the scanned corridor lives in its own pack) */
+	COOMBIEBODYCAM_API FString MapPath(const FString& MapId);
+	/** A28: a map that is one closed building with its own authored lighting: no sun / weather, spawns come from the nav mesh */
+	COOMBIEBODYCAM_API bool IsIndoor(const UWorld* World);
+
 	COOMBIEBODYCAM_API FCBZombieStats GetZombieStats(ECBZombieKind Kind);
 	COOMBIEBODYCAM_API FString ZombieKindId(ECBZombieKind Kind);
 

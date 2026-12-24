@@ -1,4 +1,6 @@
 #include "CBTypes.h"
+#include "Engine/World.h"
+#include "Misc/PackageName.h"
 #include "CBWebData.h"
 
 namespace
@@ -117,6 +119,20 @@ namespace CBData
 	{
 		const int32 I = FMath::Clamp(static_cast<int32>(Kind), 0, CBWeb::Zombies().Num() - 1);
 		return CBWeb::Zombies()[I].Id;
+	}
+
+	FString MapPath(const FString& MapId)
+	{
+		FString Id = MapId.ToLower();
+		if (Id.IsEmpty()) Id = TEXT("city");
+		if (Id == TEXT("derelict")) return TEXT("/Game/DerelictCorridor/Maps/DerelictCorridor");
+		Id[0] = FChar::ToUpper(Id[0]);
+		return FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id);
+	}
+
+	bool IsIndoor(const UWorld* World)
+	{
+		return World && World->GetMapName().Contains(TEXT("DerelictCorridor"));
 	}
 
 	FCBZombieStats GetZombieStats(ECBZombieKind Kind)
@@ -308,6 +324,7 @@ namespace CBData
 			TArray<FCBMapInfo> R;
 			auto Add = [&R](const TCHAR* I, const TCHAR* N, const TCHAR* T) { FCBMapInfo M; M.Id = I; M.Name = N; M.Tagline = T; R.Add(M); };
 			Add(TEXT("city"), TEXT("\u00D6l\u00FC \u015Eehir"), TEXT("Gece \u00B7 Ya\u011Fmur"));
+			if (FPackageName::DoesPackageExist(MapPath(TEXT("derelict")))) Add(TEXT("derelict"), TEXT("Terk Edilmi\u015F Koridor"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Foto-ger\u00E7ek\u00E7i"));
 			Add(TEXT("hospital"), TEXT("Karantina Hastanesi"), TEXT("Sis \u00B7 Hafif ya\u011Fmur"));
 			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Gece \u00B7 Projekt\u00F6rler"));
 			Add(TEXT("harbor"), TEXT("Liman"), TEXT("Ya\u011Fmur \u00B7 Konteynerler"));

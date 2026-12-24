@@ -33,6 +33,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "HAL/IConsoleManager.h"
+#include "NavigationSystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -168,7 +169,7 @@ void ACBGameMode::EnsureAtmosphere()
 	}
 
 	const FString Pref = InferMapWeather();
-	ECBWeatherState StartWeather = ECBWeatherState::Cloudy;
+	ECBWeatherState StartWeather = CBData::IsIndoor(World) ? ECBWeatherState::Clear : ECBWeatherState::Cloudy;
 	if (Pref == TEXT("snow")) StartWeather = ECBWeatherState::Snow;
 	else if (Pref == TEXT("dust")) StartWeather = ECBWeatherState::Dust;
 	else if (Pref == TEXT("ash")) StartWeather = ECBWeatherState::Ash;
@@ -409,12 +410,47 @@ void ACBGameMode::TickDirector(float Dt)
 
 // ------------------------------------------------------------------ spawning
 
+/** A28: inside a closed building the "must see the sky" rule finds nothing: take reachable nav mesh points instead.
+ *  bHidden = the point must not be in the player's direct view. */
+static bool CBIndoorPoint(UWorld* World, const FVector& Origin, float MinD, float MaxD, const AActor* HideFrom, FVector& Out)
+{
+	UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+	if (!Nav) return false;
+	FVector Best = FVector::ZeroVector;
+	float BestD = -1.f;
+	for (int32 Try = 0; Try < 24; ++Try)
+	{
+		FNavLocation L;
+		if (!Nav->GetRandomReachablePointInRadius(Origin, MaxD, L)) continue;
+		const float D = FVector::Dist2D(L.Location, Origin);
+		bool bSeen = false;
+		if (HideFrom)
+		{
+			FHitResult Hit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(CBIndoorSee), false, HideFrom);
+			bSeen = !World->LineTraceSingleByChannel(Hit, HideFrom->GetActorLocation() + FVector(0.f, 0.f, 60.f), L.Location + FVector(0.f, 0.f, 90.f), ECC_Visibility, Q);
+		}
+		if (D >= MinD && !bSeen) { Out = L.Location; return true; }
+		const float Score = D - (bSeen ? 1500.f : 0.f); // nothing perfect in a short corridor: the farthest hidden one
+		if (Score > BestD && D > 350.f) { BestD = Score; Best = L.Location; }
+	}
+	if (Best.IsZero()) return false;
+	Out = Best;
+	return true;
+}
+
 bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) const
 {
 	const ACBCharacter* Player = GetAnyLivingPlayer();
 	if (!Player && !Near) return false;
 
 	const FVector Origin = Near ? *Near : Player->GetActorLocation();
+	if (CBData::IsIndoor(GetWorld()))
+	{
+		if (!CBIndoorPoint(GetWorld(), Origin, Near ? 300.f : 1200.f, Near ? 1400.f : 6000.f, Player, OutLocation)) return false;
+		OutLocation.Z += 100.f;
+		return true;
+	}
 	const FVector Facing = Player ? Player->GetActorForwardVector().GetSafeNormal2D() : FVector::ForwardVector;
 	const float MinD = Near ? 500.f : MinSpawnDistance;
 	const float MaxD = Near ? 1400.f : MaxSpawnDistance;
@@ -457,6 +493,12 @@ bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) cons
 bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist, const FVector* From) const
 {
 	const FVector Origin = From ? *From : HomeLocation;
+	if (CBData::IsIndoor(GetWorld()))
+	{
+		if (CBIndoorPoint(GetWorld(), Origin, MinDist * 0.5f, FMath::Max(1500.f, MaxDist), nullptr, Out)) return true;
+		Out = Origin;
+		return false;
+	}
 	for (int32 Attempt = 0; Attempt < 60; ++Attempt)
 	{
 		const float Angle = FMath::FRandRange(0.f, 2.f * PI);
@@ -775,10 +817,7 @@ void ACBGameMode::StartFromMenu()
 	}
 	if (!Profile) Profile = UCBProfile::Load();
 	Profile->Save();
-	FString Id = Profile->MapId.ToLower();
-	if (Id.IsEmpty()) Id = TEXT("city");
-	Id[0] = FChar::ToUpper(Id[0]);
-	const FString LevelPath = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id);
+	const FString LevelPath = CBData::MapPath(Profile->MapId);
 	UE_LOG(LogTemp, Log, TEXT("COOMBIE: StartFromMenu -> %s (mode=%s diff=%d)"), *LevelPath, *Profile->ModeId, Profile->Difficulty);
 	UGameplayStatics::OpenLevel(this, FName(*LevelPath), true,
 		FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *Profile->ModeId, Profile->Difficulty));
@@ -852,6 +891,7 @@ void ACBGameMode::ApplyRenderBudget()
 
 	UWorld* World = GetWorld();
 	if (!World) return;
+	if (!bMenu && CBData::IsIndoor(World)) return; // A28: authored lights, fog, windows and rubble "patches" stay as they are
 	for (TActorIterator<AExponentialHeightFog> It(World); It; ++It)
 	{
 		if (UExponentialHeightFogComponent* FC = It->GetComponent())
@@ -1023,10 +1063,8 @@ void ACBGameMode::TogglePause()
 
 void ACBGameMode::CBMap(const FString& MapId)
 {
-	FString Id = MapId.ToLower();
-	if (Id.IsEmpty()) return;
-	Id[0] = FChar::ToUpper(Id[0]);
-	UGameplayStatics::OpenLevel(this, FName(*FString::Printf(TEXT("/Game/CB/Maps/L_%s"), *Id)), true,
+	if (MapId.IsEmpty()) return;
+	UGameplayStatics::OpenLevel(this, FName(*CBData::MapPath(MapId)), true,
 		FString::Printf(TEXT("play=1?mode=%s?diff=%d"), *ModeDef.Id, static_cast<int32>(Difficulty)));
 }
 

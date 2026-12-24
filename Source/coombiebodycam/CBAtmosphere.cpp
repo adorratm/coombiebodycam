@@ -114,7 +114,7 @@ float ACBAtmosphere::GetDayFraction() const
 void ACBAtmosphere::BindScene()
 {
 	UWorld* World = GetWorld();
-	if (!World) return;
+	if (!World || CBData::IsIndoor(World)) return;
 
 	ADirectionalLight* Best = nullptr;
 	float BestI = -1.f;
@@ -202,6 +202,7 @@ FLinearColor ACBAtmosphere::LerpColor(const FLinearColor& A, const FLinearColor&
 
 void ACBAtmosphere::ApplyLighting(float Alpha)
 {
+	if (CBData::IsIndoor(GetWorld())) return; // A28: the building keeps its authored light
 	const float Hour = TimeOfDay;
 	// Elevation: +1 noon, 0 horizon, -1 midnight
 	const float Elev = FMath::Sin((Hour / 24.f - 0.25f) * 2.f * PI);
@@ -382,6 +383,7 @@ void ACBAtmosphere::RollWeather()
 
 ECBWeatherState ACBAtmosphere::PickWeather() const
 {
+	if (CBData::IsIndoor(GetWorld())) return ECBWeatherState::Clear;
 	const FString Pref = PreferredWeather.ToLower();
 	const float R = FMath::FRand();
 
