@@ -35,7 +35,9 @@ static float CBAdsPush(const ACBCharacter* C, float SightAheadCm, float Aim, flo
 	static TMap<TWeakObjectPtr<const ACBCharacter>, float> Push;
 	float& P = Push.FindOrAdd(C, 0.f);
 	const float Want = FMath::Clamp(CVarAdsRelief.GetValueOnGameThread() - SightAheadCm, 0.f, 45.f);
-	P = FMath::FInterpTo(P, Aim > 0.01f ? Want : 0.f, FMath::Max(Dt, 0.001f), 9.f);
+	// A28: during the raise the push follows the gun at once (it used to arrive late: the gun jumped at the face and then
+	// slid away again); smoothed only once the sights are up, where it would otherwise swallow the recoil.
+	P = Aim < 0.97f ? Want : FMath::FInterpTo(P, Want, FMath::Max(Dt, 0.001f), 9.f);
 	return P * Aim;
 }
 // no new grab until this time (after every grab, escaped or not) - keeps the latch rare
@@ -832,7 +834,8 @@ void ACBCharacter::ApplyWeaponMesh()
 		WeaponMesh->SetRelativeScale3D(FVector(S));
 		WeaponMesh->SetRelativeRotation(Align);
 		WeaponMesh->SetRelativeLocation(GripShift * S);
-		const FVector MuzzleLocal((Model->Muzzle.Z - Model->GripZ) * 100.f * S + 2.f, 0.f, Model->Muzzle.Y * 100.f * S);
+		const float LineY = CBWeaponModels::CentreLineFor(Model->File) * S; // A28: barrel and sights, not the model origin
+		const FVector MuzzleLocal((Model->Muzzle.Z - Model->GripZ) * 100.f * S + 2.f, LineY, Model->Muzzle.Y * 100.f * S);
 		Muzzle->SetRelativeLocation(MuzzleLocal);
 		Flashlight->SetRelativeLocation(FVector(MuzzleLocal.X + 2.f, 3.f, MuzzleLocal.Z - 4.f));
 		CBWeaponModels::PolishMesh(WeaponMesh, Model, Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee);
@@ -849,13 +852,13 @@ void ACBCharacter::ApplyWeaponMesh()
 		}
 		// iron sight / optic top above the weapon root -> ADS puts it on the eye line
 		AdsSightHeight = (B.Max.Z + GripShift.Z) * S;
-		GAdsSightLocal.FindOrAdd(this) = FVector(8.f, GripShift.Y * S, AdsSightHeight);
+		GAdsSightLocal.FindOrAdd(this) = FVector(8.f, GripShift.Y * S + LineY, AdsSightHeight);
 		// real models: the eye goes through the optic / rear-sight centre, not over the top of the housing
 		FVector2D Sight;
 		if (CBWeaponModels::SightFor(Model->File, Sight))
 		{
 			AdsSightHeight = (Sight.Y * 100.f + GripShift.Z) * S;
-			GAdsSightLocal.FindOrAdd(this) = FVector(Sight.X * 100.f * S + GripShift.X * S, GripShift.Y * S, AdsSightHeight);
+			GAdsSightLocal.FindOrAdd(this) = FVector(Sight.X * 100.f * S + GripShift.X * S, GripShift.Y * S + LineY, AdsSightHeight);
 		}
 	}
 	else if (GunMesh)

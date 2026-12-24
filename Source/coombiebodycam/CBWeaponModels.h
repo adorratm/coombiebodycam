@@ -26,6 +26,8 @@ namespace CBWeaponModels
 	COOMBIEBODYCAM_API const FCBGunModel* Find(const FString& Variant, bool bMelee, int32 ArchetypeIndex);
 	/** eye point of a real model: X = metres forward of the grip origin, Y = metres up (optic / rear-sight centre) */
 	COOMBIEBODYCAM_API bool SightFor(const TCHAR* File, FVector2D& Out);
+	/** A28: cm the barrel / sight line sits right (+) of the model origin; many models are centred on their charging handle instead */
+	COOMBIEBODYCAM_API float CentreLineFor(const TCHAR* File);
 	/** /Game/CB/Weapons/<file> imported by cb_build_world.py */
 	COOMBIEBODYCAM_API UStaticMesh* LoadMesh(const TCHAR* File);
 	/** /Game/CB/Weapons/Parts/<File><Suffix> ("_body" / "_mag" from cb_split_weapon_mags.py), null if not imported. */

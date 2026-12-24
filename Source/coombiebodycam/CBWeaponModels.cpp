@@ -76,6 +76,38 @@ namespace CBWeaponModels
 		return nullptr;
 	}
 
+	float CentreLineFor(const TCHAR* File)
+	{
+		// measured on the glbs: x of the barrel / sights in cm. glTF +x is the gun's left, so it is negated for Unreal's +Y = right
+		struct FLine { const TCHAR* File; float X; };
+		static const FLine Lines[] = {
+			{ TEXT("sfw_smg_mp5"), -0.13f },
+			{ TEXT("sfw_smg_mp7"), 1.54f },
+			{ TEXT("sfw_rpk"), 0.47f },
+			{ TEXT("sfw_pkm"), 1.36f },
+			{ TEXT("sfw_deagle"), -0.17f },
+			{ TEXT("sfw_usp"), -0.16f },
+			{ TEXT("sfw_m1911"), -0.06f },
+			{ TEXT("sfw_krinkov"), -0.39f },
+			{ TEXT("sfw_scar"), -0.26f },
+			{ TEXT("sfw_g36c"), 0.23f },
+			{ TEXT("sfw_aug"), -0.84f },
+			{ TEXT("sfw_m14"), 0.27f },
+			{ TEXT("sfw_ump"), 0.60f },
+			{ TEXT("sfw_thompson"), 0.34f },
+			{ TEXT("sfw_spas12"), 0.64f },
+			{ TEXT("sfw_saiga12"), 1.23f },
+			{ TEXT("sfw_awm"), 1.98f },
+			{ TEXT("sfw_railgun"), 2.07f },
+			{ TEXT("sfw_vector"), -0.58f },
+			{ TEXT("sfw_barrett"), 1.80f },
+			{ TEXT("sfw_shotgun_870"), -0.10f },
+			{ TEXT("sfw_shotgun_m4super"), 0.84f },
+		};
+		for (const FLine& L : Lines) if (FCString::Stricmp(L.File, File) == 0) return -L.X;
+		return 0.f;
+	}
+
 	bool SightFor(const TCHAR* File, FVector2D& Out)
 	{
 		// measured on the normalised glbs (SourceArt/Weapons/sfw_*.glb): metres from the grip origin
@@ -102,7 +134,7 @@ namespace CBWeaponModels
 			{ TEXT("sfw_m14"), 0.065f, 0.075f },
 			{ TEXT("sfw_g3"), -0.100f, 0.163f },               // scope
 			{ TEXT("sfw_ump"), 0.030f, 0.095f },              // red-dot
-			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
+			{ TEXT("sfw_thompson"), -0.115f, 0.098f },        // rear aperture
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
 			{ TEXT("sfw_uzi"), -0.170f, 0.110f },
 			{ TEXT("sfw_double_barrel"), 0.100f, 0.070f },     // rib + bead
