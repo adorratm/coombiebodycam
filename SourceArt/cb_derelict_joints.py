@@ -1,4 +1,4 @@
-"""A28: can a body (radius 40, 1.9 m) pass every joint of the larger corridor? Editor world. -> Saved/cb_joints.txt"""
+"""A28: can a body (radius 36, up to 2 m, over 60 cm rubble) pass every joint of the larger corridor? Editor world. -> Saved/cb_joints.txt"""
 import os
 import unreal
 P = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -8,9 +8,9 @@ o = [w.get_name()]
 for n, (x, y, dx, dy) in J.items():
     ok, why = [], {}
     for off in range(-180, 181, 20):
-        a = unreal.Vector(x - dx * 230 + dy * off, y - dy * 230 + dx * off, 150)
-        b = unreal.Vector(x + dx * 230 + dy * off, y + dy * 230 + dx * off, 150)
-        h = unreal.SystemLibrary.capsule_trace_single_by_profile(w, a, b, 40, 90, "Pawn", False, [], unreal.DrawDebugTrace.NONE, True)
+        a = unreal.Vector(x - dx * 230 + dy * off, y - dy * 230 + dx * off, 130)
+        b = unreal.Vector(x + dx * 230 + dy * off, y + dy * 230 + dx * off, 130)
+        h = unreal.SystemLibrary.capsule_trace_single_by_profile(w, a, b, 36, 70, "Pawn", False, [], unreal.DrawDebugTrace.NONE, True)
         t = h.to_tuple() if h else None
         if t and t[0]:
             c = t[10]

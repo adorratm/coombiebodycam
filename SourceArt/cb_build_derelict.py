@@ -71,12 +71,14 @@ SKIP = {
     "B": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),             # A's frame stands there
           (7424, -3584, 140, DOORLEAF), (7406, -3545, 60, ("Cube",))],         # door to D open
     "C": [(7424, -3584, 200, FRAME), (7406, -3545, 60, ("Cube",)),
+          (6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage")),  # the passage itself is cleared
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],  # end of the side room open (to F)
     "D": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),
           (10257, -1253, 60, ("Cube",))],
     "E": [(10240, -3328, 200, FRAME),
           (10240, -3130, 270, ("Shelf", "Plank", "Rubble_Pile", "Pile_Rubble", "Pallet", "Beam", "Chair", "Cabinet"))],  # a rack had fallen across the door
-    "F": [(6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],
+    "F": [(6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage")),
+          (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],
 }
 # black outer shells are one 54 m box in the sample: they would stand in the new passages
 BIGSHELL_CUT = {"D": True, "E": False}
