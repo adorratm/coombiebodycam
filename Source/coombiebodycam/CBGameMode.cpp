@@ -138,7 +138,7 @@ static void CBEnsureNav(ACBGameMode* GM, int32 Try)
 	GM->GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(GM, [GM, Try]()
 	{
 		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GM->GetWorld());
-		const ACBCharacter* P = GM->GetPlayer();
+		const APawn* P = UGameplayStatics::GetPlayerPawn(GM, 0);
 		if (!Nav || !P) { if (Try < 8) CBEnsureNav(GM, Try + 1); return; }
 		FNavLocation L;
 		const bool bOk = Nav->GetRandomReachablePointInRadius(P->GetActorLocation(), 3000.f, L);
