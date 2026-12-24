@@ -1,4 +1,5 @@
 #include "CBFx.h"
+#include "CBTypes.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -94,7 +95,7 @@ void ACBFx::Setup(ECBFxShape InShape, float InStart, float InEnd, float InHeight
 	{
 		Light->SetVisibility(true);
 		Light->SetLightColor(Color);
-		Light->SetIntensity(BaseLight);
+		Light->SetIntensity(BaseLight * CBData::LightGain(GetWorld()));
 		Light->SetAttenuationRadius(FMath::Max(400.f, EndRadius * 3.f));
 	}
 	ApplyScale(StartRadius);
@@ -139,7 +140,7 @@ void ACBFx::Tick(float DeltaSeconds)
 	// fade out over the last 40% of life
 	const float Fade = T < 0.6f ? 1.f : 1.f - (T - 0.6f) / 0.4f;
 	if (MID) MID->SetScalarParameterValue(TEXT("Opacity"), Fade);
-	if (BaseLight > 0.f) Light->SetIntensity(BaseLight * Fade);
+	if (BaseLight > 0.f) Light->SetIntensity(BaseLight * Fade * CBData::LightGain(GetWorld()));
 
 	if (Age >= Duration)
 	{

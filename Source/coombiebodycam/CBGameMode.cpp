@@ -201,6 +201,7 @@ void ACBGameMode::EnsureAtmosphere()
 
 FString ACBGameMode::InferMapWeather() const
 {
+	if (CBData::IsIndoor(GetWorld())) return TEXT("none");
 	for (TActorIterator<ACBWeather> It(GetWorld()); It; ++It)
 	{
 		if (!It->Kind.IsEmpty() && It->Kind.ToLower() != TEXT("none")) return It->Kind.ToLower();

@@ -116,17 +116,17 @@ namespace CBWeaponModels
 			{ TEXT("sfw_pistol_m9"), 0.000f, 0.087f },        // rear notch
 			{ TEXT("sfw_smg_mp5"), -0.020f, 0.135f },         // drum diopter
 			{ TEXT("sfw_smg_mp7"), -0.150f, 0.155f },         // flip-up rear sight
-			{ TEXT("sfw_rpk"), 0.185f, 0.078f },              // AK tangent rear notch
-			{ TEXT("sfw_pkm"), 0.240f, 0.080f },
+			{ TEXT("sfw_rpk"), 0.185f, 0.090f },              // AK tangent rear notch
+			{ TEXT("sfw_pkm"), 0.070f, 0.104f },
 			{ TEXT("sfw_minigun"), 0.110f, 0.030f },          // over the receiver (no sights)
-			{ TEXT("sfw_deagle"), -0.020f, 0.053f },
+			{ TEXT("sfw_deagle"), -0.020f, 0.059f },
 			{ TEXT("sfw_p90"), -0.090f, 0.095f },             // reflex sight
-			{ TEXT("sfw_magnum"), 0.010f, 0.056f },
+			{ TEXT("sfw_magnum"), 0.010f, 0.058f },
 			{ TEXT("sfw_usp"), -0.020f, 0.048f },
 			{ TEXT("sfw_m1911"), -0.015f, 0.038f },
-			{ TEXT("sfw_flare"), 0.025f, 0.045f },
+			{ TEXT("sfw_flare"), 0.025f, 0.063f },
 			{ TEXT("sfw_nailgun"), -0.070f, 0.070f },
-			{ TEXT("sfw_hk416"), 0.025f, 0.090f },
+			{ TEXT("sfw_hk416"), 0.025f, 0.107f },
 			{ TEXT("sfw_krinkov"), 0.188f, 0.085f },
 			{ TEXT("sfw_scar"), -0.015f, 0.133f },
 			{ TEXT("sfw_g36c"), 0.065f, 0.120f },             // carry-handle sight
@@ -136,19 +136,19 @@ namespace CBWeaponModels
 			{ TEXT("sfw_ump"), 0.030f, 0.107f },              // red-dot
 			{ TEXT("sfw_thompson"), -0.115f, 0.098f },        // rear aperture
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
-			{ TEXT("sfw_uzi"), -0.170f, 0.110f },
+			{ TEXT("sfw_uzi"), -0.170f, 0.141f },
 			{ TEXT("sfw_double_barrel"), 0.100f, 0.070f },     // rib + bead
-			{ TEXT("sfw_spas12"), 0.270f, 0.075f },
+			{ TEXT("sfw_spas12"), 0.270f, 0.088f },
 			{ TEXT("sfw_saiga12"), 0.095f, 0.098f },
 			{ TEXT("sfw_aa12"), -0.030f, 0.160f },             // red-dot
 			{ TEXT("sfw_m79"), 0.245f, 0.070f },
 			{ TEXT("sfw_awm"), -0.050f, 0.115f },              // scope
 			{ TEXT("sfw_railgun"), 0.100f, 0.118f },
-			{ TEXT("sfw_m60"), 0.140f, 0.120f },
+			{ TEXT("sfw_m60"), 0.140f, 0.130f },
 			{ TEXT("sfw_m32"), 0.130f, 0.125f },              // red-dot
 			{ TEXT("sfw_vector"), 0.040f, 0.065f },           // red-dot
 			{ TEXT("sfw_mac10"), -0.010f, 0.060f },
-			{ TEXT("sfw_barrett"), -0.015f, 0.123f },         // iron sights (no scope on this model)
+			{ TEXT("sfw_barrett"), -0.015f, 0.133f },         // iron sights (no scope on this model)
 			{ TEXT("sfw_rifle_ak"), 0.170f, 0.114f },         // iron sights: rear notch -> front post tip (optic removed)
 			{ TEXT("sfw_lmg_m249"), -0.060f, 0.155f },        // scope eyepiece axis
 			{ TEXT("sfw_shotgun_870"), 0.150f, 0.090f },      // rib / bead line

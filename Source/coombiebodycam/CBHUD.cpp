@@ -146,7 +146,7 @@ void ACBHUD::DrawHUD()
 	{
 		const int32 H = FMath::FloorToInt(GM->GetTimeOfDay());
 		const int32 M = FMath::FloorToInt(FMath::Fmod(GM->GetTimeOfDay(), 1.f) * 60.f);
-		DrawRightAligned(FString::Printf(TEXT("%02d:%02d  //  %s"), H, M, *GM->GetWeatherLabel()), Right, Y, White, Medium, UI);
+		DrawRightAligned(FString::Printf(TEXT("%02d:%02d  //  %s"), H, M, CBData::IsIndoor(GetWorld()) ? TEXT("KAPALI ALAN") : *GM->GetWeatherLabel()), Right, Y, White, Medium, UI);
 	}
 	else
 	{

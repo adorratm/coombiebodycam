@@ -135,6 +135,8 @@ namespace CBData
 		return World && World->GetMapName().Contains(TEXT("DerelictCorridor"));
 	}
 
+	float LightGain(const UWorld* World) { return IsIndoor(World) ? 18.f : 1.f; }
+
 	FCBZombieStats GetZombieStats(ECBZombieKind Kind)
 	{
 		const int32 I = FMath::Clamp(static_cast<int32>(Kind), 0, CBWeb::Zombies().Num() - 1);

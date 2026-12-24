@@ -1,4 +1,5 @@
 #include "CBPropActor.h"
+#include "CBTypes.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/PointLightComponent.h"
@@ -207,7 +208,7 @@ void ACBPropActor::AddSpot(const FVector& LocalPos, const FRotator& LocalRot, fl
 	Spot->SetWorldLocation(GetActorLocation() + LocalPos);
 	Spot->SetWorldRotation(GetActorRotation() + LocalRot);
 	Spot->SetIntensityUnits(ELightUnits::Candelas);
-	Spot->SetIntensity(Candelas);
+	Spot->SetIntensity(Candelas * CBData::LightGain(GetWorld()));
 	Spot->SetOuterConeAngle(OuterAngle);
 	Spot->SetInnerConeAngle(OuterAngle * 0.6f);
 	Spot->SetAttenuationRadius(Radius);
@@ -223,7 +224,7 @@ void ACBPropActor::AddGlow(const FVector& LocalPos, float Candelas, float Radius
 	Glow->RegisterComponent();
 	Glow->SetWorldLocation(GetActorLocation() + GetActorRotation().RotateVector(LocalPos));
 	Glow->SetIntensityUnits(ELightUnits::Candelas);
-	Glow->SetIntensity(Candelas);
+	Glow->SetIntensity(Candelas * CBData::LightGain(GetWorld()));
 	Glow->SetAttenuationRadius(Radius);
 	Glow->SetLightColor(Color);
 	Glow->SetCastShadows(false);

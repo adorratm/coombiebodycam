@@ -390,6 +390,16 @@ void ACBCharacter::ApplyMapExposure()
 	// A12.2: night maps used to lock EV to a tiny bright band so the eye could never open — pitch black.
 	// Keep a night-ish ceiling so moonlight does not blow out to flat day, but allow the eye to open into
 	// shadows (silhouettes / street lamps readable without the flashlight).
+	if (CBData::IsIndoor(GetWorld()))
+	{
+		// A28: authored for EV 8-12; our night range burned every lit wall to white. One and a half stops more shadow for play.
+		FPostProcessSettings& PI_ = Camera->PostProcessSettings;
+		PI_.AutoExposureMinBrightness = 6.5f;
+		PI_.AutoExposureMaxBrightness = 12.f;
+		PI_.AutoExposureBias = 0.4f;
+		if (MuzzleFlash) MuzzleFlash->SetIntensity(120.f * CBData::LightGain(GetWorld()));
+		return;
+	}
 	float Sun = -1.f;
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
@@ -2561,7 +2571,7 @@ void ACBCharacter::Tick(float DeltaSeconds)
 		const FVector LampAt = Flashlight->GetComponentLocation();
 		const bool bNear = GetWorld()->SweepSingleByChannel(LampHit, LampAt, LampAt + Flashlight->GetForwardVector() * 900.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(18.f), LampQ);
 		const float LampDist = bNear ? LampHit.Distance : 900.f;
-		const float LampWant = 150.f * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.75f), 0.01f, 1.f);
+		const float LampWant = 150.f * CBData::LightGain(GetWorld()) * FMath::Clamp(FMath::Pow(LampDist / 900.f, 1.75f), 0.01f, 1.f);
 		Flashlight->SetIntensity(FMath::FInterpTo(Flashlight->Intensity, LampWant, DeltaSeconds, 7.f));
 	}
 
@@ -4038,7 +4048,7 @@ void ACBCharacter::UpdateKit(float Dt)
 {
 	if (!FPKit) return;
 	if (bKitActive && (CVarKitOn.GetValueOnGameThread() == 0)) { RefreshKit(); }
-	if (!bKitActive) { if (ViewLight) ViewLight->SetIntensity(CVarViewLight.GetValueOnGameThread()); if (FPKit->IsVisible()) FPKit->SetVisibility(false); return; }
+	if (!bKitActive) { if (ViewLight) ViewLight->SetIntensity(CVarViewLight.GetValueOnGameThread() * CBData::LightGain(GetWorld())); if (FPKit->IsVisible()) FPKit->SetVisibility(false); return; }
 	const bool bShow = !bDead && !bLobbyDormant && SwitchAlpha < 0.6f;
 	if (FPKit->IsVisible() != bShow) FPKit->SetVisibility(bShow);
 	if (WeaponMesh && WeaponMesh->IsVisible() != (bKitOwnGun && bShow)) WeaponMesh->SetVisibility(bKitOwnGun && bShow);
@@ -4052,7 +4062,7 @@ void ACBCharacter::UpdateKit(float Dt)
 	if (FPArms && FPArms->IsVisible()) FPArms->SetVisibility(false);
 	if (FPProp && FPProp->IsVisible()) FPProp->SetVisibility(false);
 
-	if (ViewLight) ViewLight->SetIntensity(CVarViewLight.GetValueOnGameThread());
+	if (ViewLight) ViewLight->SetIntensity(CVarViewLight.GetValueOnGameThread() * CBData::LightGain(GetWorld()));
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (!bKitIdle && Now >= KitAnimUntil && !bReloading) KitPlay(TEXT("M4Idle"), 1.f, true);
 

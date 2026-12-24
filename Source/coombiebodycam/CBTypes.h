@@ -199,6 +199,8 @@ namespace CBData
 	COOMBIEBODYCAM_API FString MapPath(const FString& MapId);
 	/** A28: a map that is one closed building with its own authored lighting: no sun / weather, spawns come from the nav mesh */
 	COOMBIEBODYCAM_API bool IsIndoor(const UWorld* World);
+	/** A28: that building is lit in real units (EV 8-12); our lamps and flashes were set for EV -1..4 and would vanish in it */
+	COOMBIEBODYCAM_API float LightGain(const UWorld* World);
 
 	COOMBIEBODYCAM_API FCBZombieStats GetZombieStats(ECBZombieKind Kind);
 	COOMBIEBODYCAM_API FString ZombieKindId(ECBZombieKind Kind);

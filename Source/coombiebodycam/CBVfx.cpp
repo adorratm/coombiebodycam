@@ -1,4 +1,5 @@
 #include "CBVfx.h"
+#include "CBTypes.h"
 
 #include "CBAudio.h"
 
@@ -138,7 +139,7 @@ void ACBVfx::Flash(const UObject* Ctx, const FVector& Loc, const FLinearColor& C
 	L->SetWorldLocation(Loc);
 	L->SetLightColor(Color);
 	L->SetAttenuationRadius(Radius);
-	L->SetIntensity(Candelas);
+	L->SetIntensity(Candelas * CBData::LightGain(V->GetWorld()));
 	L->SetVisibility(true);
 	const float Now = V->GetWorld()->GetTimeSeconds();
 	V->LightState[i] = { Now, Now + Duration, Candelas };
@@ -892,6 +893,6 @@ void ACBVfx::Tick(float Dt)
 			LightState[i].End = 0.f;
 			continue;
 		}
-		Lights[i]->SetIntensity(S.Peak * FMath::Square(1.f - T));
+		Lights[i]->SetIntensity(S.Peak * CBData::LightGain(GetWorld()) * FMath::Square(1.f - T));
 	}
 }
