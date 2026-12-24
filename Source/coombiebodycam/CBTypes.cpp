@@ -322,7 +322,7 @@ namespace CBData
 
 	const TArray<FCBMapInfo>& Maps()
 	{
-		static const TArray<FCBMapInfo> L = [] {
+		static const TArray<FCBMapInfo> MapList = [] { // A28: renamed - Live Coding keeps the old static, so an added map never showed
 			TArray<FCBMapInfo> R;
 			auto Add = [&R](const TCHAR* I, const TCHAR* N, const TCHAR* T) { FCBMapInfo M; M.Id = I; M.Name = N; M.Tagline = T; R.Add(M); };
 			Add(TEXT("city"), TEXT("\u00D6l\u00FC \u015Eehir"), TEXT("Gece \u00B7 Ya\u011Fmur"));
@@ -348,7 +348,7 @@ namespace CBData
 			Add(TEXT("lunapark"), TEXT("Terk Edilmi\u015F Lunapark"), TEXT("Gece \u00B7 Renkli ampuller"));
 			return R;
 		}();
-		return L;
+		return MapList;
 	}
 
 	// ---------------------------------------------------------------- web spawnDirector.ts
