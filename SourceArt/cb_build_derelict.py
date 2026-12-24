@@ -97,7 +97,8 @@ def props(o, names):
     d = {}
     for n in names:
         try:
-            d[n] = o.get_editor_property(n)
+            v = o.get_editor_property(n)
+            d[n] = v.copy() if isinstance(v, unreal.StructBase) else v  # a struct points into the source map, gone after the switch
         except Exception:  # noqa
             pass
     return d
@@ -152,7 +153,7 @@ def read_source():
             single.append((unreal.ExponentialHeightFog, props(c, ["fog_density", "fog_height_falloff", "fog_inscattering_luminance", "fog_max_opacity", "start_distance", "volumetric_fog", "volumetric_fog_scattering_distribution", "volumetric_fog_albedo", "volumetric_fog_emissive", "volumetric_fog_extinction_scale", "volumetric_fog_distance", "sky_atmosphere_ambient_contribution_color_scale", "second_fog_data", "fog_cutoff_distance", "volumetric_fog_start_distance", "volumetric_fog_near_fade_in_distance", "volumetric_fog_static_lighting_scattering_intensity"]), a.get_actor_transform()))
             continue
         for c in a.get_components_by_class(unreal.DecalComponent):
-            decals.append((c.get_decal_material() if hasattr(c, "get_decal_material") else c.get_editor_property("decal_material"), c.get_editor_property("decal_size"), c.get_editor_property("sort_order"), c.get_editor_property("fade_screen_size"), c.get_world_transform(), lab))
+            decals.append((c.get_decal_material() if hasattr(c, "get_decal_material") else c.get_editor_property("decal_material"), c.get_editor_property("decal_size").copy(), c.get_editor_property("sort_order"), c.get_editor_property("fade_screen_size"), c.get_world_transform(), lab))
         for c in a.get_components_by_class(unreal.LightComponent):
             lights.append(({"RectLightComponent": unreal.RectLight, "SpotLightComponent": unreal.SpotLight}.get(c.get_class().get_name(), unreal.PointLight), props(c, LIGHT_PROPS), c.get_world_transform(), lab))
         for c in a.get_components_by_class(unreal.StaticMeshComponent):
@@ -367,7 +368,7 @@ def build():
         if cls is unreal.SkyLight:
             c.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
         put(c, d)
-        log("%s src %s -> %s" % (cls.__name__, {k: str(v)[:60] for k, v in d.items()}, {k: str(c.get_editor_property(k))[:60] for k in d}))
+        log("%s src %s -> %s" % (cls.__name__, {k: str(v)[:110] for k, v in d.items()}, {k: str(c.get_editor_property(k))[:110] for k in d}))
     log("decals %d, lights %d" % (nd, nl))
 
     ps = eas.spawn_actor_from_class(unreal.PlayerStart, V(7950, -1030, 120), R(0, 0, 180))
