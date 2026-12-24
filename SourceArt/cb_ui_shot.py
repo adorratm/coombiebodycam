@@ -12,7 +12,7 @@ if S["mine"]:
 def tick(dt):
     S["t"] += dt
     w = ues.get_game_world()
-    if w and not S["shot"] and S["t"] > (9 if S["mine"] else 1):
+    if w and not S["shot"] and S["t"] > (3.5 if S["mine"] else 1):
         unreal.SystemLibrary.execute_console_command(w, "Shot showui")
         S["shot"], S["at"] = True, S["t"]
     if (S["shot"] and S["t"] > S["at"] + 3) or S["t"] > 60:

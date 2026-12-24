@@ -322,7 +322,10 @@ namespace CBData
 
 	const TArray<FCBMapInfo>& Maps()
 	{
-		static const TArray<FCBMapInfo> MapList = [] { // A28: renamed - Live Coding keeps the old static, so an added map never showed
+		// A28: no guarded static here - Live Coding keeps the old one, and a new one stays unconstructed in a patched editor
+		static TArray<FCBMapInfo>* MapRows = nullptr;
+		if (!MapRows)
+		{
 			TArray<FCBMapInfo> R;
 			auto Add = [&R](const TCHAR* I, const TCHAR* N, const TCHAR* T) { FCBMapInfo M; M.Id = I; M.Name = N; M.Tagline = T; R.Add(M); };
 			Add(TEXT("city"), TEXT("\u00D6l\u00FC \u015Eehir"), TEXT("Gece \u00B7 Ya\u011Fmur"));
@@ -346,9 +349,9 @@ namespace CBData
 			Add(TEXT("volcano"), TEXT("Volkan"), TEXT("Lav \u00B7 K\u00FCl"));
 			Add(TEXT("maze"), TEXT("Labirent"), TEXT("\u00C7it labirenti"));
 			Add(TEXT("lunapark"), TEXT("Terk Edilmi\u015F Lunapark"), TEXT("Gece \u00B7 Renkli ampuller"));
-			return R;
-		}();
-		return MapList;
+			MapRows = new TArray<FCBMapInfo>(MoveTemp(R));
+		}
+		return *MapRows;
 	}
 
 	// ---------------------------------------------------------------- web spawnDirector.ts
