@@ -66,6 +66,7 @@ FRAME = ("SM_Door", "SM_DoubleDoor", "SM_Wall", "SM_Window", "ASY_DoubleDoor", "
 SKIP = {
     "A": [(4864, -1024, 140, DOORLEAF), (4785, -1074, 60, ("Cube",)),          # west door open (to B)
           (7424, -3584, 140, DOORLEAF), (7406, -3545, 60, ("Cube",)),          # north-west door open (to C)
+          (7463, -567, 60, ("Cube",)),                                         # 54 m shell across the new south door: re-made in two
           (7168, -768, 160, FRAME), (7265, -736, 60, ("Cube",)),               # south door -> frame placed below (to E)
           (8704, -3712, 60, ("SM_Wall",)), (8171, -3733, 60, ("Cube",))],      # way to F
     "B": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),             # A's frame stands there
@@ -277,6 +278,7 @@ def build():
         give("J", blk[0], blk[1], T(V(cx, cy, 480), R(0, 0, 0), V(sx, sy, 0.6)), True, "Cube")
     for x0, y0, x1, y1 in ((2280, 1812, 7460, 1840), (2280, 1236, 6880, 1262), (7440, -760, 7468, 1840), (6868, -760, 6896, 1262),
                            (8416, -4864, 8436, -3740), (8972, -4864, 8992, -3740),
+                           (4763, -594, 6880, -540), (7460, -594, 10165, -540),
                            (7396, -3744, 8440, -3723), (8968, -3744, 8990, -3723)):
         give("J", blk[0], blk[1], T(V((x0 + x1) / 2.0, (y0 + y1) / 2.0, 200), R(0, 0, 0), V((x1 - x0) / 100.0, (y1 - y0) / 100.0, 5.4)), True, "Cube")
     piece(ceil, 8704, -3776, 0, z=ceil[2].translation.z, scale=V(1, 0.27, 1))
