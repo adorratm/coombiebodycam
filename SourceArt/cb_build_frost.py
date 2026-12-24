@@ -25,8 +25,10 @@ def w(m):
 def ground():
     path = OURS + "/M_CBFrostGround"
     if EAL.does_asset_exist(path):
-        EAL.delete_asset(path)
-    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_CBFrostGround", OURS, unreal.Material, unreal.MaterialFactoryNew())
+        m = unreal.load_asset(path)
+        MEL.delete_all_material_expressions(m)
+    else:
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_CBFrostGround", OURS, unreal.Material, unreal.MaterialFactoryNew())
     E = lambda c, x, y: MEL.create_material_expression(m, c, x, y)
 
     def con(a, ao, b, bi):
@@ -75,19 +77,29 @@ def ground():
         return e
     vc = E(unreal.MaterialExpressionVertexColor, -1700, 600)
     u1, u2, ug, ur = uv(1.0), uv(0.21), uv(1.35), uv(0.5)
-    var = tex("T_VariationVoronoi", uv(0.09))
+    crack = tex("T_VariationVoronoi", uv(0.09))
+
+    def cloud(scale, levels):
+        e = E(unreal.MaterialExpressionNoise, -1700, 300)
+        for n, v in (("scale", scale), ("levels", levels), ("output_min", 0.0), ("output_max", 1.0), ("quality", 1)):
+            e.set_editor_property(n, v)
+        return e
+    var, fine = cloud(0.0016, 3), cloud(0.011, 3)
     s1, s2, sn, so = tex("T_Snow_BaseColor", u1), tex("T_Snow_BaseColor", u2), tex("T_Snow_Normal", u1), tex("T_Snow_ORM", u1)
     g1, gn, go = tex("T_Ground_Basecolor", ug), tex("T_Ground_Normal", ug), tex("T_Ground_ORM", ug)
     r1, rn, ro = tex("T_Rocks_Basecolor", ur), tex("T_Rocks_Normal", ur), tex("T_Rocks_ORM", ur)
     snow = lerp(s1, s2, c1(0.4))
-    snow = op(unreal.MaterialExpressionMultiply, snow, "", lerp(c3(0.80, 0.84, 0.90), c3(1, 1, 1), var, "R"), "")
+    snow = op(unreal.MaterialExpressionMultiply, snow, "", lerp(c3(0.82, 0.86, 0.92), c3(1, 1, 1), var), "")
     # trodden trail: earth through the snow, broken up by the ground's own height (ORM / colour) and a large noise
-    k = op(unreal.MaterialExpressionMultiply, vc, "R", op(unreal.MaterialExpressionAdd, g1, "G", var, "R"), "")
+    k = op(unreal.MaterialExpressionMultiply, vc, "R", c1(1.25), "")
+    k = op(unreal.MaterialExpressionAdd, k, "", op(unreal.MaterialExpressionMultiply, fine, "", c1(0.55), ""), "")
+    k = op(unreal.MaterialExpressionSubtract, k, "", op(unreal.MaterialExpressionMultiply, s1, "G", c1(0.35), ""), "")
+    k = op(unreal.MaterialExpressionSubtract, k, "", c1(0.72), "")
     wear = E(unreal.MaterialExpressionSaturate, -600, 700)
-    con(op(unreal.MaterialExpressionMultiply, k, "", c1(1.5), ""), "", wear, "")
+    con(op(unreal.MaterialExpressionMultiply, k, "", c1(2.4), ""), "", wear, "")
     rock = op(unreal.MaterialExpressionMultiply, vc, "G", c1(0.85), "")
     ice = E(unreal.MaterialExpressionSaturate, -600, 900)
-    con(op(unreal.MaterialExpressionMultiply, vc, "B", op(unreal.MaterialExpressionAdd, var, "R", c1(0.45), ""), ""), "", ice, "")
+    con(op(unreal.MaterialExpressionMultiply, vc, "B", op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply, crack, "R", c1(0.22), ""), "", op(unreal.MaterialExpressionAdd, fine, "", c1(0.30), ""), ""), ""), "", ice, "")
     base = lerp(lerp(lerp(snow, g1, wear), r1, rock), c3(0.10, 0.17, 0.20), ice)
     nor = lerp(lerp(lerp(sn, gn, wear), rn, rock), c3(0, 0, 1), ice)
     rough = lerp(lerp(lerp(so, go, wear, "", "G", "G"), ro, rock, "", "", "G"), c1(0.12), ice)
@@ -156,6 +168,9 @@ try:
     J = json.load(open(os.path.join(F, "scatter.json")))
     mat = ground()
     w("ground material")
+    if os.path.exists(os.path.join(P, "Saved", "cb_frost_ground_only")):
+        w("DONE ground only")
+        raise SystemExit
     tm = tiles(mat)
     w("tiles %d" % len(tm))
     les.load_level(DST)
@@ -219,5 +234,7 @@ try:
     les.save_current_level()
     EAL.save_directory(OURS, True, True)
     w("DONE actors %d" % len(eas.get_all_level_actors()))
+except SystemExit:
+    pass
 except Exception:  # noqa
     w("FAILED " + traceback.format_exc())
