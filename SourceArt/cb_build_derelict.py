@@ -67,18 +67,19 @@ SKIP = {
     "A": [(4864, -1024, 140, DOORLEAF), (4785, -1074, 60, ("Cube",)),          # west door open (to B)
           (7424, -3584, 140, DOORLEAF), (7406, -3545, 60, ("Cube",)),          # north-west door open (to C)
           (7463, -567, 60, ("Cube",)),                                         # 54 m shell across the new south door: re-made in two
+          (7168, -768, 215, ("Beam_Metal_Rusty", "SM_Cage")),                   # blinds and window struts of the old door
           (7168, -768, 160, FRAME), (7265, -736, 60, ("Cube",)),               # south door -> frame placed below (to E)
           (8704, -3712, 60, ("SM_Wall",)), (8171, -3733, 60, ("Cube",))],      # way to F
     "B": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),             # A's frame stands there
           (7424, -3584, 140, DOORLEAF), (7406, -3545, 60, ("Cube",))],         # door to D open
     "C": [(7424, -3584, 200, FRAME), (7406, -3545, 60, ("Cube",)),
-          (6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage")),  # the passage itself is cleared
+          (6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage", "Container_", "Beam", "Toolbox", "Sheet_")),  # the passage itself is cleared
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],  # end of the side room open (to F)
     "D": [(4864, -1024, 200, FRAME), (4785, -1074, 60, ("Cube",)),
           (10257, -1253, 60, ("Cube",))],
     "E": [(10240, -3328, 200, FRAME),
           (10240, -3130, 270, ("Shelf", "Plank", "Rubble_Pile", "Pile_Rubble", "Pallet", "Beam", "Chair", "Cabinet"))],  # a rack had fallen across the door
-    "F": [(6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage")),
+    "F": [(6144, -1800, 540, ("Shelf", "Cabinet", "Locker", "Chair", "Pallet", "Beam", "Table", "Crate", "Cage", "Container_", "Beam", "Toolbox", "Sheet_")),
           (6144, -2304, 60, ("SM_Wall",)), (6144, -2350, 140, ("SM_Wall", "Cube"))],
 }
 # black outer shells are one 54 m box in the sample: they would stand in the new passages
