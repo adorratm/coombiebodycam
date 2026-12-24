@@ -2711,6 +2711,27 @@ void ACBCharacter::UpdateTrail()
 	}
 }
 
+/** what the boot is standing on: material / mesh name first, then what the map is made of */
+static const TCHAR* CBStepGround(const UWorld* World, const FString& Surface, const UPrimitiveComponent* Floor)
+{
+	FString N = Surface;
+	if (const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(Floor)) if (SM->GetStaticMesh()) N += TEXT("|") + SM->GetStaticMesh()->GetName();
+	auto Has = [&N](std::initializer_list<const TCHAR*> L) { for (const TCHAR* K : L) if (N.Contains(K)) return true; return false; };
+	const FString Map = World ? World->GetMapName() : FString();
+	if (CBData::IsIndoor(World)) return FMath::FRand() < 0.35f ? TEXT("rubble") : TEXT("concrete"); // a floor full of grit
+	if (Has({ TEXT("Snow"), TEXT("Ice") })) return TEXT("snow");
+	if (Has({ TEXT("Water"), TEXT("Puddle"), TEXT("Mud"), TEXT("Wet") })) return TEXT("water");
+	if (Has({ TEXT("Metal"), TEXT("Steel"), TEXT("Iron"), TEXT("Grate"), TEXT("Container"), TEXT("Truck") })) return TEXT("metal");
+	if (Has({ TEXT("Wood"), TEXT("Plank"), TEXT("Parquet"), TEXT("Timber") })) return TEXT("wood");
+	if (Has({ TEXT("Grass"), TEXT("Leaves"), TEXT("Forest"), TEXT("Moss") })) return TEXT("grass");
+	if (Has({ TEXT("Gravel"), TEXT("Rubble"), TEXT("Dirt"), TEXT("Sand"), TEXT("Soil"), TEXT("Rock"), TEXT("Ash") }) && !N.Contains(TEXT("Asphalt"))) return TEXT("rubble");
+	if (Has({ TEXT("Asphalt"), TEXT("Concrete"), TEXT("Tile"), TEXT("Brick"), TEXT("Paving"), TEXT("Road"), TEXT("Step") })) return TEXT("concrete");
+	if (Map.Contains(TEXT("Snow"))) return TEXT("snow");
+	if (Map.Contains(TEXT("Forest")) || Map.Contains(TEXT("Maze"))) return TEXT("grass");
+	if (Map.Contains(TEXT("Desert")) || Map.Contains(TEXT("Canyon")) || Map.Contains(TEXT("Volcano"))) return TEXT("rubble");
+	return TEXT("concrete");
+}
+
 void ACBCharacter::UpdateFootsteps(float Dt)
 {
 	if (bDead || !GetCharacterMovement()->IsMovingOnGround()) return;
@@ -2754,9 +2775,16 @@ void ACBCharacter::UpdateFootsteps(float Dt)
 			}
 		}
 
-		// Use surface-specific footstep sound
-		const FString FootstepSound = UCBAudio::SelectFootstepSound(this, SurfaceType);
-		UCBAudio::Play(this, FootstepSound, GetActorLocation() - FVector(0.f, 0.f, 85.f), Vol * (1.f + LimpAlpha * 0.15f), Pitch);
+		// A28: recorded boots per ground, walk and run apart (was one generic "hit" sample)
+		const TCHAR* Ground = CBStepGround(GetWorld(), SurfaceType.ToString(), FloorHit.GetComponent());
+		static TMap<TWeakObjectPtr<const ACBCharacter>, int32> LastStep;
+		int32& Last = LastStep.FindOrAdd(this, 0);
+		Last = (Last + FMath::RandRange(1, 5)) % 6; // never the same take twice in a row
+		const FString Step = FString::Printf(TEXT("player/step_%s_%s_%d"), Ground, IsSprinting() ? TEXT("run") : TEXT("walk"), Last + 1);
+		Vol *= 1.f + LimpAlpha * 0.15f;
+		// the player's own feet are not a point under the floor: played there they came through the wall-occlusion filter
+		if (IsLocallyControlled()) UCBAudio::Play2D(this, Step, Vol, Pitch);
+		else UCBAudio::Play(this, Step, GetActorLocation() - FVector(0.f, 0.f, 60.f), Vol, Pitch);
 	}
 }
 

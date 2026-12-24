@@ -1,4 +1,4 @@
-# SFX Credits — CC0 / Public Domain
+# SFX Credits — CC0 / Public Domain (footsteps: also CC BY, see below)
 
 All bundled samples are Creative Commons CC0 (public domain dedication).
 No attribution is legally required; credits kept here for provenance.
@@ -45,3 +45,15 @@ Samples were converted to mono Ogg Vorbis (44.1 kHz) and loudness-normalized wit
 
 - `weapons/mag_out|mag_in|slide.wav`: cut from "Handgun Reload Sound Effect" by zer0_sol (opengameart.org/content/handgun-reload-sound-effect), CC0.
 - `weapons/rifle_mag_out|rifle_mag_in|rifle_bolt.wav`: cut from "Gun reload sounds" by SpringySpringo (opengameart.org/content/gun-reload-sounds), CC0.
+
+## Footsteps (A28) - NOT all CC0
+
+`player/step_*.wav`, `footstep*.wav`: mixed by `SourceArt/make_footsteps.py` from
+
+- Stone, sand: Fantozzi's Footsteps, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone (CC0), via github.com/petroulacl/fps-asset-kit
+- Snow: Kenney "Impact Sounds", https://kenney.nl (CC0)
+- Gravel: Ali_6868, https://freesound.org/people/Ali_6868/packs/21608/ (CC0)
+- Boots, wood: swuing, https://freesound.org/people/swuing/sounds/38873/ and /38876/ (**CC BY 3.0, credit required**)
+- Metal: Eelke, https://freesound.org/people/Eelke/sounds/462598/ (**CC BY 4.0, credit required**)
+- Water: EminYILDIRIM, https://freesound.org/people/EminYILDIRIM/sounds/608663/ (**CC BY 4.0, credit required**)
+- The gravel, boots, wood, metal and water takes were cut by the C-Dogs SDL project (github.com/cxong/cdogs-sdl). Changed: pitched, layered, filtered, levelled.
