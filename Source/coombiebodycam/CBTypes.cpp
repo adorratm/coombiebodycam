@@ -373,7 +373,7 @@ namespace CBData
 			Add(TEXT("snow"), TEXT("Karl\u0131 Orman"), TEXT("400 m \u00B7 Donmu\u015F g\u00F6l"));
 			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("Toz \u00B7 S\u0131cak"));
 			Add(TEXT("lab"), TEXT("Laboratuvar"), TEXT("Kapal\u0131 tesis"));
-			Add(TEXT("village"), TEXT("K\u00F6y"), TEXT("K\u0131rsal \u00B7 Gece"));
+			Add(TEXT("village"), TEXT("K\u00F6y"), TEXT("Orta\u00E7a\u011F k\u00F6y\u00FC"));
 			Add(TEXT("mall"), TEXT("AVM"), TEXT("Otopark \u00B7 Ma\u011Fazalar"));
 			Add(TEXT("airport"), TEXT("Havaliman\u0131"), TEXT("Pist \u00B7 Hangarlar"));
 			Add(TEXT("campus"), TEXT("Kamp\u00FCs"), TEXT("\u00DCniversite"));
