@@ -2,6 +2,8 @@
 Levels: Saved/cb_fix_maps_list.txt, one path per line -> Saved/cb_fix_maps_out.txt. Safe to run again."""
 import collections
 import os
+import stat
+import time
 import traceback
 import unreal
 P = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -26,7 +28,23 @@ def prop(o, k, v):
         return "%s: %s" % (k, str(ex)[:90])
 
 
+def unlock(path):
+    """Fab copies some levels read-only: the editor then "saves" without writing. Only this level's own files."""
+    rel = path[len("/Game/"):]
+    files = [os.path.join(P, "Content", rel + ".umap")]
+    for d in ("__ExternalActors__", "__ExternalObjects__"):
+        for root, _, names in os.walk(os.path.join(P, "Content", d, rel)):
+            files += [os.path.join(root, n) for n in names]
+    n = 0
+    for f in files:
+        if os.path.exists(f) and not os.access(f, os.W_OK):
+            os.chmod(f, stat.S_IREAD | stat.S_IWRITE)
+            n += 1
+    out("  %d files, %d were read-only" % (len(files), n))
+
+
 def prepare(path):
+    unlock(path)
     les.load_level(path)
     w = ues.get_editor_world()
     if path.split("/")[-1] != w.get_name():
@@ -34,6 +52,7 @@ def prepare(path):
     ws = w.get_world_settings()
     ws.modify()
     out("%s: %s" % (w.get_name(), prop(ws, "default_game_mode", unreal.load_class(None, "/Script/coombiebodycam.CBGameMode"))))
+    unreal.SystemLibrary.execute_console_command(w, "cb.wp.Static")
     acts = eas.get_all_level_actors()
     if "MedievalVillage" in path:
         for a in acts:
@@ -56,7 +75,7 @@ def prepare(path):
             ("fixed_tile_pool_size", True), ("tile_pool_size", 4096), ("tile_size_uu", 2000.0), ("is_world_partitioned", False)))))
         out("  runtime %s" % [str(n.get_editor_property(k)) for k in ("runtime_generation",)])
     out("  navs %d" % len(navs))
-    unreal.SystemLibrary.execute_console_command(w, "RebuildNavigation")
+    F["tries"] = 0
 
 
 def tick(dt):
@@ -74,16 +93,24 @@ def tick(dt):
             else:
                 prepare(LEVELS[F["i"]])
                 F["phase"], F["mark"] = 1, F["t"]
-        elif F["phase"] == 1 and el > 4:
+        elif F["phase"] == 1 and el > 20:
             w = ues.get_editor_world()
             busy = unreal.NavigationSystemV1.is_navigation_being_built(w)
-            if not busy or el > 400:
-                st = [a.get_actor_location() for a in eas.get_all_level_actors() if isinstance(a, unreal.PlayerStart)]
-                r = [unreal.NavigationSystemV1.get_random_reachable_point_in_radius(w, s, 6000.0) for s in st]
-                out("  built in %.0f s, still busy %s, start %s reaches %s" % (el, busy, st, r))
+            st = [a.get_actor_location() for a in eas.get_all_level_actors() if isinstance(a, unreal.PlayerStart)]
+            r = [unreal.NavigationSystemV1.get_random_reachable_point_in_radius(w, s - unreal.Vector(0, 0, 90), 6000.0) for s in st]
+            good = bool(r) and r[0] is not None and not busy and F["tries"] > 0
+            if good or F["tries"] >= 6:
+                out("  nav after %d tries: busy %s reach %s" % (F["tries"], busy, r))
+                f = os.path.join(P, "Content", LEVELS[F["i"]][len("/Game/"):] + ".umap")
                 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-                out("  saved")
+                age = time.time() - os.path.getmtime(f)
+                out("  %s, file written %.0f s ago, %.1f MB" % ("saved" if age < 90 else "NOT SAVED", age, os.path.getsize(f) / 1e6))
                 F["i"], F["phase"] = F["i"] + 1, 0
+            else:
+                if not busy:
+                    unreal.SystemLibrary.execute_console_command(w, "RebuildNavigation")      # refused while assets still compile: ask again
+                    F["tries"] += 1
+                F["mark"] = F["t"]
     except Exception:  # noqa
         out("FAILED " + traceback.format_exc())
         unreal.unregister_slate_post_tick_callback(h)
