@@ -52,7 +52,7 @@ def probe(w):
         if n not in ("DirectionalLight", "SkyLight") and a.get_components_by_class(unreal.DirectionalLightComponent) + a.get_components_by_class(unreal.SkyLightComponent):
             out("extra light in %s: %s" % (a.get_name(), [(c.get_name(), c.get_editor_property("intensity"), c.is_visible()) for c in a.get_components_by_class(unreal.LightComponentBase)]))
         for c in a.get_components_by_class(unreal.ExponentialHeightFogComponent):
-            out("fog %s vis %s: %s" % (a.get_name(), c.is_visible(), {k: str(c.get_editor_property(k))[-70:] for k in ("fog_density", "fog_height_falloff", "fog_max_opacity", "fog_inscattering_luminance", "directional_inscattering_luminance", "volumetric_fog", "volumetric_fog_emissive", "sky_atmosphere_ambient_contribution_color_scale")}))
+            out("fog %s vis %s: %s" % (a.get_name(), c.is_visible(), {k: str(getattr(c, k, None))[-70:] for k in ("fog_density", "fog_height_falloff", "fog_max_opacity", "fog_inscattering_luminance", "directional_inscattering_luminance", "volumetric_fog_emissive")}))
         if "Atmosphere" in n or "Cloud" in n or "HDRI" in n:
             out("sky actor %s hidden %s" % (a.get_name(), a.get_editor_property("hidden")))
     def pp(tag, s):
