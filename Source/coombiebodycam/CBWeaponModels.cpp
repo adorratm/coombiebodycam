@@ -83,7 +83,7 @@ namespace CBWeaponModels
 		static const FSight Sights[] = {
 			{ TEXT("sfw_pistol_m9"), 0.000f, 0.087f },        // rear notch
 			{ TEXT("sfw_smg_mp5"), -0.020f, 0.125f },         // drum diopter
-			{ TEXT("sfw_smg_mp7"), -0.050f, 0.155f },         // flip-up rear sight
+			{ TEXT("sfw_smg_mp7"), -0.150f, 0.155f },         // flip-up rear sight
 			{ TEXT("sfw_rpk"), 0.185f, 0.078f },              // AK tangent rear notch
 			{ TEXT("sfw_pkm"), 0.240f, 0.080f },
 			{ TEXT("sfw_minigun"), 0.110f, 0.030f },          // over the receiver (no sights)
@@ -104,7 +104,7 @@ namespace CBWeaponModels
 			{ TEXT("sfw_ump"), 0.030f, 0.095f },              // red-dot
 			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
-			{ TEXT("sfw_uzi"), -0.090f, 0.110f },
+			{ TEXT("sfw_uzi"), -0.240f, 0.110f },
 			{ TEXT("sfw_double_barrel"), 0.100f, 0.070f },     // rib + bead
 			{ TEXT("sfw_spas12"), 0.270f, 0.075f },
 			{ TEXT("sfw_saiga12"), 0.095f, 0.095f },

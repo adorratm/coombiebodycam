@@ -70,7 +70,10 @@ def tick(dt):
             elif S["phase"] == 3:
                 if S.get("sent") != S["i"]:
                     S["sent"] = S["i"]
-                    cmd(w, "CBWeapon " + GUNS[S["i"]])
+                    g = GUNS[S["i"]].split("@")  # gun@console command
+                    for c in g[1:]:
+                        cmd(w, c)
+                    cmd(w, "CBWeapon " + g[0])
                 if el > 3.0:
                     cmd(w, "HighResShot 960x540")
                     out(GUNS[S["i"]])
