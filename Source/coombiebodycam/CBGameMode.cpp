@@ -131,6 +131,25 @@ void ACBGameMode::RestartPlayer(AController* NewPlayer)
 	HomeLocation = C->GetActorLocation();
 }
 
+/** A29: a level saved with an empty nav mesh counts as "built": no zombie ever came. Look until the start can reach something. */
+static void CBEnsureNav(ACBGameMode* GM, int32 Try)
+{
+	FTimerHandle H;
+	GM->GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(GM, [GM, Try]()
+	{
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GM->GetWorld());
+		const ACBCharacter* P = GM->GetPlayer();
+		if (!Nav || !P) { if (Try < 8) CBEnsureNav(GM, Try + 1); return; }
+		FNavLocation L;
+		const bool bOk = Nav->GetRandomReachablePointInRadius(P->GetActorLocation(), 3000.f, L);
+		const bool bBusy = Nav->IsNavigationBuildInProgress();
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: nav check %d: reach %d busy %d data %d"), Try, bOk, bBusy, Nav->NavDataSet.Num());
+		if (bOk) return;
+		if (!bBusy) Nav->Build();
+		if (Try < 12) CBEnsureNav(GM, Try + 1);
+	}), Try == 0 ? 1.f : 4.f, false);
+}
+
 void ACBGameMode::StartPlay()
 {
 	Super::StartPlay();
@@ -156,6 +175,7 @@ void ACBGameMode::StartPlay()
 	SetupMode();
 	if (CBData::IsAuthored(GetWorld()))
 	{
+		CBEnsureNav(this, 0);
 		// A29: crates and ammo should lie all over the place, not only where the start can see: wait for the nav mesh
 		FTimerHandle Later;
 		GetWorldTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(this, [this]() { SpawnInteractables(); }), 6.f, false);
