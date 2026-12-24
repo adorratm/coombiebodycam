@@ -387,7 +387,11 @@ def build():
 
 
 try:
+    if les.is_in_play_in_editor():
+        raise RuntimeError("the game is running - stop Play first")
     read_source()
+    if len(meshes) < 10000:
+        raise RuntimeError("source map not read, nothing touched")
     fl = [x for x in meshes if x[0].get_name() == "Cube" and abs(x[2].scale3d.x) > 12 and x[2].translation.z < 60 and abs(x[2].scale3d.z) < 2]
     log("floor slabs: %s" % [(round(x[2].translation.x), round(x[2].translation.y), round(x[2].translation.z), [mm.get_name() if mm else None for mm in x[1]]) for x in fl][:8])
     floor_mats = fl[0][1] if fl else (None,)
