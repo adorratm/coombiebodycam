@@ -100,7 +100,7 @@ namespace CBWeaponModels
 			{ TEXT("sfw_g36c"), 0.065f, 0.120f },             // carry-handle sight
 			{ TEXT("sfw_aug"), 0.040f, 0.165f },              // scope
 			{ TEXT("sfw_m14"), 0.065f, 0.075f },
-			{ TEXT("sfw_g3"), 0.045f, 0.150f },               // scope
+			{ TEXT("sfw_g3"), -0.100f, 0.163f },               // scope
 			{ TEXT("sfw_ump"), 0.030f, 0.095f },              // red-dot
 			{ TEXT("sfw_thompson"), -0.115f, 0.093f },
 			{ TEXT("sfw_skorpion"), -0.020f, 0.077f },
