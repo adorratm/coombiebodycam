@@ -42,6 +42,11 @@ try:
     left = eas.get_all_level_actors()
     lights = 0
     for a in left:
+        o, e = a.get_actor_bounds(False)
+        if e.length() > 30000 and "Landscape" not in a.get_class().get_name():
+            m = a.static_mesh_component.static_mesh if isinstance(a, unreal.StaticMeshActor) else None
+            w("huge: %s %s %s extent %.0f hidden %s mats %s" % (a.get_class().get_name(), a.get_actor_label(), m.get_name() if m else "", e.length(), a.get_editor_property("hidden"), [x.get_name() if x else None for x in a.static_mesh_component.get_materials()] if m else ""))
+    for a in left:
         for c in a.get_components_by_class(unreal.LocalLightComponent):
             c.set_editor_property("cast_shadows", False)
             c.set_editor_property("max_draw_distance", 5000.0)
@@ -66,6 +71,7 @@ try:
     nav.set_actor_label("CB_NavBounds")
     w("removed %d, lights %d, saving" % (n, lights))
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    les.load_level("/Game/CB/Maps/L_City")      # the pack's level blueprint has errors: with it open every Play asks a question
     w("DONE")
 except Exception:  # noqa
     w("FAILED " + traceback.format_exc())
