@@ -838,6 +838,15 @@ void ACBCharacter::ApplyWeaponMesh()
 		CBWeaponModels::PolishMesh(WeaponMesh, Model, Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee);
 		if (bHasMagPart) CBWeaponModels::PolishMesh(MagMesh, Model, false);
 		Grips = CBGunHold::Make(Model, Weapon, S);
+		if (Weapon.Archetype == ECBWeaponArchetype::Pistol && FCString::Strcmp(Model->File, TEXT("sfw_pistol_m9")) != 0)
+		{
+			// A27: the hand pose was fitted to the M9, whose grip ends 5 cm under the bore line. The other pistols' grips end
+			// 8-10 cm under it, so the fists sat over their slides and hid the sights: move both hands down with the grip.
+			const float Down = FMath::Clamp((static_cast<float>(B.Min.Z) + 5.f) * S, -7.f, 0.f);
+			Grips.RWrist = (Grips.bRWrist ? Grips.RWrist : FVector(-6.f, 1.5f, -8.f)) + FVector(0.f, 0.f, Down);
+			Grips.bRWrist = true;
+			Grips.Support.Z += Down;
+		}
 		// iron sight / optic top above the weapon root -> ADS puts it on the eye line
 		AdsSightHeight = (B.Max.Z + GripShift.Z) * S;
 		GAdsSightLocal.FindOrAdd(this) = FVector(8.f, GripShift.Y * S, AdsSightHeight);
