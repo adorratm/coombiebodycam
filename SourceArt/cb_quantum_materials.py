@@ -120,14 +120,14 @@ for name in ("SKM_Character", "SKM_Character_NoHead", "SKM_Arms"):
     except Exception as ex:  # noqa
         rep.append("compatible skeletons failed: %s" % ex)
     rep.append("%s now uses %s" % (name, [str(m.get_editor_property("material_interface").get_name()) if m.get_editor_property("material_interface") else None for m in a.get_editor_property("materials")]))
-    eal.save_loaded_asset(a)
+    eal.save_loaded_asset(a, False)  # not "dirty" after a struct write: force it, or the slots are lost on restart
 for name in ("SM_Cap", "SM_Rifle"):
     a = unreal.load_asset(DST + "/" + name)
     for i, s in enumerate(a.static_materials):
         mi = INST.get(str(s.material_slot_name))
         if mi:
             a.set_material(i, mi)
-    eal.save_loaded_asset(a)
+    eal.save_loaded_asset(a, False)  # not "dirty" after a struct write: force it, or the slots are lost on restart
 mm = unreal.load_asset("/Game/Characters/Heroes/Mannequin/Meshes/SKM_Manny")
 for i in range(mm.num_sockets()):
     s = mm.get_socket_by_index(i)
