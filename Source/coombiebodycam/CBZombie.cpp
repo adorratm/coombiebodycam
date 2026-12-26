@@ -247,7 +247,9 @@ void ACBZombie::ApplyConfiguredMesh()
 		{
 			const float FitHeight = CVarZombieHeight.GetValueOnGameThread();
 			const bool bOwn = CBIsOwnBody(SM); // a legless or a giant body must not be stretched to the common height
-			const float K = bOwn ? FitHeight / 180.f : FMath::Clamp(FitHeight / H, 0.4f, 2.5f);
+			const float Top = B.Origin.Z + B.BoxExtent.Z;
+			const bool bNatural = bOwn && Stats.Scale <= 1.13f; // the crowd keeps its own heights (up to ~1.95 m); the giants are sized by their kind
+			const float K = bNatural ? FMath::Min(FitHeight / 180.f, 195.f / FMath::Max(Top, 60.f)) : FMath::Clamp(FitHeight / (bOwn ? Top : H), 0.4f, 2.5f);
 			GetMesh()->SetRelativeScale3D(FVector(K));
 			const float MinZ = bOwn ? 0.f : B.Origin.Z - B.BoxExtent.Z;
 			MeshBaseZ = -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - MinZ * K;

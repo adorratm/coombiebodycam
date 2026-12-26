@@ -514,8 +514,8 @@ class Shade:
             self.h += on * (.30 * d)
             self.rough = lerp(self.rough, .22, on * d)
             if k != "pustule":
-                self.glow = np.maximum(self.glow, on * d * .8 * sp.get("glow", 1))
-                self.glow = np.maximum(self.glow, np.clip(1 - np.abs(n.fbm(.16, 3, 76)) * 11, 0, 1) * ss(.05, .3, n.fbm(.05, 3, 77)) * .55 * sp.get("glow", 1))
+                self.glow = np.maximum(self.glow, on * d ** 2 * .35 * sp.get("glow", 1))
+                self.glow = np.maximum(self.glow, np.clip(1 - np.abs(n.fbm(.16, 3, 76)) * 11, 0, 1) * ss(.05, .3, n.fbm(.05, 3, 77)) * .30 * sp.get("glow", 1))
         elif k == "volt":
             a = 1 - np.abs(n.fbm(.10, 6, 71)) * 16
             bb = 1 - np.abs(n.fbm(.27, 5, 72)) * 14
