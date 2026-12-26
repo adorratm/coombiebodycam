@@ -60,7 +60,7 @@ def tick(dt):
         w = ues.get_game_world()
         el = S["t"] - S["mark"]
         p = S["phase"]
-        if S["t"] > 900:
+        if S["t"] > 1200:
             finish("timeout in phase %s" % p)
         elif p == 0:
             les.editor_request_begin_play()
@@ -74,7 +74,7 @@ def tick(dt):
             S["ft"] = []
             out("open " + LEVELS[S["i"]])
             go(3)
-        elif p == 3 and w and el > 22 and GS.get_player_pawn(w, 0):
+        elif p == 3 and w and el > 5 and GS.get_player_pawn(w, 0) and GS.get_time_seconds(w) > 22:
             cmd(w, "HighResShot 1920x1080")
             go(4)
         elif p == 4 and w:
