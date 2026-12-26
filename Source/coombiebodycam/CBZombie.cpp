@@ -226,7 +226,7 @@ void ACBZombie::ApplyConfiguredMesh()
 			GetMesh()->SetSkeletalMeshAsset(ZMesh);
 		}
 	}
-	if (!HasRealMesh() && ZombieMeshes.Num() > 0)
+	for (int32 Pull = 0; Pull < 12 && !HasRealMesh() && ZombieMeshes.Num() > 0; ++Pull) // a body that is not imported yet: take the next
 	{
 		const TSoftObjectPtr<USkeletalMesh>& Pick = ZombieMeshes[CBNextCrowdBody(ZombieMeshes.Num())];
 		if (USkeletalMesh* ZMesh = Pick.LoadSynchronous())

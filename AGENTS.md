@@ -33,3 +33,6 @@ Bu dosya Cursor, Claude ve projede çalışan diğer ajanlar içindir. Bu projed
 
 ## 5. Bırakırken
 Oturumun sonunda planı güncelle, günlüğe satır ekle ve push et. Bir sonraki ajan (Claude dahil) kaldığın yeri yalnızca bu plandan okuyacak.
+
+## Oyunu açmak
+Unreal'i Epic Launcher'dan değil `OYUNU_AC.bat` ile aç: önce C++ kodunu derler. Launcher derlemez; Live Coding yamaları kapanınca kaybolduğu için eski kod çalışır (haritalar listede görünmez).
