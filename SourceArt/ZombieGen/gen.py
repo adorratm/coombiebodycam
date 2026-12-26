@@ -471,7 +471,7 @@ class Shade:
             self.h += -.05 * q + .03 * np.exp(-((d - w) / (.4 * w)) ** 2)
             self.rough = lerp(self.rough, .42, q)
         if sp.get("burn"):
-            q = ss(.05, .35, n.fbm(.12, 4, 71) + (P[:, 0] * sp["burn"] - 1.5) * .11)
+            q = sp["burn"] * ss(.0, .5, n.fbm(.22, 5, 71) + (P[:, 0] - 3.5) * .16) * ss(-14, -8, P[:, 1] - m[1])
             self.rgb = lerp(self.rgb, self.rgb * srgb([1.05, .62, .58]), q * .75)
             self.h += q * .05 * n.fbm(.7, 4, 72)
         ga = n.fbm(.14, 4, 42)

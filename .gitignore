@@ -48,3 +48,4 @@ SourceArt/Quantum/
 SourceArt/ZombieGen/out/
 SourceArt/ZombieGen/__pycache__/
 SourceArt/ZombieGen/*.so
+SourceArt/ZombieGen/ops/

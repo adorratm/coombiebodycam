@@ -336,10 +336,36 @@ namespace CBSoldier
 			{ TEXT("tox"),      { 0.4f, 0.45f, 0.2f },   { 0.4f, 0.42f, 0.3f },   { 0.42f, 0.44f, 0.32f } },
 			{ TEXT("reis"),     { 0.3f, 0.34f, 0.22f },  { 0.4f, 0.42f, 0.32f },  { 0.45f, 0.47f, 0.36f } },
 			{ TEXT("sahin"),    { 0.75f, 0.68f, 0.5f },  { 0.85f, 0.8f, 0.68f },  { 0.8f, 0.75f, 0.62f } },
+			{ TEXT("valkyrie"), { 0.3f, 0.35f, 0.4f },   { 0.3f, 0.35f, 0.4f },   { 0.26f, 0.3f, 0.35f } },
+			{ TEXT("spark"),    { 0.5f, 0.3f, 0.15f },   { 0.4f, 0.3f, 0.2f },    { 0.34f, 0.29f, 0.22f } },
 			{ TEXT("kasap"),    { 0.42f, 0.08f, 0.07f }, { 0.22f, 0.22f, 0.25f }, { 0.28f, 0.22f, 0.18f } },
 		};
 		Shirt = Pants = Gear = FLinearColor(0.5f, 0.5f, 0.45f);
 		for (const F& R : Rows) if (Id.Equals(R.Id, ESearchCase::IgnoreCase)) { Shirt = R.S; Pants = R.P; Gear = R.G; return; }
+	}
+
+	/** A30: every operator has a body of his / her own (SourceArt/ZombieGen/opbuild.py); null = not imported here */
+	static USkeletalMesh* OwnBody(const FString& Id)
+	{
+		static TMap<FString, TWeakObjectPtr<USkeletalMesh>> Own;
+		if (const TWeakObjectPtr<USkeletalMesh>* Known = Own.Find(Id)) if (Known->IsValid()) return Known->Get();
+		const FString N = TEXT("op_") + Id.ToLower();
+		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/CB/Operators/New/%s/%s.%s"), *N, *N, *N), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (M)
+		{
+			M->AddToRoot();
+			Own.Add(Id, M);
+		}
+		return M;
+	}
+
+	/** hands (first and third person) in the skin tone of the face */
+	static FLinearColor HandTone(const FString& Id)
+	{
+		if (Id.Equals(TEXT("warden"), ESearchCase::IgnoreCase)) return FLinearColor(0.34f, 0.25f, 0.21f);
+		if (Id.Equals(TEXT("reis"), ESearchCase::IgnoreCase)) return FLinearColor(0.90f, 0.80f, 0.72f);
+		if (Id.Equals(TEXT("kasap"), ESearchCase::IgnoreCase)) return FLinearColor(0.96f, 0.86f, 0.80f);
+		return FLinearColor::White;
 	}
 
 	bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted)
@@ -349,11 +375,15 @@ namespace CBSoldier
 		if (!Driver || !Driver->GetOwner() || !Driver->IsRegistered()) return false;
 		USkeletalMesh* DMesh = Driver->GetSkeletalMeshAsset();
 		static TWeakObjectPtr<USkeletalMesh> Meshes[2];
-		TWeakObjectPtr<USkeletalMesh>& OMesh = Meshes[Part == EPart::Arms ? 1 : 0];
+		TWeakObjectPtr<USkeletalMesh> OMesh = Part == EPart::Arms ? nullptr : OwnBody(OperatorId);
+		if (OMesh.IsValid() && Part == EPart::Body) bWanted = true; // the women too, now that they have bodies
+		TWeakObjectPtr<USkeletalMesh>& Common = Meshes[Part == EPart::Arms ? 1 : 0];
+		if (!OMesh.IsValid()) OMesh = Common;
 		if (!OMesh.IsValid())
 		{
 			OMesh = LoadObject<USkeletalMesh>(nullptr, Part != EPart::Arms ? TEXT("/Game/CB/Quantum/SKM_Character.SKM_Character") : TEXT("/Game/CB/Quantum/SKM_Arms.SKM_Arms"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (OMesh.IsValid()) OMesh->AddToRoot();
+			Common = OMesh;
 		}
 		static TWeakObjectPtr<UMaterialInterface> Hidden;
 		if (!Hidden.IsValid())
@@ -399,6 +429,8 @@ namespace CBSoldier
 		if (W->Id != OperatorId || Out->GetNumMaterials() == 0)
 		{
 			W->Id = OperatorId;
+			Out->EmptyOverrideMaterials();
+			if (Out->GetSkinnedAsset() != OMesh.Get()) Out->SetSkinnedAssetAndUpdate(OMesh.Get());
 			FLinearColor Shirt, Pants, Gear;
 			Outfit(OperatorId, Shirt, Pants, Gear);
 			const TArray<FName> Slots = Out->GetMaterialSlotNames();
@@ -409,6 +441,12 @@ namespace CBSoldier
 				const bool bGear = N.Contains(TEXT("Cap")) || N.Contains(TEXT("Bulletproof")) || N.Contains(TEXT("Holster")) || N.Contains(TEXT("Drops"));
 				if (Part == EPart::Legs && !bPants && !N.Contains(TEXT("Holster")) && !N.Contains(TEXT("Drops")) && !N.Contains(TEXT("Pistol"))) { Out->SetMaterial(i, Hidden.Get()); continue; }
 				if (N.Contains(TEXT("Patches"))) { Out->SetMaterial(i, Hidden.Get()); continue; } // the shop's own name badge
+				if (N.Contains(TEXT("Quantum_Arms")))
+				{
+					Out->SetMaterial(i, nullptr);
+					if (UMaterialInstanceDynamic* Skin = Out->CreateDynamicMaterialInstance(i)) Skin->SetVectorParameterValue(TEXT("ClothTint"), HandTone(OperatorId));
+					continue;
+				}
 				if (!bShirt && !bPants && !bGear) continue;
 				Out->SetMaterial(i, nullptr);
 				if (UMaterialInstanceDynamic* M = Out->CreateDynamicMaterialInstance(i)) M->SetVectorParameterValue(TEXT("ClothTint"), bShirt ? Shirt : bPants ? Pants : Gear);
