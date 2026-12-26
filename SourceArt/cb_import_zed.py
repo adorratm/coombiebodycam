@@ -55,11 +55,15 @@ def master(name, cut):
     v = E(unreal.MaterialExpressionVectorParameter, -1300, 900, parameter_name="Vary", default_value=unreal.LinearColor(0, 0, 0, 0), use_custom_primitive_data=True, primitive_data_index=0)
     one = E(unreal.MaterialExpressionConstant, -1300, 1100, r=1.0)
     cl = op(unreal.MaterialExpressionAdd, v, "", one, "", -1000, 850)      # cloth x (1 + rgb)
-    a = E(unreal.MaterialExpressionComponentMask, -1150, 1000, r=False, g=False, b=False, a=True)
-    con(v, "", a, "")
-    sk = op(unreal.MaterialExpressionAdd, a, "", one, "", -1000, 1000)      # skin x (1 + a)
+    sk = op(unreal.MaterialExpressionAdd, v, "A", one, "", -1000, 1000)      # skin x (1 + a); the unnamed output is rgb only
+    sk3 = E(unreal.MaterialExpressionAppendVector, -900, 1000)      # one number -> three, the cloth side is rgb
+    con(sk, "", sk3, "A")
+    con(sk, "", sk3, "B")
+    sk4 = E(unreal.MaterialExpressionAppendVector, -820, 1000)
+    con(sk3, "", sk4, "A")
+    con(sk, "", sk4, "B")
     mix = E(unreal.MaterialExpressionLinearInterpolate, -750, 850)
-    con(sk, "", mix, "A")
+    con(sk4, "", mix, "A")
     con(cl, "", mix, "B")
     con(o, "B", mix, "Alpha")
     col = op(unreal.MaterialExpressionMultiply, d, "RGB", mix, "", -500, 0)
@@ -79,7 +83,8 @@ def master(name, cut):
     MEL.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     MEL.recompile_material(m)
     EAL.save_loaded_asset(m, False)
-    w("%s links %s" % (name, "ok" if all(ok) else ok))
+    st = MEL.get_statistics(m)      # compiles it now; no instructions = the engine would show the white default material
+    w("%s links %s, pixel instructions %d %s" % (name, "ok" if all(ok) else ok, st.num_pixel_shader_instructions, "" if st.num_pixel_shader_instructions > 0 else "FAILED TO COMPILE"))
     return m
 
 
@@ -174,6 +179,13 @@ les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if les.is_in_play_in_editor():
     w("FAILED the game is running")
 else:
+    f = os.path.join(P, "Saved", "cb_zed_materials_only")
+    if os.path.exists(f):
+        os.remove(f)
+        Z["orm"] = unreal.load_asset(DST + "/C_Worker/T_C_Worker_ORM")
+        master("M_Zed", False), master("M_Zed_Cut", True)
+        w("DONE materials only")
+        raise SystemExit
     f = os.path.join(P, "Saved", "cb_zed_ids.txt")
     Z["q"] = open(f).read().split() if os.path.exists(f) else sorted(d for d in os.listdir(SRC) if os.path.exists(os.path.join(SRC, d, d + ".fbx")))
     unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX False")

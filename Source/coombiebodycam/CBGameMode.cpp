@@ -155,6 +155,7 @@ static void CBEnsureNav(ACBGameMode* GM, int32 Try)
 void ACBGameMode::StartPlay()
 {
 	Super::StartPlay();
+	CBPreloadZombieBodies(); // already in the lobby: the first wave made the game wait for the disk
 	ApplyRenderBudget();
 	if (ACBCharacter* C = GetPlayer()) HomeLocation = C->GetActorLocation();
 	if (bMenu)
@@ -173,7 +174,6 @@ void ACBGameMode::StartPlay()
 		}
 		return;
 	}
-	CBPreloadZombieBodies();
 	EnsureAtmosphere();
 	SetupMode();
 	if (CBData::IsAuthored(GetWorld()))
