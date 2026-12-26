@@ -349,6 +349,10 @@ namespace CBSoldier
 	{
 		static TMap<FString, TWeakObjectPtr<USkeletalMesh>> Own;
 		if (const TWeakObjectPtr<USkeletalMesh>* Known = Own.Find(Id)) if (Known->IsValid()) return Known->Get();
+		static TMap<FString, double> NextTry; // not imported yet: look again now and then, not every frame
+		double& Next = NextTry.FindOrAdd(Id);
+		if (FPlatformTime::Seconds() < Next) return nullptr;
+		Next = FPlatformTime::Seconds() + 5.0;
 		const FString N = TEXT("op_") + Id.ToLower();
 		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/CB/Operators/New/%s/%s.%s"), *N, *N, *N), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (M)
