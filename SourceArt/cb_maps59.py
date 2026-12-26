@@ -8,9 +8,15 @@ PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 perf = unreal.get_default_object(unreal.load_class(None, "/Script/UnrealEd.EditorPerformanceSettings"))
-PROP = "throttle_cpu_when_not_foreground"
-old_throttle = perf.get_editor_property(PROP)
-perf.set_editor_property(PROP, False)
+PROP = None
+for _p in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"):
+    try:
+        old_throttle = perf.get_editor_property(_p)
+        perf.set_editor_property(_p, False)
+        PROP = _p
+        break
+    except Exception:  # noqa
+        pass
 LEVELS = ["/Game/CB/Maps/L_Derelict", "/Game/CB/Maps/L_Castle", "/Game/CB/Maps/L_FrostForest", "/Game/CB/Maps/L_Village"]
 _f = os.path.join(PROJECT, "Saved", "cb_maps59.txt")
 if os.path.exists(_f):
@@ -30,7 +36,8 @@ def cmd(w, c):
 
 def finish(msg):
     unreal.unregister_slate_post_tick_callback(handle)
-    perf.set_editor_property(PROP, old_throttle)
+    if PROP:
+        perf.set_editor_property(PROP, old_throttle)
     if les.is_in_play_in_editor():
         les.editor_request_end_play()
     out(msg)
@@ -107,4 +114,5 @@ def tick(dt):
     S["busy"] = False
 
 
+out("throttle property %s" % PROP)
 handle = unreal.register_slate_post_tick_callback(tick)
