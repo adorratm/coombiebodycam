@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 import mh
 from specs import SPECS
+from operators import OPS
+SPECS = {**SPECS, **OPS}
 
 LIB = ctypes.CDLL(os.environ.get("ZN_SO", "/home/claude/zw/zn.so"))
 F, I, U = ctypes.c_float, ctypes.c_int, ctypes.c_uint32
@@ -147,7 +149,7 @@ def build(key):
     for nm, tl in ((sp.get("teeth", "teeth_base"), "teeth"), ("low-poly", "eyes")):
         c = mh.Cloth(b, nm, bw)
         if tl == "eyes":
-            c.v[:, 2] -= sp.get("sunk_eyes", .25)
+            c.v[:, 2] -= sp.get("sunk_eyes", 0 if sp.get("alive") else .25)
         c.w[:] = 0
         c.w[:, names.index("mixamorig:Head")] = 1
         tv, tt = mh.tris(c.faces)
@@ -194,6 +196,8 @@ def caps(b, faces, ymax):
 
 
 def face_targets(sp, rng):
+    if sp.get("alive"):
+        return dict(sp.get("targets", {}))
     e = {}
     s = sp.get("gaunt", .6)
     for q in "lr":
@@ -256,9 +260,9 @@ def landmarks(b, J):
 
 def tear_mask(n, p, sp, wounds, lm):
     """> 0 = the cloth is gone; a little below 0 = frayed edge. Function of the place in space, so skin and cloth agree"""
-    t = sp.get("tears", .35)
+    t = sp.get("tears", 0 if sp.get("alive") else .35)
     a = n.fbm(.045, 3, 21) + .35 * n.fbm(.3, 3, 22)
-    m = a - (.62 - .42 * t)
+    m = a - (.62 - .42 * t if t > 0 else 9.0)
     fr = .10 * n.fbm(.55, 3, 23)
     for c, r, d in wounds:
         q = np.linalg.norm(p - c, axis=1) / r
@@ -413,7 +417,100 @@ class Shade:
         return q
 
     # ---- parts
+    def live(self):
+        """a living face: the photo skin, pores, stubble / beard, brows, scars, sweat"""
+        n, sp, P, lm = self.n, self.sp, self.P, self.lm
+        t = srgb(sp.get("tone", [1, 1, 1]))
+        big, mid, fine = n.fbm(.08, 4, 1), n.fbm(.35, 5, 2), n.fbm(1.8, 4, 3)
+        g = self.rgb @ srgb([.3, .59, .11])
+        self.rgb = lerp(np.repeat(g[:, None], 3, 1), self.rgb, sp.get("sat", .92)) ** sp.get("gamma", 1.15) * t
+        self.rgb *= (1 + .10 * mid + .05 * fine)[:, None]
+        m, e = lm["mouth"], (lm["eye_l"] + lm["eye_r"]) / 2
+        flush = np.exp(-(((np.abs(P[:, 0]) - 5.0) / 2.6) ** 2 + ((P[:, 1] - (m[1] + 3.6)) / 2.4) ** 2)) + .9 * np.exp(-((P[:, 0] / 1.5) ** 2 + ((P[:, 1] - (m[1] + 3.6)) / 1.7) ** 2))
+        self.rgb = lerp(self.rgb, self.rgb * srgb([1.10, .80, .76]), np.clip(flush * sp.get("flush", .6) * (.7 + mid), 0, 1))
+        eye = np.minimum(*[np.linalg.norm((P - lm["eye_" + q]) * [1, 1.2, .8], axis=1) for q in "lr"])
+        self.rgb = lerp(self.rgb, self.rgb * srgb([.74, .62, .62]), (1 - ss(1.4, 2.9, eye)) * sp.get("tired", .5))
+        f1, f2, cid = n.cell(8.0, 1)
+        pore = 1 - ss(0, .42, f1)
+        wr = 1 - np.abs(n.fbm(.8, 4, 9, 0, fy=2.0)) * 3.4
+        self.h += -.010 * pore + .010 * fine + .016 * wr.clip(0, 1) * sp.get("wrinkle", .6)
+        self.rgb *= (1 - .07 * pore)[:, None]
+        mole = (cid > .988) * (1 - ss(.10, .22, f1))
+        self.rgb = lerp(self.rgb, self.rgb * srgb([.45, .32, .28]), mole * .8)
+        self.rough = .52 + .10 * mid + .06 * fine - .10 * sp.get("sweat", .3)
+        # hair on the face: below the nose, in front of the ears, over the jaw, down to the throat
+        x, y, z = np.abs(P[:, 0]), P[:, 1] - m[1], P[:, 2] - m[2]
+        jag = .7 * mid + .35 * fine
+        jaw = ss(4.2, 2.6, y - .30 * (x - 3.5).clip(0, None) - .55 * (x - 6.3).clip(0, None) * 2 + jag) * ss(-8.5, -5.2, y + jag) * ss(-11.5, -8.0, z)
+        lip = np.exp(-((x / 2.9) ** 2 + ((y + .15) / 1.05) ** 2) ** 2)
+        tash = np.exp(-(((x) / (3.6 + sp.get("tash_w", 0))) ** 4 + ((y - 1.75 + .16 * x) / .95) ** 4))
+        be = jaw * (1 - lip) * (1 - .92 * np.exp(-((x / 3.7) ** 4 + ((y - 1.8) / 1.0) ** 4)))
+        hair = np.clip(be * sp.get("beard", 0) + tash * sp.get("tash", sp.get("beard", 0)), 0, 1)
+        stub = np.clip(np.maximum(be, tash) * sp.get("stubble", 0), 0, 1)
+        hc = srgb(sp.get("hair_col", [.10, .08, .06]))
+        c1, _, _ = n.cell(11.0, 4)
+        dots = 1 - ss(.10, .34, c1)
+        self.rgb = lerp(self.rgb, self.rgb * .72 + hc * .10, stub * .55)
+        self.rgb = lerp(self.rgb, np.broadcast_to(hc, self.rgb.shape), stub * dots * .75)
+        str_ = n.fbm(3.4, 3, 6, 0, fy=.7)
+        k = np.clip(hair * 1.5 - .25 + .5 * str_, 0, 1)
+        self.rgb = lerp(self.rgb, hc * (1 + 1.1 * str_ + .4 * n.fbm(.9, 3, 7))[:, None].clip(.25, 2.4), k * .95)
+        self.rough = lerp(self.rough, .70, k)
+        self.h += k * (.16 + .16 * str_)
+        # shaved head
+        if sp.get("shaved"):
+            sc = ss(4.6, 7.0, P[:, 1] - e[1] + (.55 * (e[2] - P[:, 2])).clip(0, 7) + jag) * ss(-3.0, .5, P[:, 1] - e[1] + (.9 * (e[2] - 4 - P[:, 2])).clip(0, 3))
+            self.rgb = lerp(self.rgb, self.rgb * .75 + hc * .12, sc * .5 * sp["shaved"])
+            self.rgb = lerp(self.rgb, np.broadcast_to(hc, self.rgb.shape), sc * dots * .65 * sp["shaved"])
+        for a, b, w in sp.get("scars", []):      # offsets from the middle of the eyes, cm
+            a, b = e + np.array(a, float), e + np.array(b, float)
+            u = np.clip(((P - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+            d = np.linalg.norm(P - (a + u[:, None] * (b - a)), axis=1) + .10 * mid
+            q = 1 - ss(w * .5, w, d)
+            self.rgb = lerp(self.rgb, self.rgb * srgb([1.12, .74, .72]) + .02, q * .8)
+            self.h += -.05 * q + .03 * np.exp(-((d - w) / (.4 * w)) ** 2)
+            self.rough = lerp(self.rough, .42, q)
+        if sp.get("burn"):
+            q = ss(.05, .35, n.fbm(.12, 4, 71) + (P[:, 0] * sp["burn"] - 1.5) * .11)
+            self.rgb = lerp(self.rgb, self.rgb * srgb([1.05, .62, .58]), q * .75)
+            self.h += q * .05 * n.fbm(.7, 4, 72)
+        ga = n.fbm(.14, 4, 42)
+        self.rgb = lerp(self.rgb, self.rgb * srgb([.62, .55, .48]), ss(.0, .5, ga) * sp.get("grime", .35))
+
+    def livecloth(self):
+        """clean-ish field clothes"""
+        n, sp = self.n, self.sp
+        d = sp.get("dye_" + self.part.tile)
+        lum = self.rgb @ srgb([.3, .59, .11])
+        if d is not None:
+            self.rgb = np.clip(lum / max(.08, float(np.median(lum))), 0, 1.9)[:, None] ** .8 * srgb(d)
+        mid, weave = n.fbm(.18, 5, 12), n.fbm(3.2, 2, 11)
+        self.rgb *= (.90 + .18 * mid + .05 * weave)[:, None] * lerp(.62, 1.0, self.ao)[:, None]
+        self.rough = .84 + .06 * mid
+        self.h += .010 * weave
+        self.dirt(sp.get("dirt", .22))
+        if self.part.tile == "extra":
+            self.al[:] = 1
+
+    def livehair(self):
+        c = srgb(self.sp.get("hair_col", [.16, .13, .10]))
+        lum = self.rgb @ srgb([.3, .59, .11])
+        ok = self.al > .4
+        self.rgb = np.clip(lum / max(.05, float(np.median(lum[ok])) if ok.any() else .3), .25, 2.2)[:, None] ** .9 * c
+        self.rough[:] = .55
+        self.rgb *= (.9 + .35 * self.n.fbm(.6, 4, 15, 0, fy=.08))[:, None]
+
+    def liveteeth(self):
+        self.rgb = self.rgb * srgb([.86, .82, .74])
+        self.rough[:] = .3
+
+    def liveeyes(self):
+        self.rgb = self.rgb * srgb([.90, .88, .86])
+        self.rough[:] = .08
+
     def skin(self):
+        if self.sp.get("alive"):
+            return self.live()
         n, sp, P, lm = self.n, self.sp, self.P, self.lm
         pal = sp.get("palette", "grey")
         A, B, C = PAL[pal]
@@ -528,6 +625,8 @@ class Shade:
             self.flesh(ss(.45, .55, a), .12)
 
     def cloth(self):
+        if self.sp.get("alive"):
+            return self.livecloth()
         n, sp, P = self.n, self.sp, self.P
         d = sp.get("dye_" + self.part.tile)
         lum = self.rgb @ srgb([.3, .59, .11])
@@ -592,6 +691,8 @@ class Shade:
         self.put_blood(True)
 
     def hair(self):
+        if self.sp.get("alive"):
+            return self.livehair()
         c = srgb(self.sp.get("hair_col", [.16, .13, .10]))
         lum = self.rgb @ srgb([.3, .59, .11])
         self.rgb = np.clip(lum / max(.05, float(np.median(lum[self.al > .4])) if (self.al > .4).any() else .3), .2, 2)[:, None] * c
@@ -603,6 +704,8 @@ class Shade:
         self.put_blood(True)
 
     def teeth(self):
+        if self.sp.get("alive"):
+            return self.liveteeth()
         n = self.n
         lum = self.rgb @ srgb([.3, .59, .11])
         gum = np.clip((self.rgb[:, 0] - self.rgb[:, 1]) * 3.2 - .25, 0, 1)
@@ -613,6 +716,8 @@ class Shade:
         self.rough[:] = .25
 
     def eyes(self):
+        if self.sp.get("alive"):
+            return self.liveeyes()
         k = self.sp.get("eye", "milky")
         uv = None
         lum = self.rgb @ srgb([.3, .59, .11])

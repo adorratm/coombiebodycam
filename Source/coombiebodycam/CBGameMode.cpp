@@ -19,6 +19,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/LocalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -133,6 +134,54 @@ void ACBGameMode::RestartPlayer(AController* NewPlayer)
 
 void CBPreloadZombieBodies(); // CBZombie.cpp
 
+/** A30: the scanned corridor has 30+ shadow lights. All of them drew their shadow maps in the first frame: the graphics card needed
+*  more than two seconds for it and Windows reset the driver. They now start without shadows and get them one by one, nearest first. */
+namespace CBLampShadows
+{
+	static TArray<TWeakObjectPtr<ULocalLightComponent>> Lamps;
+	static TWeakObjectPtr<UWorld> LampWorld;
+	static float NextPass = 0.f;
+
+	static void Set(ULocalLightComponent* C, bool bOn)
+	{
+		if (!C || C->CastShadows == bOn) return;
+		C->CastShadows = bOn;
+		C->MarkRenderStateDirty();
+	}
+
+	static void Start(UWorld* World)
+	{
+		Lamps.Reset();
+		LampWorld = World;
+		NextPass = World->GetTimeSeconds() + 0.6f;
+		for (TActorIterator<ALight> It(World); It; ++It)
+		{
+			ULocalLightComponent* C = Cast<ULocalLightComponent>(It->GetLightComponent());
+			if (!C || !C->CastShadows) continue;
+			Lamps.Add(C);
+			Set(C, false);
+		}
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: %d shadow lamps, switched on one by one"), Lamps.Num());
+	}
+
+	static void Tick(UWorld* World, const APawn* Player)
+	{
+		if (LampWorld.Get() != World || Lamps.Num() == 0 || !Player || World->GetTimeSeconds() < NextPass) return;
+		NextPass = World->GetTimeSeconds() + 0.12f;
+		static const int32 Most[] = { 4, 6, 10, 14, 18 };
+		const int32 Budget = Most[FMath::Clamp(CBGraphics::Current(), 0, 4)];
+		const FVector At = Player->GetActorLocation();
+		struct FRow { ULocalLightComponent* C; float D; };
+		TArray<FRow, TInlineAllocator<64>> Rows;
+		for (const TWeakObjectPtr<ULocalLightComponent>& L : Lamps)
+			if (ULocalLightComponent* C = L.Get()) Rows.Add({ C, static_cast<float>(FVector::Dist(C->GetComponentLocation(), At)) * (C->CastShadows ? 0.85f : 1.f) }); // a lamp that is on stays on a little longer
+		Rows.Sort([](const FRow& A, const FRow& B) { return A.D < B.D; });
+		for (int32 i = Rows.Num() - 1; i >= Budget; --i) Set(Rows[i].C, false);
+		for (int32 i = 0; i < FMath::Min(Budget, Rows.Num()); ++i)
+			if (!Rows[i].C->CastShadows) { Set(Rows[i].C, true); break; } // one per pass
+	}
+}
+
 /** A29: a level saved with an empty nav mesh counts as "built": no zombie ever came. Look until the start can reach something. */
 static void CBEnsureNav(ACBGameMode* GM, int32 Try)
 {
@@ -174,6 +223,7 @@ void ACBGameMode::StartPlay()
 		}
 		return;
 	}
+	if (CBData::IsAuthored(GetWorld())) CBLampShadows::Start(GetWorld());
 	EnsureAtmosphere();
 	SetupMode();
 	if (CBData::IsAuthored(GetWorld()))
@@ -388,6 +438,7 @@ void ACBGameMode::Tick(float DeltaSeconds)
 		}
 	}
 
+	CBLampShadows::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0));
 	SimTime += DeltaSeconds;
 	TickDirector(DeltaSeconds);
 	TickMode(DeltaSeconds);
