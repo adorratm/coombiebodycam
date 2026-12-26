@@ -193,6 +193,8 @@ namespace CBOperatorKit
 
 static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = realistic soldier body / arms over the old rigs, 0 = old models"));
 
+static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
+
 namespace CBSoldier
 {
 	struct FBonePair { const TCHAR* Out; const TCHAR* Rocket; const TCHAR* Kit; const TCHAR* Child; };
@@ -347,6 +349,7 @@ namespace CBSoldier
 	/** A30: every operator has a body of his / her own (SourceArt/ZombieGen/opbuild.py); null = not imported here */
 	static USkeletalMesh* OwnBody(const FString& Id)
 	{
+		if (CVarOwnBody.GetValueOnGameThread() == 0) return nullptr;
 		static TMap<FString, TWeakObjectPtr<USkeletalMesh>> Own;
 		if (const TWeakObjectPtr<USkeletalMesh>* Known = Own.Find(Id)) if (Known->IsValid()) return Known->Get();
 		static TMap<FString, double> NextTry; // not imported yet: look again now and then, not every frame
