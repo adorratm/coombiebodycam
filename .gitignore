@@ -19,6 +19,18 @@ SourceArt/Mixamo/
 # Claude Code studio skills (installed locally)
 .claude/*
 !.claude/skills/
+.claude/skills/*
+!.claude/skills/README.md
+!.claude/skills/blender-character-artist
+!.claude/skills/blender-unreal-export
+!.claude/skills/fps-shooter
+!.claude/skills/game-ai
+!.claude/skills/game-feel
+!.claude/skills/level-design
+!.claude/skills/unreal-cpp-gameplay
+!.claude/skills/unreal-engine-cpp-pro
+!.claude/skills/unreal-niagara
+!.claude/skills/unreal-packaging
 
 # third-party source packs (CC0 originals are large; Fab content may not be redistributed)
 SourceArt/Audio/FreeFirearm/
@@ -31,3 +43,8 @@ SourceArt/Audio/Weapons/g/
 
 # Quantum Modular Character Free Sample (Fab): source files may not be redistributed
 SourceArt/Quantum/
+
+# ZombieGen output and local data
+SourceArt/ZombieGen/out/
+SourceArt/ZombieGen/__pycache__/
+SourceArt/ZombieGen/*.so
