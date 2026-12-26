@@ -392,6 +392,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 28.4 | Adım sesleri: tek "çarpma" örneği yerine gerçek bot kayıtlarından 7 zemin × yürüme/koşma × 6 çeşit (`make_footsteps.py`, `cb_import_steps.py`); kendi adımların duvar arkası süzgecinden geçmiyor. Kulakla dinlenmesi gerekiyor. 🧪 | Claude |
 | 2026-12-27 | 30.1 | **Kendi zombilerimiz** (`SourceArt/ZombieGen`): 42 gövde (11 kalabalık, 31 özel tür); ork, şövalye, palyaço, elf gövdeleri kullanımdan kalktı. Kalabalık 16 gövdeden sırayla seçiliyor, kıyafet/ten rengi kişiye göre değişiyor; Sürüngen ve Larva bacaksız ve sürünüyor; her gövdede 4 kademe LOD. Blender önizlemesinde görüldü, oyunda henüz denenmedi. 🧪 | Claude |
 | 2026-12-27 | 30.5 | **12 operatöre 12 ayrı insan** (`ZombieGen/operators.py`, `opbuild.py`, `cb_import_ops.py`): yüz, ten, saç, sakal/bıyık, yapı, kıyafet; kadınlar da gerçekçi bedene geçti. Kod: `CBSoldier::OwnBody`. Blender'da görüldü, oyunda denenmedi. 🧪 | Claude |
+| 2026-12-27 | 31.1 | Üretilen 12 operatör bedeni kullanıcı tarafından REDDEDİLDİ (bembeyaz yüz, miğfer gibi saç, kopuk kadın omuzları, Tox 148 cm) → `cb.op.Own 0` ile kapatıldı, eski askerler geri. 🧪 | Claude |
 | 2026-12-27 | 30.4 | Derelict'te ilk karede ekran kartı takılması (DXGI_ERROR_DEVICE_HUNG, 30+ gölgeli lamba) → gölgeler en yakından tek tek açılıyor, ayara göre 4-18 lamba (`CBLampShadows`). Denenmedi. 🧪 | Claude |
 | 2026-12-27 | 30.3 | Zombiler beyazdı: `M_Zed` derlenmiyordu (parametrenin alfa çıkışı) → düzeldi (219/225 komut), aktarım betiği artık derlemeyi denetliyor. 🧪 | Claude |
 | 2026-12-27 | 30.2 | `OYUNU_AC.bat`: önce derler sonra açar (Launcher eski kodla açtığı için haritalar kaybolmuştu). 🧪 | Claude |
@@ -405,6 +406,8 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 27.8 | G3 modeli onarıldı (ortalandı, kopuk susturucu kaldırıldı); dürbün metali hâlâ fazla parlak. 🧪 | Claude |
 
 ## ▶ KALINAN YER (2026-12-23)
+
+**Karakterler (12-27):** yol MetaHuman. Eklenti `.uproject` içinde açık; eksik olan Epic Launcher → UE 5.8 → Options → *MetaHuman Creator Core Data* (kullanıcı kuracak) ve Epic girişi (iskelet + doku isteği buluttan, girişi kullanıcı yapar). Örnek betikler: `Saved/mh_examples`. Önce TEK karakter (Ironclad) yapılıp lobide kullanıcıya gösterilecek; onay gelmeden diğer 11 yapılmayacak. Sonra lobi silah tutuşu.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
