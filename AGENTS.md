@@ -13,7 +13,7 @@ Bu dosya Cursor, Claude ve projede çalışan diğer ajanlar içindir. Bu projed
 - Derlemediğin veya oyunda görmediğin bir şeyi ✅ yapma; en fazla 🧪.
 
 ## 2. Proje bilgisi
-- Unreal Engine 5.9 (12-27 öncesi 5.8; 5.8 kodu `ue5.8-son` etiketinde, içerik yedeği `_yedek_5.8/`), C++ modülü `coombiebodycam` (`Source/coombiebodycam/`). Arayüz Slate ile yazılı, UMG yok.
+- Unreal Engine 5.9 (12-27 öncesi 5.8; 5.8 ile çalışan son commit `645b853`, içerik yedeği `_yedek_5.8/`), C++ modülü `coombiebodycam` (`Source/coombiebodycam/`). Arayüz Slate ile yazılı, UMG yok.
 - Web sürümü (oyun verisinin kaynağı): `C:\Users\adorr\Downloads\coombie`. Veriler `CBWebData.cpp` dosyasında oradan üretilmiş durumda.
 - İçerik hattı: `SourceArt/cb_build_world.py` modelleri içe aktarır ve `Maps/*.json` dosyalarından haritaları kurar.
   - Editör açıkken iş kuyruğu: `Saved/cb_run_build.flag` dosyasına komutu yaz, editör 3 saniye içinde çalıştırır. Sonuç `Saved/cb_run_build.log` dosyasına düşer.
