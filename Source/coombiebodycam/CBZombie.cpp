@@ -16,6 +16,8 @@
 #include "Components/SphereComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -56,6 +58,35 @@ static USkeletalMesh* CBLoadKindMesh(ECBZombieKind InKind)
 	const FString Name = StaticEnum<ECBZombieKind>()->GetNameStringByValue(static_cast<int64>(InKind));
 	const FSoftObjectPath* P = CBKindMeshTable().Find(Name);
 	return P ? Cast<USkeletalMesh>(P->TryLoad()) : nullptr;
+}
+
+/** A30: bodies of our own generator (SourceArt/ZombieGen): real heights, ground at zero, clothes that can be recoloured. */
+static bool CBIsOwnBody(const USkeletalMesh* M) { return M && M->GetPathName().Contains(TEXT("/Zombies/Zed/")); }
+
+/** A30: loads every zombie body in the background when a run starts; the first zombie of a kind used to stop the game for a moment. */
+void CBPreloadZombieBodies()
+{
+	static TSharedPtr<FStreamableHandle> Hold;
+	if (Hold.IsValid()) return;
+	TArray<FSoftObjectPath> Paths;
+	const ACBZombie* Def = GetDefault<ACBZombie>();
+	for (const TSoftObjectPtr<USkeletalMesh>& M : Def->ZombieMeshes) Paths.AddUnique(M.ToSoftObjectPath());
+	if (!Def->BossMesh.IsNull()) Paths.AddUnique(Def->BossMesh.ToSoftObjectPath());
+	for (const TPair<FString, FSoftObjectPath>& Row : CBKindMeshTable()) Paths.AddUnique(Row.Value);
+	if (Paths.Num() > 0) Hold = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate(), FStreamableManager::DefaultAsyncLoadPriority);
+}
+
+/** the crowd: every body once, in random order, before one comes back */
+static int32 CBNextCrowdBody(int32 Num)
+{
+	static TArray<int32> Bag;
+	if (Bag.Num() == 0 || Bag.Last() >= Num)
+	{
+		Bag.Reset();
+		for (int32 i = 0; i < Num; ++i) Bag.Add(i);
+		for (int32 i = Num - 1; i > 0; --i) Bag.Swap(i, FMath::RandRange(0, i));
+	}
+	return Bag.Pop();
 }
 
 #if WITH_EDITOR
@@ -197,7 +228,7 @@ void ACBZombie::ApplyConfiguredMesh()
 	}
 	if (!HasRealMesh() && ZombieMeshes.Num() > 0)
 	{
-		const TSoftObjectPtr<USkeletalMesh>& Pick = ZombieMeshes[FMath::RandRange(0, ZombieMeshes.Num() - 1)];
+		const TSoftObjectPtr<USkeletalMesh>& Pick = ZombieMeshes[CBNextCrowdBody(ZombieMeshes.Num())];
 		if (USkeletalMesh* ZMesh = Pick.LoadSynchronous())
 		{
 			GetMesh()->SetSkeletalMeshAsset(ZMesh);
@@ -215,9 +246,10 @@ void ACBZombie::ApplyConfiguredMesh()
 		if (H > 40.f && H < 600.f)
 		{
 			const float FitHeight = CVarZombieHeight.GetValueOnGameThread();
-			const float K = FMath::Clamp(FitHeight / H, 0.4f, 2.5f);
+			const bool bOwn = CBIsOwnBody(SM); // a legless or a giant body must not be stretched to the common height
+			const float K = bOwn ? FitHeight / 180.f : FMath::Clamp(FitHeight / H, 0.4f, 2.5f);
 			GetMesh()->SetRelativeScale3D(FVector(K));
-			const float MinZ = B.Origin.Z - B.BoxExtent.Z;
+			const float MinZ = bOwn ? 0.f : B.Origin.Z - B.BoxExtent.Z;
 			MeshBaseZ = -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - MinZ * K;
 			GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, MeshBaseZ));
 		}
@@ -230,6 +262,23 @@ void ACBZombie::ApplyConfiguredMesh()
 	LoadedScream = AnimScream.LoadSynchronous();
 	LoadedHit = AnimHit.LoadSynchronous();
 	LoadedDeath = AnimDeath.LoadSynchronous();
+	if ((Kind == ECBZombieKind::Crawler || Kind == ECBZombieKind::Larva) && CBIsOwnBody(GetMesh()->GetSkeletalMeshAsset()))
+	{
+		// A30: no legs, so everything it does happens on the ground
+		static const FSoftObjectPath CrawlPath(TEXT("/Game/CB/Zombies/Animations/Set/A_Zombie_Crawl.A_Zombie_Crawl"));
+		if (UAnimSequenceBase* Crawl = Cast<UAnimSequenceBase>(CrawlPath.TryLoad()))
+		{
+			LoadedIdle = LoadedWalk = LoadedRun = Crawl;
+			LoadedAttack = LoadedScream = LoadedHit = nullptr;
+		}
+	}
+	// A30: clothes and skin differ a little on every one (custom primitive data 0-3, see M_Zed: zero = as painted)
+	{
+		static const FLinearColor Dyes[] = { FLinearColor(0.f, 0.f, 0.f), FLinearColor(-.35f, -.35f, -.32f), FLinearColor(.12f, -.18f, -.28f), FLinearColor(-.25f, -.08f, -.22f),
+			FLinearColor(-.28f, -.18f, .02f), FLinearColor(.10f, .05f, -.15f), FLinearColor(.18f, .16f, .10f), FLinearColor(-.05f, -.25f, -.12f) };
+		const FLinearColor D = Dyes[FMath::RandRange(0, UE_ARRAY_COUNT(Dyes) - 1)];
+		GetMesh()->SetCustomPrimitiveDataVector4(0, FVector4(D.R, D.G, D.B, FMath::FRandRange(-.18f, .12f)));
+	}
 
 	// If a Blueprint child supplies an AnimBP we leave it alone; otherwise drive clips directly.
 	if (!GetMesh()->GetAnimClass())
@@ -258,7 +307,11 @@ void ACBZombie::UpdateAnimation()
 
 	const float Speed = GetVelocity().Size2D();
 	const bool bRunner = Kind == ECBZombieKind::Runner || Stats.MoveSpeed > 330.f;
-	if (Speed < 20.f)
+	if (LoadedIdle && LoadedIdle == LoadedWalk)
+	{
+		PlayAnim(LoadedWalk, true, Speed < 20.f ? 0.25f : FMath::Clamp(Speed / 110.f, 0.7f, 2.4f)); // crawling
+	}
+	else if (Speed < 20.f)
 	{
 		PlayAnim(LoadedIdle, true);
 	}

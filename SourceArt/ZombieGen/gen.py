@@ -64,6 +64,9 @@ def bulge(b, spec, rng):
 
 def build(key):
     sp = dict(SPECS[key])
+    if "src" in sp:
+        import ext
+        return ext.build(key)
     seed = zlib.crc32(key.encode()) & 0x7fffffff
     rng = np.random.default_rng(seed)
     b = mh.Body(sp.get("gender", 1), old=sp.get("old", 0), muscle=sp.get("muscle", .45), weight=sp.get("weight", .4), height=sp.get("height", .5), race=sp.get("race", "caucasian"), extra=face_targets(sp, rng))
@@ -101,8 +104,15 @@ def build(key):
         if slot in ("top", "low", "shoes"):
             hidden[c.hide] = True
     if clothes:
-        near = tear_v > -.10
+        grow = np.zeros(mh.NB, bool)
+        near = tear_v > -.03
         near |= sum((np.linalg.norm(P0 - c, axis=1) < r * 1.6 for c, r, _ in wounds), np.zeros(mh.NB, bool)).astype(bool)
+        for _ in range(3):
+            for f in body_f:
+                i = [q for q, _t in f]
+                if near[i].any():
+                    grow[i] = True
+            near, grow = near | grow, grow
         keep = near & hidden
         shoe = np.zeros(mh.NB, bool)
         for slot, c in clothes:
@@ -113,14 +123,21 @@ def build(key):
     cut = np.zeros(mh.NB, bool)
     if sp.get("legless"):
         cut = b.v[:, 1] < lm["knee_l"][1] + sp["legless"]
+        keep |= hidden & (b.v[:, 1] < lm["knee_l"][1] + sp["legless"] + 9)
     show = [f for f in body_f if not all(hidden[i] and not keep[i] for i, _ in f) and not any(cut[i] for i, _ in f)]
     fx, fy, fw, fh = FACE_UV
     vt = b.vt
+    b.capw = []
 
     def in_face(f):
         u = vt[[t for _, t in f]]
         return u[:, 0].min() > fx and (1 - u[:, 1]).min() > fy and (1 - u[:, 1]).max() < fy + fh and u[:, 0].max() < fx + fw
+    if sp.get("legless"):
+        show += caps(b, show, lm["knee_l"][1] + sp["legless"] + 6)
+        vt = b.vt
     ff = [in_face(f) for f in show]
+    for i, k in b.capw:
+        bw[i] = bw[k]
     skin = os.path.join(mh.ASSETS, "sys", "skins", sp["skin"])
     tv, tt = mh.tris([f for f, q in zip(show, ff) if not q])
     parts.append(Part("skin", "skin", "body", b.v, vt, tv, tt, bw, {"dif": skin}))
@@ -143,6 +160,37 @@ def build(key):
         parts.append(Part(slot, "hair" if slot == "hair" else "cloth", slot, c.v, c.vt, tv, tt, c.w, c.tex))
     atlas = paint(parts, sp, seed, wounds, lm)
     return dict(parts=parts, atlas=atlas, names=names, heads=heads, spec=sp, body=b)
+
+
+def caps(b, faces, ymax):
+    """closes the open ends of the cut legs with a slightly bulging lid"""
+    cnt, uvof = {}, {}
+    for f in faces:
+        n = len(f)
+        for k in range(n):
+            a, c = f[k], f[(k + 1) % n]
+            e = (min(a[0], c[0]), max(a[0], c[0]))
+            cnt.setdefault(e, []).append((a, c))
+    nxt = {v[0][1][0]: (v[0][1], v[0][0]) for e, v in cnt.items() if len(v) == 1 and max(b.v[e[0], 1], b.v[e[1], 1]) < ymax}
+    out, seen = [], set()
+    for st in list(nxt):
+        loop, k = [], st
+        while k in nxt and k not in seen:
+            seen.add(k)
+            loop.append(nxt[k])
+            k = nxt[k][1][0]
+        if len(loop) < 6:
+            continue
+        ids = [q[0][0] for q in loop]
+        c = b.v[ids].mean(0) - [0, 1.2, 0]
+        i = 13380 + (0 if not out else 1)      # helper vertices nobody uses any more
+        b.v[i] = c
+        W = mh.weights()
+        cu = b.vt[[q[0][1] for q in loop]].mean(0)
+        b.vt = np.vstack([b.vt, cu])
+        b.capw = getattr(b, "capw", []) + [(i, ids[0])]
+        out += [[p, q, (i, len(b.vt) - 1)] for p, q in loop]
+    return out
 
 
 def face_targets(sp, rng):
@@ -175,8 +223,10 @@ def landmarks(b, J):
     v = b.v[:13380]
 
     def front(y, x=0.0, back=False):
-        m = (np.abs(v[:, 1] - y) < 2.5) & (np.abs(v[:, 0] - x) < 2.5)
-        q = v[m]
+        for t in (.7, 1.5, 3.0):
+            q = v[(np.abs(v[:, 1] - y) < t) & (np.abs(v[:, 0] - x) < t)]
+            if len(q) > 3:
+                break
         return q[(q[:, 2].argmin() if back else q[:, 2].argmax())] if len(q) else np.array([x, y, 0.0])
     h, n, sp2, hip = J("Head"), J("Neck"), J("Spine2"), J("Hips")
     up = b.joint("joint-mouth") if False else None
@@ -318,10 +368,10 @@ class Shade:
             run = (1 - ss(.25, 1.0, d / length + .75 * streak)) * ss(-width * .6, 1.0, d)
             return amount * core * run * front
         m = sp.get("mouth_blood", .8)
-        b = np.maximum(b, flow(lm["mouth"] + [0, 1.5, 0], m * 1.25, 5.0 + 5 * m, 22 + 46 * m))
+        b = np.maximum(b, flow(lm["mouth"] + [0, 1.5, 0], m * 1.0, 3.4 + 4.0 * m, 16 + 46 * m))
         for c, r, d in self.wounds:
             q = np.linalg.norm(P - c, axis=1) / r
-            b = np.maximum(b, 1.2 * (1 - ss(.9, 2.1, q + .7 * clot + .25 * fine)))
+            b = np.maximum(b, .95 * (1 - ss(.9, 1.8, q + .8 * clot + .3 * fine)))
             b = np.maximum(b, flow(c, .95, r * 1.1, r * 7))
         for q in "lr":
             hd = np.linalg.norm(P - lm["hand_" + q], axis=1)
@@ -331,14 +381,20 @@ class Shade:
 
     def put_blood(self, soak):
         b = self.blood()
-        t = ss(.12, .75, b)
-        dry = ss(-.25, .35, self.n.fbm(.22, 4, 35))
-        c = lerp(srgb([.20, .018, .014])[None], srgb([.085, .022, .016])[None], dry)
+        grain = self.n.fbm(2.1, 4, 36)
+        t = ss(.30, .62, b + .22 * grain)
+        thin = ss(.10, .42, b + .3 * self.n.fbm(.6, 4, 37)) * (1 - t)
+        self.rgb = lerp(self.rgb, self.rgb * srgb([.72, .36, .32]), thin * .8)
+        dry = ss(-.22, .30, self.n.fbm(.30, 5, 35))
+        c = lerp(srgb([.25, .020, .015])[None], srgb([.105, .034, .025])[None], dry) * (1 + .35 * grain)[:, None]
         if soak:
-            c = c * (.55 + .75 * self.rgb.mean(1, keepdims=True))
-        self.rgb = lerp(self.rgb, np.broadcast_to(c, self.rgb.shape), t * .93)
+            c = c * (.62 + .8 * self.rgb.mean(1, keepdims=True))
+        if not soak:
+            q = self.wound_q()
+            t = t * lerp(1.0, .30, 1 - ss(.7, 1.05, q))
+        self.rgb = lerp(self.rgb, np.broadcast_to(c, self.rgb.shape), t * .90)
         wet = t * (1 - dry)
-        self.rough = lerp(self.rough, .55 if soak else .34, t * .9) - (0 if soak else .12) * wet
+        self.rough = lerp(self.rough, .62 if soak else .46, t * .9) - (0 if soak else .20) * wet * ss(0, .4, grain)
         self.dye *= 1 - t
         self.h += (0 if soak else .02) * t
 
@@ -369,19 +425,21 @@ class Shade:
         t = ss(-.35, .4, big + .3 * mid)
         c = lerp(srgb(A)[None], srgb(B)[None], t)
         c = lerp(c, np.broadcast_to(srgb(C), c.shape), ss(.05, .5, n.fbm(.075, 5, 4) + .2 * mid) * .75)      # livid patches
-        rot = sp.get("rot", .8)
-        dead = c * (L ** 1.35)[:, None]
+        marb = ss(.02, .30, n.fbm(.42, 5, 5) + .25 * fine)
+        c = c * (1 - .26 * marb)[:, None]
+        rot = sp.get("rot", .9)
+        dead = c * (L ** 1.7)[:, None]
         self.rgb = lerp(self.rgb * srgb([.78, .74, .72]), dead, rot)
         self.rgb = lerp(self.rgb, self.rgb * srgb([.92, .55, .52]), red * .5)
         eye = np.minimum(*[np.linalg.norm((P - lm["eye_" + q]) * [1, 1.15, .7], axis=1) for q in "lr"])
         if self.part.tile == "face":
-            self.rgb *= lerp(np.ones(3, np.float32)[None], srgb([.50, .36, .36])[None], (1 - ss(1.1, 3.6, eye + .8 * mid)) * sp.get("eye_dark", .85))
+            self.rgb *= lerp(np.ones(3, np.float32)[None], srgb([.36, .24, .25])[None], (1 - ss(1.2, 3.3, eye + .8 * mid)) * sp.get("eye_dark", 1.0))
             lip = np.linalg.norm((P - lm["mouth"]) * [.75, 1.1, .5], axis=1)
             self.rgb *= lerp(np.ones(3, np.float32)[None], srgb([.52, .38, .38])[None], (1 - ss(1.6, 3.4, lip + .8 * mid)) * .75)
         # veins
         vq = 1 - np.abs(n.fbm(.26, 3, 6)) * 9
         v2 = 1 - np.abs(n.fbm(.55, 3, 7)) * 9
-        ve = np.clip(np.maximum(vq, v2 * .7), 0, 1) * ss(-.1, .3, n.fbm(.07, 3, 8) + .15) * sp.get("veins", .5)
+        ve = np.clip(np.maximum(vq, v2 * .7), 0, 1) * ss(-.1, .3, n.fbm(.07, 3, 8) + .15) * sp.get("veins", .7)
         self.rgb = lerp(self.rgb, self.rgb * srgb(sp.get("vein_col", [.46, .42, .58])), ve)
         self.h += .035 * ve
         # pores, wrinkles, flaking
@@ -411,11 +469,11 @@ class Shade:
         """raw muscle: fibres, fat at the edge, dark holes, bone in the deepest places"""
         n = self.n
         fib = n.fbm(.55, 4, 61, 1, fy=.16)
-        lum = .55 + .55 * n.fbm(.8, 4, 62)
-        c = lerp(srgb([.30, .035, .028])[None], srgb([.52, .13, .10])[None], np.clip(.5 + fib * .8, 0, 1)) * lum[:, None]
+        lum = .74 + .6 * n.fbm(.8, 4, 62)
+        c = lerp(srgb([.36, .040, .032])[None], srgb([.64, .17, .13])[None], np.clip(.5 + fib * .8, 0, 1)) * lum[:, None]
         c = lerp(c, np.broadcast_to(srgb([.56, .42, .24]), c.shape), ss(.25, .55, n.fbm(.9, 3, 63)) * .45)
         if deep is not None:
-            c *= lerp(1.0, .38, deep * .8)[:, None] if np.ndim(deep) else 1
+            c *= lerp(1.0, .62, deep * .8)[:, None] if np.ndim(deep) else 1
             bone = deep * ss(.10, .30, n.fbm(.16, 3, 64, 1, fy=.35) - .15)
             c = lerp(c, np.broadcast_to(srgb([.58, .50, .37]), c.shape) * (.8 + .5 * n.fbm(1.2, 3, 65))[:, None], bone)
         self.rgb = lerp(self.rgb, c, t)
@@ -436,7 +494,7 @@ class Shade:
             self.rgb = lerp(self.rgb, ch, a)
             self.flesh(crack * a * ss(-.05, .3, n.fbm(.1, 3, 76)), .10)
             self.h += a * (.12 * np.minimum(f1, .5) - .10 * crack)
-            self.glow = np.maximum(self.glow, crack * a * ss(.10, .42, n.fbm(.045, 3, 77)) * sp.get("glow", 1))
+            self.glow = np.maximum(self.glow, crack * a * ss(.16, .46, n.fbm(.045, 3, 77)) * ss(-.1, .4, n.fbm(.5, 3, 78)) * .55 * sp.get("glow", 1))
             self.rough = lerp(self.rough, .88 - .3 * crack, a)
         elif k == "frozen":
             f1, f2, cid = n.cell(.35, 71)
@@ -507,14 +565,41 @@ class Shade:
         elif self.part.tile == "shoes":
             self.rgb *= .8
 
+    def gear(self):
+        """hard kit of the soldiers: keeps its own colours, gets scratches, dust and blood"""
+        n, sp = self.n, self.sp
+        d = sp.get("dye_gear")
+        lum = self.rgb @ srgb([.3, .59, .11])
+        if d is not None:
+            self.rgb = lerp(self.rgb, np.clip(lum / max(.05, float(np.median(lum))), 0, 2.2)[:, None] ** .9 * srgb(d), .8)
+        self.dye[:] = .8
+        self.rgb = lerp(self.rgb, self.rgb.mean(1, keepdims=True), .3) * (.80 + .45 * n.fbm(.18, 5, 12))[:, None]
+        self.rough = .74 + .12 * n.fbm(.3, 4, 13)
+        scr = ss(.80, .97, 1 - np.abs(n.fbm(.7, 4, 14, 0, fy=.2)) * 6)
+        self.rgb = lerp(self.rgb, self.rgb * 1.5 + .04, scr * .3)
+        self.h += .008 * n.fbm(3.0, 2, 15)
+        self.dirt(sp.get("dirt", .6) * 1.2)
+        q = self.wound_q()
+        self.flesh(1 - ss(.80, .92, q), .5, deep=1 - ss(.2, .7, q))
+        rag = np.exp(-((q - .95) / .06) ** 2)
+        self.rgb = lerp(self.rgb, self.rgb * .35, rag * .9)
+        self.h += .08 * rag
+        if sp.get("fx") == "bomb":
+            f1, f2, cid = n.cell(.5, 71)
+            a = ss(.0, .35, n.fbm(.05, 4, 73) + .15)
+            self.rgb = lerp(self.rgb, np.broadcast_to(srgb([.04, .035, .033]), self.rgb.shape), a * .8)
+            self.glow = np.maximum(self.glow, (1 - ss(0, .10, f2 - f1)) * a * ss(.1, .4, n.fbm(.07, 3, 75)) * .5)
+        self.put_blood(True)
+
     def hair(self):
         c = srgb(self.sp.get("hair_col", [.16, .13, .10]))
         lum = self.rgb @ srgb([.3, .59, .11])
         self.rgb = np.clip(lum / max(.05, float(np.median(lum[self.al > .4])) if (self.al > .4).any() else .3), .2, 2)[:, None] * c
-        self.rough[:] = .62
+        self.rough[:] = .85
         clump = self.n.fbm(.5, 4, 15, 0, fy=.09)
         self.rgb *= (.8 + .6 * clump)[:, None]
-        self.al = self.al * (self.n.fbm(.28, 4, 16) < .42 - .55 * self.sp.get("bald", .3))
+        th = self.n.fbm(.22, 3, 16) + .55 * self.n.fbm(2.4, 3, 19, 0, fy=.35)
+        self.al = np.clip(self.al * 1.05, 0, 1) * (th < .50 - .62 * self.sp.get("bald", .3))
         self.put_blood(True)
 
     def teeth(self):
@@ -539,6 +624,6 @@ class Shade:
         self.glow = iris * EYE[k][2]
 
 
-EYE = {"milky": ([.70, .72, .68], .80, 0), "dark": ([.02, .02, .02], .95, 0), "red": ([.55, .06, .03], .9, .15), "gone": ([.05, .01, .01], 1.0, 0), "glow": ([.85, .80, .35], .95, 1)}
+EYE = {"milky": ([.62, .66, .64], .55, 0), "dark": ([.02, .02, .02], .95, 0), "red": ([.55, .06, .03], .9, .15), "gone": ([.05, .01, .01], 1.0, 0), "glow": ([.80, .74, .40], .9, .35)}
 PAL = {"grey": ([.47, .45, .38], [.36, .37, .32], [.30, .24, .27]), "green": ([.42, .45, .28], [.30, .35, .22], [.24, .22, .18]), "yellow": ([.56, .50, .33], [.44, .40, .27], [.36, .25, .22]),
        "blue": ([.42, .47, .50], [.30, .36, .42], [.24, .22, .32]), "pale": ([.62, .60, .55], [.52, .50, .47], [.42, .33, .37]), "brown": ([.33, .26, .19], [.24, .20, .15], [.19, .13, .13]), "red": ([.52, .30, .24], [.40, .24, .19], [.28, .13, .13])}

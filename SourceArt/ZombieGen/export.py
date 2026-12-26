@@ -25,68 +25,75 @@ cv2.imwrite(out + "/T_%s_N.png" % key, u8(nn * .5 + .5)[..., ::-1])
 cv2.imwrite(out + "/T_%s_ORM.png" % key, u8(cv2.resize(orm, (half, half), interpolation=cv2.INTER_AREA))[..., [2, 1, 0, 3]])
 print("painted %.0f s" % (time.time() - t0))
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.fbx(filepath=TEMPLATE, automatic_bone_orientation=False)
-arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-for o in [o for o in bpy.data.objects if o.type == "MESH"]:
-    bpy.data.objects.remove(o)
-bpy.context.view_layer.objects.active = arm
-# joints move to our body; every bone keeps the axes the clips were made for, turned with the limb
-V = mathutils.Vector
-heads = {k: V(v[0]) for k, v in R["heads"].items()}
-tails = {k: V(v[1]) for k, v in R["heads"].items()}
-old = {b.name: (b.head_local.copy(), b.matrix_local.to_3x3()) for b in arm.data.bones}
-kids = {}
-for b in arm.data.bones:
-    kids.setdefault(b.parent.name if b.parent else None, []).append(b.name)
-LIMB = ("Arm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Pinky", "UpLeg", "Leg", "Shoulder")
-bpy.ops.object.mode_set(mode="EDIT")
-E = arm.data.edit_bones
-for b in E:
-    b.use_connect = False
-new = {}
+if "arm" in R:
+    arm = R["arm"]
+    V = mathutils.Vector
+else:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=TEMPLATE, automatic_bone_orientation=False)
+    arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+        bpy.data.objects.remove(o)
+    bpy.context.view_layer.objects.active = arm
+    # joints move to our body; every bone keeps the axes the clips were made for, turned with the limb
+    V = mathutils.Vector
+    heads = {k: V(v[0]) for k, v in R["heads"].items()}
+    tails = {k: V(v[1]) for k, v in R["heads"].items()}
+    old = {b.name: (b.head_local.copy(), b.matrix_local.to_3x3()) for b in arm.data.bones}
+    kids = {}
+    for b in arm.data.bones:
+        kids.setdefault(b.parent.name if b.parent else None, []).append(b.name)
+    LIMB = ("Arm", "ForeArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Pinky", "UpLeg", "Leg", "Shoulder")
+    bpy.ops.object.mode_set(mode="EDIT")
+    E = arm.data.edit_bones
+    for b in E:
+        b.use_connect = False
+    new = {}
 
 
-def order(n):
-    yield n
-    for c in kids.get(n, []):
-        yield from order(c)
+    def order(n):
+        yield n
+        for c in kids.get(n, []):
+            yield from order(c)
 
 
-for n in order("mixamorig:Hips"):
-    s = n.split(":")[1]
-    side = s.startswith(("Left", "Right"))
-    core = s.replace("Left", "", 1).replace("Right", "", 1) if side else s
-    p = E[n].parent.name if E[n].parent else None
-    if n in heads:
-        h = heads[n]
-    elif s in ("LeftEye", "RightEye"):
-        h = V(R["body"].joint("joint-l-eye" if s[0] == "L" else "joint-r-eye"))
-    elif p in tails and not (s == "HeadTop_End"):
-        h = tails[p]
-    else:
-        h = V(R["heads"]["mixamorig:Head"][1])
-    m = old[n][1]
-    if side and any(core == q or (core.startswith("Hand") and len(core) > 4) for q in LIMB):
-        a = tails.get(n)
-        if core in ("Shoulder",):
-            a = heads["mixamorig:" + s.replace("Shoulder", "Arm")]
-        if core == "Hand":
-            a = heads["mixamorig:" + s + "Middle1"]
-        if a is None:      # fingertip: follow the parent
-            q = new[p][2]
+    for n in order("mixamorig:Hips"):
+        s = n.split(":")[1]
+        side = s.startswith(("Left", "Right"))
+        core = s.replace("Left", "", 1).replace("Right", "", 1) if side else s
+        p = E[n].parent.name if E[n].parent else None
+        if n in heads:
+            h = heads[n]
+        elif s in ("LeftEye", "RightEye"):
+            h = V(R["body"].joint("joint-l-eye" if s[0] == "L" else "joint-r-eye"))
+        elif p in tails and not (s == "HeadTop_End"):
+            h = tails[p]
         else:
-            q = m.col[1].rotation_difference((a - h).normalized()).to_matrix()
-        m = q @ m
-    else:
-        q = mathutils.Matrix.Identity(3)
-    new[n] = (h, m, q)
-    L = max(2.0, E[n].length)
-    M = m.to_4x4()
-    M.translation = h
-    E[n].matrix = M
-    E[n].length = L
-bpy.ops.object.mode_set(mode="OBJECT")
+            h = V(R["heads"]["mixamorig:Head"][1])
+        m = old[n][1]
+        if side and any(core == q or (core.startswith("Hand") and len(core) > 4) for q in LIMB):
+            a = tails.get(n)
+            if core in ("Shoulder",):
+                a = heads["mixamorig:" + s.replace("Shoulder", "Arm")]
+            if core == "Hand":
+                a = heads["mixamorig:" + s + "Middle1"]
+            if a is None:      # fingertip: follow the parent
+                q = new[p][2]
+            else:
+                q = m.col[1].rotation_difference((a - h).normalized()).to_matrix()
+            m = q @ m
+        else:
+            q = mathutils.Matrix.Identity(3)
+        new[n] = (h, m, q)
+        L = max(2.0, E[n].length)
+        M = m.to_4x4()
+        M.translation = h
+        E[n].matrix = M
+        E[n].length = L
+    bpy.ops.object.mode_set(mode="OBJECT")
+if "arm" in R:
+    for o in [o for o in bpy.data.objects if o.type == "MESH"]:
+        bpy.data.objects.remove(o)
 # mesh: one object, two material slots (solid / cut-out)
 VV, NVs, T, TU, MI, WW = [], 0, [], [], [], []
 for p in R["parts"]:

@@ -131,6 +131,8 @@ void ACBGameMode::RestartPlayer(AController* NewPlayer)
 	HomeLocation = C->GetActorLocation();
 }
 
+void CBPreloadZombieBodies(); // CBZombie.cpp
+
 /** A29: a level saved with an empty nav mesh counts as "built": no zombie ever came. Look until the start can reach something. */
 static void CBEnsureNav(ACBGameMode* GM, int32 Try)
 {
@@ -171,6 +173,7 @@ void ACBGameMode::StartPlay()
 		}
 		return;
 	}
+	CBPreloadZombieBodies();
 	EnsureAtmosphere();
 	SetupMode();
 	if (CBData::IsAuthored(GetWorld()))

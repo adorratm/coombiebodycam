@@ -45,6 +45,9 @@ def shoot(arm, ob, out, key):
         t.links.new(mu.outputs[0], b.inputs["Emission Strength"])
         if i == 1:
             t.links.new(a["d"].outputs[1], b.inputs["Alpha"])
+    arm.animation_data_clear()
+    setup(s)
+    look(s, arm, out, key, ('face',))
     if ANIM:
         k = set(bpy.data.objects)
         bpy.ops.import_scene.fbx(filepath=ANIM, automatic_bone_orientation=False)
@@ -66,6 +69,10 @@ def shoot(arm, ob, out, key):
                     M.translation = b.bone.head_local
                 b.matrix = M
                 bpy.context.view_layer.update()
+    look(s, arm, out, key, ('front', 'back'))
+
+
+def setup(s):
     s.render.engine = "CYCLES"
     s.cycles.samples = int(os.environ.get("ZSPP", "24"))
     s.view_settings.view_transform = "Standard"
@@ -84,15 +91,22 @@ def shoot(arm, ob, out, key):
     s.camera = cam
     s.render.image_settings.file_format = "JPEG"
     s.render.image_settings.quality = 92
+
+
+def look(s, arm, out, key, which):
+    cam = s.camera
     hd = arm.matrix_world @ arm.pose.bones["mixamorig:Head"].head
     hf = (arm.matrix_world.to_3x3() @ arm.pose.bones["mixamorig:Head"].matrix.to_3x3() @ mathutils.Vector((0, 0, 1))).normalized()
     hp = arm.matrix_world @ arm.pose.bones["mixamorig:Hips"].head
     V = mathutils.Vector
-    for nm, tgt, pos, lens, rx, ry in (("front", hp - V((0, 0, .05)), hp + V((1.6, -4.6, .5)), 60, 480, 800), ("back", hp - V((0, 0, .05)), hp + V((-1.8, 4.6, .5)), 60, 480, 800),
+    for nm, tgt, pos, lens, rx, ry in (("front", hp - V((0, 0, .05)), hp + V((1.3, -3.4, .35)), 60, 480, 800), ("back", hp - V((0, 0, .05)), hp + V((-1.4, 3.4, .35)), 60, 480, 800),
                                        ("face", hd + V((0, 0, .06)), hd + V((0, 0, .06)) + (hf + V((.35, 0, 0))).normalized() * .95, 75, 800, 800)):
+        if nm not in which:
+            continue
         cam.data.lens = lens
         cam.location = pos
         cam.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler()
         s.render.resolution_x, s.render.resolution_y = rx, ry
+        s.render.resolution_percentage = int(os.environ.get("ZPCT", "50"))
         s.render.filepath = os.path.abspath("%s/%s_%s.jpg" % (out, key, nm))
         bpy.ops.render.render(write_still=True)
