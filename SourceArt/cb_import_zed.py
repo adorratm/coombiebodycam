@@ -179,14 +179,15 @@ les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if les.is_in_play_in_editor():
     w("FAILED the game is running")
 else:
-    f = os.path.join(P, "Saved", "cb_zed_materials_only")
-    if os.path.exists(f):
-        os.remove(f)
+    only = os.path.join(P, "Saved", "cb_zed_materials_only")
+    if os.path.exists(only):
+        os.remove(only)
         Z["orm"] = unreal.load_asset(DST + "/C_Worker/T_C_Worker_ORM")
-        master("M_Zed", False), master("M_Zed_Cut", True)
+        for nm, ct in (("M_Zed", False), ("M_Zed_Cut", True)):
+            master(nm, ct)
         w("DONE materials only")
-        raise SystemExit
-    f = os.path.join(P, "Saved", "cb_zed_ids.txt")
-    Z["q"] = open(f).read().split() if os.path.exists(f) else sorted(d for d in os.listdir(SRC) if os.path.exists(os.path.join(SRC, d, d + ".fbx")))
-    unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX False")
-    Z["h"] = unreal.register_slate_post_tick_callback(tick)
+    else:
+        f = os.path.join(P, "Saved", "cb_zed_ids.txt")
+        Z["q"] = open(f).read().split() if os.path.exists(f) else sorted(d for d in os.listdir(SRC) if os.path.exists(os.path.join(SRC, d, d + ".fbx")))
+        unreal.SystemLibrary.execute_console_command(None, "Interchange.FeatureFlags.Import.FBX False")
+        Z["h"] = unreal.register_slate_post_tick_callback(tick)
