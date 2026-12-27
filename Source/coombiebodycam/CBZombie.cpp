@@ -78,6 +78,24 @@ void CBPreloadZombieBodies()
 	if (Paths.Num() > 0) Hold = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate(), FStreamableManager::DefaultAsyncLoadPriority);
 }
 
+/** A34: tests: cb.zombie.Put Crawler 1200 [side] = one zombie of that kind this many cm in front of the player */
+static FAutoConsoleCommandWithWorldAndArgs GCBZombiePut(TEXT("cb.zombie.Put"), TEXT("cb.zombie.Put <kind> [cm in front] [cm to the right]"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+	const APawn* Pawn = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+	if (!Pawn || Args.Num() < 1) return;
+	const int64 K = StaticEnum<ECBZombieKind>()->GetValueByNameString(Args[0]);
+	if (K == INDEX_NONE) return;
+	const FRotator View(0.f, Pawn->GetViewRotation().Yaw, 0.f);
+	const FVector At = Pawn->GetActorLocation() + View.Vector() * (Args.Num() > 1 ? FCString::Atof(*Args[1]) : 800.f) + FRotationMatrix(View).GetUnitAxis(EAxis::Y) * (Args.Num() > 2 ? FCString::Atof(*Args[2]) : 0.f) + FVector(0.f, 0.f, 20.f);
+	const FTransform Xf(FRotator(0.f, View.Yaw + 180.f, 0.f), At);
+	ACBZombie* Z = World->SpawnActorDeferred<ACBZombie>(ACBZombie::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!Z) return;
+	Z->InitZombieScaled(static_cast<ECBZombieKind>(K), 3, 1.f, 0.f, 1.f);
+	Z->bMinion = true;
+	UGameplayStatics::FinishSpawningActor(Z, Xf);
+}));
+
 #if WITH_EDITOR
 /** A32: "The Skeleton is missing bones that SkeletalMesh needs": writes the missing bones into the skeleton asset (save it afterwards) */
 static FAutoConsoleCommand GCBMergeBones(TEXT("cb.fix.Bones"), TEXT("cb.fix.Bones /Game/path/Mesh.Mesh ..."), FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
