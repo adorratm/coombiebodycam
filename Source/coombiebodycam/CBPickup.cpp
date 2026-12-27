@@ -1,5 +1,6 @@
 #include "CBPickup.h"
 
+#include "CBPropActor.h"
 #include "CBAudio.h"
 #include "CBCharacter.h"
 #include "CBGameMode.h"
@@ -136,6 +137,18 @@ void ACBPickup::Setup()
 		Glow->SetLightColor(FLinearColor(1.f, 0.85f, 0.4f));
 		Life = 25.f;
 		break;
+	}
+	// A35: real models on the ground instead of coloured boxes
+	const TCHAR* Real = Kind == ECBPickupKind::Ammo ? TEXT("ammo_box") : Kind == ECBPickupKind::Medkit ? TEXT("medical_box") : nullptr;
+	if (UStaticMesh* M = Real ? CBProps::Load(Real) : nullptr)
+	{
+		const float Size = Kind == ECBPickupKind::Ammo ? 34.f : 32.f;
+		Body->SetStaticMesh(M);
+		Body->EmptyOverrideMaterials();
+		Body->SetWorldScale3D(FVector(Size / FMath::Max(1.f, static_cast<float>(CBProps::Bounds(Real).GetSize().GetMax()))));
+		CBProps::AddParts(Body, Real);
+		Cap->SetRelativeScale3D(FVector::ZeroVector);
+		Glow->SetIntensity(2.f);
 	}
 }
 
