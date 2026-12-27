@@ -199,6 +199,8 @@ static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = 
 
 static TAutoConsoleVariable<int32> CVarMetaHead(TEXT("cb.op.Head"), 1, TEXT("1 = operators with a MetaHuman wear its head and hair, 0 = the soldier's own head"));
 
+static TAutoConsoleVariable<float> CVarChest(TEXT("cb.op.Chest"), 0.86f, TEXT("size of the MetaHuman's own shoulders and chest under the shirt"));
+static TAutoConsoleVariable<float> CVarChestDrop(TEXT("cb.op.ChestDrop"), 1.5f, TEXT("cm the MetaHuman's own shoulders are lowered under the shirt"));
 static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
 
 namespace CBSoldier
@@ -438,6 +440,52 @@ namespace CBSoldier
 		return C;
 	}
 
+	static TMap<TWeakObjectPtr<const UPoseableMeshComponent>, TWeakObjectPtr<UPoseableMeshComponent>> GFacePose;
+
+	/** face bones = the soldier's bones of the same name; chest and shoulder bones are shrunk so no skin comes through the shirt */
+	static void TuckChest(const UPoseableMeshComponent* Body, const FReferenceSkeleton& BodyRef, const TArray<FTransform>& BodyCS)
+	{
+		const TWeakObjectPtr<UPoseableMeshComponent>* P = GFacePose.Find(Body);
+		UPoseableMeshComponent* Pose = P ? P->Get() : nullptr;
+		if (!Pose || !Pose->GetSkinnedAsset()) return;
+		const FReferenceSkeleton& R = Pose->GetSkinnedAsset()->GetRefSkeleton();
+		const int32 N = R.GetNum();
+		if (Pose->BoneSpaceTransforms.Num() != N) return;
+		const float Squeeze = CVarChest.GetValueOnGameThread(), Drop = CVarChestDrop.GetValueOnGameThread();
+		static TMap<const USkinnedAsset*, TArray<int32>> Links; // body bone, or -1; +100000 = a chest bone
+		TArray<int32>& Map = Links.FindOrAdd(Pose->GetSkinnedAsset());
+		if (Map.Num() != N)
+		{
+			Map.SetNum(N);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FString B = R.GetBoneName(i).ToString();
+				Map[i] = BodyRef.FindBoneIndex(R.GetBoneName(i));
+				if (B.Contains(TEXT("clavicle")) || B.Contains(TEXT("upperarm")) || B.Contains(TEXT("latissimus")) || B.StartsWith(TEXT("spine_0"))) Map[i] += 100000;
+			}
+		}
+		const TArray<FTransform>& Ref = R.GetRefBonePose();
+		TArray<FTransform> Plain, Final;
+		Plain.SetNumUninitialized(N);
+		Final.SetNumUninitialized(N);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const bool bChest = Map[i] >= 99999;
+			const int32 B = bChest ? Map[i] - 100000 : Map[i];
+			const int32 Par = R.GetParentIndex(i);
+			Plain[i] = BodyCS.IsValidIndex(B) ? BodyCS[B] : Par != INDEX_NONE ? Ref[i] * Plain[Par] : Ref[i];
+			Final[i] = Plain[i];
+			if (bChest)
+			{
+				Final[i].SetScale3D(FVector(Squeeze));
+				Final[i].AddToTranslation(FVector(0.f, 0.f, -Drop));
+			}
+			Pose->BoneSpaceTransforms[i] = Par != INDEX_NONE ? Final[i].GetRelativeTransform(Final[Par]) : Final[i];
+		}
+		Pose->MarkRefreshTransformDirty();
+		Pose->RefreshBoneTransforms();
+	}
+
 	/** Copies the face and the hair pieces out of the MetaHuman blueprint and hangs them on the soldier. */
 	static void PutHead(UPoseableMeshComponent* Body, UBlueprintGeneratedClass* Class, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Parts)
 	{
@@ -465,8 +513,17 @@ namespace CBSoldier
 			Common(Face, Body);
 			Face->SetBoundsScale(3.f);
 			Face->RegisterComponent();
-			Face->SetLeaderPoseComponent(Body, true);
+			// A33: the face follows an unseen copy of itself, so its shoulders can be drawn in under the shirt (TuckChest)
+			UPoseableMeshComponent* Pose = NewObject<UPoseableMeshComponent>(Body->GetOwner(), NAME_None, RF_Transient);
+			Pose->SetSkinnedAssetAndUpdate(Face->GetSkeletalMeshAsset());
+			Common(Pose, Body);
+			Pose->SetCastShadow(false);
+			Pose->SetHiddenInGame(true);
+			Pose->RegisterComponent();
+			GFacePose.Add(Body, Pose);
+			Face->SetLeaderPoseComponent(Pose, true);
 			Parts.Add(Face);
+			Parts.Add(Pose);
 			break;
 		}
 		if (!Face) return;
@@ -635,6 +692,7 @@ namespace CBSoldier
 		}
 		Out->MarkRefreshTransformDirty();
 		Out->RefreshBoneTransforms();
+		if (W->Head.Num() > 0) TuckChest(Out, OR, CS);
 		return true;
 	}
 }
