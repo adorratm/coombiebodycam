@@ -57,7 +57,7 @@ def tick(dt):
                 S["i"] += 1
                 S["busy"] = False
                 return
-            if ram < 9 or com < 18:  # A32: the third build in one session ran out of memory and took the editor down
+            if ram < 6 or com < 40:  # A32: the third build in one session ran out of memory and took the editor down
                 unreal.unregister_slate_post_tick_callback(handle)
                 out("STOPPED before %s: free RAM %.0f GB, commit %.0f GB - restart the editor and run again. DONE" % (op, ram, com))
                 S["busy"] = False
