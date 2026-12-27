@@ -667,6 +667,14 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 		OutHipRot = FRotator(18.f, 12.f, 22.f);
 		OutAdsLoc = FVector(28.f, 6.f, -9.f);
 		OutAdsRot = FRotator(10.f, 4.f, 12.f);
+		if (!Grips.bTwoHandMelee)
+		{
+			// A35: blade up and forward, the fist low on the right: the forearm comes from below the picture and the blade is seen
+			OutHipLoc = FVector(38.f, 14.f, -20.f);
+			OutHipRot = FRotator(50.f, -14.f, 8.f);
+			OutAdsLoc = FVector(38.f, 9.f, -16.f);
+			OutAdsRot = FRotator(42.f, -16.f, 4.f);
+		}
 		OutWeight = 0.35f;
 		return;
 	}
