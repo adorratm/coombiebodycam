@@ -2550,10 +2550,18 @@ void ACBCharacter::Landed(const FHitResult& Hit)
 
 // ------------------------------------------------------------------ tick
 
+static TAutoConsoleVariable<int32> CVarTestReload(TEXT("cb.test.Reload"), 0, TEXT("1 = one reload with rounds left (pictures of the hands)"));
 void ACBCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (CVarTestReload.GetValueOnGameThread() == 1 && Ammo.IsValidIndex(Slot) && Reserve.IsValidIndex(Slot))
+	{
+		CVarTestReload->Set(0, ECVF_SetByConsole);
+		Ammo[Slot] = FMath::Min(Ammo[Slot], 2);
+		Reserve[Slot] = FMath::Max(Reserve[Slot], Weapon.MagSize);
+		StartReload();
+	}
 
 	// A26: the camera's exposure cannot follow a close flashlight hotspot - dim the lamp on near surfaces
 	if (Flashlight && Flashlight->IsVisible())

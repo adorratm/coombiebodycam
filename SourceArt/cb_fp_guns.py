@@ -18,6 +18,10 @@ for _p in ("throttle_cpu_when_not_foreground", "bThrottleCPUWhenNotForeground"):
         pass
 ROWS = [l.strip().split(None, 2) for l in open(os.path.join(PROJECT, "Saved", "cb_fp_guns.txt")) if l.strip()]
 GS = unreal.GameplayStatics
+_o = os.path.join(PROJECT, "Saved", "cb_fp_op.txt")
+OP = int(open(_o).read()) if os.path.exists(_o) else 0  # operator number
+_r = os.path.join(PROJECT, "Saved", "cb_fp_reload.txt")
+RELOAD = [float(v) for v in open(_r).read().split()] if os.path.exists(_r) and open(_r).read().strip() else []  # seconds into a reload at which more pictures are taken
 S = {"t": 0.0, "phase": 0, "i": 0, "log": [], "busy": False, "mark": 0.0, "ft": []}
 
 
@@ -51,7 +55,7 @@ def tick(dt):
         S["t"] += dt
         w = ues.get_game_world()
         el = S["t"] - S["mark"]
-        if S["t"] > 120 + 8 * len(ROWS):
+        if S["t"] > 120 + 14 * len(ROWS):
             finish("timeout")
         elif S["phase"] == 0:
             les.editor_request_begin_play()
@@ -66,7 +70,7 @@ def tick(dt):
             if S["phase"] == 2 and GS.get_player_pawn(w, 0) and el > 14:
                 GS.get_player_pawn(w, 0).set_actor_location(unreal.Vector(0, 930, 95), False, True)
                 GS.get_player_controller(w, 0).set_control_rotation(unreal.Rotator(0, -4, 0))
-                cmd(w, "CBOperator 0")
+                cmd(w, "CBOperator %d" % OP)
                 S["phase"], S["mark"] = 3, S["t"]
             elif S["phase"] == 3 and el > 1.5:
                 r = ROWS[S["i"]]
@@ -77,8 +81,21 @@ def tick(dt):
             elif S["phase"] == 4 and el > 3.2:
                 cmd(w, "HighResShot 1920x1080")
                 out(ROWS[S["i"]][0])
-                S["i"] += 1
-                S["phase"], S["mark"] = (3 if S["i"] < len(ROWS) else 5), S["t"]
+                if RELOAD:
+                    S["phase"], S["mark"], S["n"] = 6, S["t"], -1
+                else:
+                    S["i"] += 1
+                    S["phase"], S["mark"] = (3 if S["i"] < len(ROWS) else 5), S["t"]
+            elif S["phase"] == 6:
+                if S["n"] < 0 and el > 0.6:
+                    cmd(w, "cb.test.Reload 1")
+                    S["n"], S["mark"] = 0, S["t"]
+                elif 0 <= S["n"] < len(RELOAD) and el > RELOAD[S["n"]]:
+                    cmd(w, "HighResShot 1920x1080")
+                    S["n"] += 1
+                elif S["n"] >= len(RELOAD) and el > RELOAD[-1] + 1.5:
+                    S["i"] += 1
+                    S["phase"], S["mark"] = (3 if S["i"] < len(ROWS) else 5), S["t"]
             elif S["phase"] == 5 and el > 3:
                 finish("DONE")
     except Exception as ex:  # noqa
