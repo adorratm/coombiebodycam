@@ -413,6 +413,37 @@ namespace CBSoldier
 	static TMap<TWeakObjectPtr<const USkeletalMeshComponent>, FVector> GNudge;
 	void NudgeLeftHand(const USkeletalMeshComponent* Driver, const FVector& WorldDelta) { GNudge.Add(Driver, WorldDelta); }
 
+	/** A35: how far the fingers are closed (index, other three, thumb): 1 = as the clip has them (a fist), 0 = open; right hand / left hand */
+	struct FCBFists { FVector R = FVector::OneVector, L = FVector::OneVector; };
+	static TMap<TWeakObjectPtr<const USkeletalMeshComponent>, FCBFists> GFists;
+	void CloseHands(const USkeletalMeshComponent* Driver, const FVector& Right, const FVector& Left)
+	{
+		FCBFists& F = GFists.FindOrAdd(Driver);
+		F.R = Right;
+		F.L = Left;
+	}
+
+	/** per bone: 0 = no finger, else 1 + (index 0, others 1, thumb 2) + 3 for the left hand */
+	static const TArray<uint8>& FingerCodes(const USkeletalMesh* Mesh)
+	{
+		static TMap<TWeakObjectPtr<const USkeletalMesh>, TArray<uint8>> Codes;
+		TArray<uint8>& C = Codes.FindOrAdd(Mesh);
+		const FReferenceSkeleton& Skel = Mesh->GetRefSkeleton();
+		if (C.Num() != Skel.GetNum())
+		{
+			C.SetNumZeroed(Skel.GetNum());
+			for (int32 i = 0; i < C.Num(); ++i)
+			{
+				const FString B = Skel.GetBoneName(i).ToString();
+				if (B.Contains(TEXT("metacarpal"))) continue;
+				const int32 Kind = B.StartsWith(TEXT("index_0")) ? 1 : B.StartsWith(TEXT("thumb_0")) ? 3
+					: B.StartsWith(TEXT("middle_0")) || B.StartsWith(TEXT("ring_0")) || B.StartsWith(TEXT("pinky_0")) ? 2 : 0;
+				if (Kind) C[i] = static_cast<uint8>(Kind + (B.EndsWith(TEXT("_l")) ? 3 : 0));
+			}
+		}
+		return C;
+	}
+
 	/** left hand moved by Delta (component space), shoulder stays, elbow bends in the plane it already has */
 	static void ReachLeft(const FReferenceSkeleton& Skel, TArray<FTransform>& Pose, const FVector& Delta)
 	{
@@ -685,6 +716,10 @@ namespace CBSoldier
 		if (!Rig || DP.Num() != DMesh->GetRefSkeleton().GetNum() || Out->BoneSpaceTransforms.Num() != N) return true;
 		static TArray<FTransform> CS;
 		CS.SetNumUninitialized(N, EAllowShrinking::No);
+		const FCBFists* Fists = Part == EPart::Arms ? GFists.Find(Driver) : nullptr;
+		const TArray<uint8>* Codes = Fists ? &FingerCodes(OMesh.Get()) : nullptr;
+		static TArray<FQuat> ClipRot; // rotations before the fingers are opened
+		ClipRot.SetNumUninitialized(N, EAllowShrinking::No);
 		const TArray<FTransform>& Ref = OR.GetRefBonePose();
 		for (int32 i = 0; i < N; ++i)
 		{
@@ -707,6 +742,16 @@ namespace CBSoldier
 				FVector Axis = Ref[h].GetLocation().GetSafeNormal();
 				const float Roll = FRotator::NormalizeAxis(FMath::RadiansToDegrees(Delta.GetTwistAngle(Axis))) * Rig->TwistPart[i];
 				T.SetRotation((PT.GetRotation() * FQuat(Axis, FMath::DegreesToRadians(Roll)) * Ref[i].GetRotation()).GetNormalized());
+			}
+			ClipRot[i] = T.GetRotation();
+			if (Codes && Par != INDEX_NONE && (*Codes)[i] != 0)
+			{
+				const int32 Code = (*Codes)[i] - 1;
+				const double Close = (Code >= 3 ? Fists->L : Fists->R)[Code % 3];
+				if (d == INDEX_NONE) ClipRot[i] = (ClipRot[Par] * Ref[i].GetRotation()).GetNormalized();
+				const FQuat Local = (ClipRot[Par].Inverse() * ClipRot[i]).GetNormalized();
+				T.SetRotation((PT.GetRotation() * FQuat::Slerp(Ref[i].GetRotation(), Local, FMath::Clamp(Close, 0.0, 1.3))).GetNormalized());
+				T.SetLocation(PT.TransformPosition(Ref[i].GetLocation()));
 			}
 			T.SetScale3D(FVector::OneVector);
 			CS[i] = T;

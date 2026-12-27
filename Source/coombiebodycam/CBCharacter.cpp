@@ -815,9 +815,9 @@ void ACBCharacter::ApplyWeaponMesh()
 		FVector GripShift(-(Model->GripZ * 100.f), 0.f, 0.f);
 		if (Weapon.bMelee || Weapon.Archetype == ECBWeaponArchetype::Melee)
 		{
-			TypeScale = 1.25f;
-			Align.Roll += 90.f;
-			GripShift = FVector(-4.f, 0.f, 1.f);
+			// A35: tip forward, edge down, the hand in the middle of the handle (the roll here used to hang the knife upside down)
+			TypeScale = 0.85f;
+			GripShift = FVector::ZeroVector;
 		}
 		else if (Weapon.Archetype == ECBWeaponArchetype::Pistol)
 		{
@@ -3413,6 +3413,42 @@ void ACBCharacter::UpdateMinigunBarrel(float Dt, float Now)
 	}
 }
 
+static FVector KitVec(const TAutoConsoleVariable<FString>& V, const FVector& Default);
+static FVector CBKitPoint(const UStaticMeshComponent* Mesh, const FVector2D& P, const TCHAR* File);
+static TAutoConsoleVariable<int32> CVarFist(TEXT("cb.hand.Fist"), 1, TEXT("1 = pistols and blades lie in the closed hand (A35)"));
+static TAutoConsoleVariable<FString> CVarFistR(TEXT("cb.hand.RFist"), TEXT(""), TEXT("handle in the right hand: cm from the wrist to it, cm in front of the palm bones, cm to the thumb side"));
+static TAutoConsoleVariable<FString> CVarFistL(TEXT("cb.hand.LFist"), TEXT(""), TEXT("the same for the left hand"));
+static TAutoConsoleVariable<FString> CVarFistRF(TEXT("cb.hand.RFistF"), TEXT(""), TEXT("right hand: wrist to knuckle direction (gun space)"));
+static TAutoConsoleVariable<FString> CVarFistLF(TEXT("cb.hand.LFistF"), TEXT(""), TEXT("left hand: wrist to knuckle direction (gun space)"));
+static TAutoConsoleVariable<FString> CVarFistRT(TEXT("cb.hand.RFistT"), TEXT(""), TEXT("right hand: thumb side direction (gun space)"));
+static TAutoConsoleVariable<FString> CVarFistLT(TEXT("cb.hand.LFistT"), TEXT(""), TEXT("left hand: thumb side direction (gun space)"));
+static TAutoConsoleVariable<FString> CVarCurlR(TEXT("cb.hand.RCurl"), TEXT(""), TEXT("right fingers closed: index, others, thumb (1 = fist)"));
+static TAutoConsoleVariable<FString> CVarCurlL(TEXT("cb.hand.LCurl"), TEXT(""), TEXT("left fingers closed: index, others, thumb (1 = fist)"));
+
+/** A35: where the middle finger crosses the pistol's grip (cm along, cm up in the model) */
+static bool CBPistolGrip(const FString& File, FVector2D& Out)
+{
+	static const struct { const TCHAR* File; double X, Z; } PistolGrips[] = {
+		{ TEXT("sfw_pistol_m9"), 0.0, -0.2 }, { TEXT("sfw_usp"), 0.3, -4.3 }, { TEXT("sfw_magnum"), -5.0, -3.8 },
+		{ TEXT("sfw_flare"), -0.4, -4.7 }, { TEXT("sfw_m1911"), -0.1, -4.3 }, { TEXT("sfw_deagle"), 0.4, -3.7 } };
+	for (const auto& G : PistolGrips) if (File == G.File) { Out = FVector2D(G.X, G.Z); return true; }
+	return false;
+}
+
+/** A35: wrist and directions of a hand that holds a handle at At (gun space). Hold = (along the palm, out of the palm, to the thumb side) */
+static FCBHandPose CBFistPose(const FTransform& Gun, const FVector& At, const FVector& Finger, const FVector& Thumb, const FVector& Hold, bool bLeft)
+{
+	const FVector F = Finger.GetSafeNormal();
+	const FVector T = (Thumb - F * (Thumb | F)).GetSafeNormal();
+	const FVector Palm = bLeft ? (T ^ F) : (F ^ T);
+	FCBHandPose P;
+	P.Wrist = Gun.TransformPosition(At - F * Hold.X - Palm * Hold.Y - T * Hold.Z);
+	P.Finger = Gun.TransformVectorNoScale(F);
+	P.Thumb = Gun.TransformVectorNoScale(T);
+	P.Weight = 1.f;
+	return P;
+}
+
 void ACBCharacter::UpdateFPArms(float Dt)
 {
 	if (!FPArms || !FPAnim) return;
@@ -3459,7 +3495,25 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	// reload/pump/bolt/jam SFX live in UpdateHandActionAudio (also runs with M4 kit)
 
 	FCBHandPose R = CBGunHold::RightOnGun(Gun, Grips);
-	const FCBHandPose LGun = CBGunHold::LeftOnGun(Gun, Grips);
+	FCBHandPose LGun = CBGunHold::LeftOnGun(Gun, Grips);
+	FVector CurlR = FVector::OneVector, CurlL = FVector::OneVector;
+	if (CVarFist.GetValueOnGameThread() != 0 && WeaponMesh)
+	{
+		FVector2D GripAt;
+		if (Grips.bPistol && CBPistolGrip(Grips.Key, GripAt))
+		{
+			const FVector At = CBKitPoint(WeaponMesh, GripAt, *Grips.Key);
+			R = CBFistPose(Gun, At, KitVec(CVarFistRF, FVector(0.95f, -0.25f, -0.2f)), KitVec(CVarFistRT, FVector(0.22f, 0.f, 1.f)), KitVec(CVarFistR, FVector(7.3f, 3.f, 0.f)), false);
+			LGun = CBFistPose(Gun, At, KitVec(CVarFistLF, FVector(0.85f, 0.45f, -0.3f)), KitVec(CVarFistLT, FVector(0.3f, 0.f, 0.95f)), KitVec(CVarFistL, FVector(6.f, 4.6f, 1.f)), true);
+			CurlR = KitVec(CVarCurlR, FVector(0.5f, 0.75f, 0.8f));
+			CurlL = KitVec(CVarCurlL, FVector(0.6f, 0.6f, 0.5f));
+		}
+		else if (Grips.bMelee && !Grips.bTwoHandMelee)
+		{
+			R = CBFistPose(Gun, Grips.Grip, KitVec(CVarFistRF, FVector(0.3f, -0.35f, 0.88f)), KitVec(CVarFistRT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistR, FVector(8.5f, 3.f, -1.f)), false);
+			CurlR = KitVec(CVarCurlR, FVector(0.8f, 0.8f, 0.8f));
+		}
+	}
 	FCBHandPose L = LGun;
 	// one-hand blades: left hand idle at the chest; two-hand melee keeps LeftOnGun on the handle
 	if (Grips.bMelee && !Grips.bTwoHandMelee) L = Pose(CP(12.f, -26.f, -44.f), CD(0.6f, 0.f, 0.8f), CD(0.f, 1.f, 0.f));
@@ -3695,6 +3749,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 	HandGunOffset = FMath::VInterpTo(HandGunOffset, GunOff, Dt, HandRate);
 	HandGunRot = FMath::RInterpTo(HandGunRot, GunRot, Dt, HandRate);
 
+	CBSoldier::CloseHands(FPArms, CurlR, HandAct == ECBHandAct::None ? CurlL : FVector::OneVector);
 	CBGunHold::Apply(FPArms, FPAnim, R, L, 1.f, 1.f, -Cam.GetUnitAxis(EAxis::Z), Cam.GetUnitAxis(EAxis::Y), ElbowPoleBias);
 
 	// After IK: if the arm fell short of the grip, carry the gun with the palm (lobby SnapLobbyGunToHand).

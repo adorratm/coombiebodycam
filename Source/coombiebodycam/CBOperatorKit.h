@@ -41,4 +41,6 @@ namespace CBSoldier
 	COOMBIEBODYCAM_API bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted = true);
 	/** A32: moves the soldier's left hand by this much (world, cm) after the pose is copied, the arm follows (two-bone IK) */
 	COOMBIEBODYCAM_API void NudgeLeftHand(const USkeletalMeshComponent* Driver, const FVector& WorldDelta);
+	/** A35: finger closing (index, other three, thumb) of the worn first-person hands; 1 = as in the clip, 0 = open */
+	void CloseHands(const USkeletalMeshComponent* Driver, const FVector& Right, const FVector& Left);
 }
