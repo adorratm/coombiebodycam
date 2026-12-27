@@ -392,6 +392,10 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 28.4 | Adım sesleri: tek "çarpma" örneği yerine gerçek bot kayıtlarından 7 zemin × yürüme/koşma × 6 çeşit (`make_footsteps.py`, `cb_import_steps.py`); kendi adımların duvar arkası süzgecinden geçmiyor. Kulakla dinlenmesi gerekiyor. 🧪 | Claude |
 | 2026-12-27 | 30.1 | **Kendi zombilerimiz** (`SourceArt/ZombieGen`): 42 gövde (11 kalabalık, 31 özel tür); ork, şövalye, palyaço, elf gövdeleri kullanımdan kalktı. Kalabalık 16 gövdeden sırayla seçiliyor, kıyafet/ten rengi kişiye göre değişiyor; Sürüngen ve Larva bacaksız ve sürünüyor; her gövdede 4 kademe LOD. Blender önizlemesinde görüldü, oyunda henüz denenmedi. 🧪 | Claude |
 | 2026-12-27 | 30.5 | **12 operatöre 12 ayrı insan** (`ZombieGen/operators.py`, `opbuild.py`, `cb_import_ops.py`): yüz, ten, saç, sakal/bıyık, yapı, kıyafet; kadınlar da gerçekçi bedene geçti. Kod: `CBSoldier::OwnBody`. Blender'da görüldü, oyunda denenmedi. 🧪 | Claude |
+| 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
+| 2026-12-27 | 32.3 | Sürünen zombi 3.1 → 4.0, larva 4.4 → 5.2 hız; sürünme animasyonu da hızlanıyor. 🧪 | Claude |
+| 2026-12-27 | 32.2 | Oyun içi eller: her silahın kabzası M4 kitinin eline getiriliyor, sol el IK ile ön kundağa / ön kabzaya gidiyor (`cb.kit.Fit`, `CBSoldier::NudgeLeftHand`). 20 silahla görüldü. 🧪 | Claude |
+| 2026-12-27 | 32.1 | Silah şekilleri ölçüldü (`cb_gun_shapes.py` → `CBGunHold::Points`, 35 silah): lobide iki el gerçek kabza ve kundakta. 12 silahla görüldü. 🧪 | Claude |
 | 2026-12-27 | 31.4 | Lobi tutuşu: iki elin yeri yeniden ayarlandı (`cb.lobby.RWrist` -7,2.6,4 · `cb.lobby.Support` -21,-2.5,6.5). Ironclad'in tüfeğinde iyi; MP5, PKM, SPAS, M79, pompalı ve MAC-10'da el kabzaya tam oturmuyor → silah silah ayar gerekli. 🧪 | Claude |
 | 2026-12-27 | 31.3 | Ironclad = MetaHuman kafası + saçı (`MH_ironclad`, Victor hazır yüzü) + Quantum gövdesi (`cb.op.Head 1`). Lobide görüldü; kullanıcı onayı bekleniyor. Yapım: `cb_mh_make.py` (rig → tex → build), deneme: `cb_lobby_ops.py`. 🧪 | Claude |
 | 2026-12-27 | 31.2 | Unreal 5.9.0'a geçildi: derlendi ve açıldı, içerik yedeği `_yedek_5.8/`. Lobi ve haritalar 5.9'da çalışıyor. 🧪 | Claude |
@@ -410,7 +414,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Karakterler (12-27):** Ironclad MetaHuman oldu, kullanıcı onayı bekleniyor; onay gelmeden diğer 11 yapılmayacak. Sonra: diğer erkekler (kafa + Quantum gövde), kadınlar (gövde kıyafeti gerekli), saç rengi, silah silah lobi tutuşu, birinci şahısta kendi eli, FPS.
+**Karakterler (12-27):** Ironclad onaylandı. Breaker (Bruce), Warden (Isaiah), Havoc (Orlando), Reis (Walter), Kasap (Jorge) yapılıyor: `cb_mh_chain.py`. Sonra: kadınlar (MetaHuman kafa + kadın gövde kıyafeti gerekli), FPS (en kötü Karlı Orman 23), Köy'deki açık renkli zombi, Ironclad omuz ten parçası.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
