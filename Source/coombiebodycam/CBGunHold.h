@@ -50,8 +50,20 @@ struct FCBHandPose
 	float Weight = 0.f; // 0 = stay on the gun, 1 = fully on this pose
 };
 
+/** A32: where the hands go on a real gun model, read off its side outline (SourceArt/cb_gun_shapes.py): cm along the barrel, cm up, from the mesh origin */
+struct FCBGunPoints
+{
+	const TCHAR* File;
+	FVector2D Grip; // middle of the pistol grip / the wrist of the stock
+	FVector2D Hold; // underside of the handguard, or the middle of the front grip
+	bool bFrontGrip;
+	bool bStockWrist; // no pistol grip: the hand lies over the stock
+};
+
 namespace CBGunHold
 {
+	/** null = not measured */
+	COOMBIEBODYCAM_API const FCBGunPoints* Points(const FString& File);
 	COOMBIEBODYCAM_API FCBGunGrips Make(const FCBGunModel* Model, const FCBWeaponStats& W, float MeshScale, const TCHAR* OverrideKey = nullptr);
 	/** Left hand resting on the gun (support / cup) in world space. */
 	COOMBIEBODYCAM_API FCBHandPose LeftOnGun(const FTransform& GunWorld, const FCBGunGrips& G);

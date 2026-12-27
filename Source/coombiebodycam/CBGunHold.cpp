@@ -167,6 +167,49 @@ static void GunHoldApplyRow(FCBGunGrips& G, const FCBGripRow& Row, float /*S*/)
 
 namespace CBGunHold
 {
+	const FCBGunPoints* Points(const FString& File)
+	{
+		static const FCBGunPoints Rows[] = {
+			{ TEXT("rifle_assault_west"), FVector2D(-6.0, 1.5), FVector2D(16.0, 9.5), false, false }, // the reference: tuned by eye in the lobby
+			{ TEXT("sfw_aa12"), FVector2D(-6.5, -3.0), FVector2D(28.5, -4.0), true, false },
+			{ TEXT("sfw_aug"), FVector2D(-3.5, -3.0), FVector2D(23.0, -4.0), true, false },
+			{ TEXT("sfw_awm"), FVector2D(-1.5, -6.0), FVector2D(28.0, -2.0), false, false },
+			{ TEXT("sfw_barrett"), FVector2D(-3.5, -5.0), FVector2D(30.0, 1.5), false, false },
+			{ TEXT("sfw_double_barrel"), FVector2D(-4.0, 0.0), FVector2D(20.0, 2.0), false, true },
+			{ TEXT("sfw_g3"), FVector2D(-4.0, -4.5), FVector2D(27.0, 4.5), false, false },
+			{ TEXT("sfw_g36c"), FVector2D(-1.0, -4.5), FVector2D(28.0, 2.0), false, false },
+			{ TEXT("sfw_hk416"), FVector2D(-1.0, -5.0), FVector2D(28.0, 1.0), false, false },
+			{ TEXT("sfw_krinkov"), FVector2D(-3.0, -5.0), FVector2D(26.0, 1.0), false, false },
+			{ TEXT("sfw_m14"), FVector2D(-4.0, -5.0), FVector2D(27.0, 0.0), false, false },
+			{ TEXT("sfw_m32"), FVector2D(-3.0, -7.0), FVector2D(35.0, -7.0), true, false },
+			{ TEXT("sfw_m60"), FVector2D(-1.0, -5.0), FVector2D(28.0, -3.0), false, false },
+			{ TEXT("sfw_m79"), FVector2D(-4.0, -1.5), FVector2D(22.0, -1.5), false, true },
+			{ TEXT("sfw_mac10"), FVector2D(0.0, -5.0), FVector2D(11.0, 0.0), false, false },
+			{ TEXT("sfw_nailgun"), FVector2D(3.0, -6.0), FVector2D(25.0, 2.0), false, false },
+			{ TEXT("sfw_p90"), FVector2D(0.0, -4.0), FVector2D(12.0, -5.0), true, false },
+			{ TEXT("sfw_pkm"), FVector2D(-3.5, -5.0), FVector2D(33.0, 0.0), false, false },
+			{ TEXT("sfw_railgun"), FVector2D(-10.0, 1.0), FVector2D(22.0, 0.0), false, true },
+			{ TEXT("sfw_rifle_ak"), FVector2D(-11.0, -5.0), FVector2D(25.0, 2.0), false, false },
+			{ TEXT("sfw_rpk"), FVector2D(-7.0, -5.0), FVector2D(25.0, 2.0), false, false },
+			{ TEXT("sfw_saiga12"), FVector2D(-1.0, -5.0), FVector2D(31.0, 2.5), false, false },
+			{ TEXT("sfw_scar"), FVector2D(-4.0, -5.0), FVector2D(24.0, 2.0), false, false },
+			{ TEXT("sfw_shotgun_870"), FVector2D(-1.0, -2.0), FVector2D(42.0, 0.0), false, true },
+			{ TEXT("sfw_shotgun_m4super"), FVector2D(0.0, -5.0), FVector2D(32.0, 2.0), false, false },
+			{ TEXT("sfw_skorpion"), FVector2D(-3.0, -5.0), FVector2D(10.0, -3.0), true, false },
+			{ TEXT("sfw_smg_mp5"), FVector2D(-2.0, -5.0), FVector2D(25.0, 5.0), false, false },
+			{ TEXT("sfw_smg_mp7"), FVector2D(-4.5, -4.0), FVector2D(18.0, -4.0), true, false },
+			{ TEXT("sfw_sniper_hunting"), FVector2D(-1.0, -2.0), FVector2D(28.0, 0.5), false, true },
+			{ TEXT("sfw_spas12"), FVector2D(-3.0, -5.0), FVector2D(36.0, 0.5), false, false },
+			{ TEXT("sfw_thompson"), FVector2D(-4.0, -4.0), FVector2D(25.0, 3.5), false, false },
+			{ TEXT("sfw_ump"), FVector2D(-1.5, -3.5), FVector2D(18.5, -2.0), true, false },
+			{ TEXT("sfw_uzi"), FVector2D(-1.0, -7.0), FVector2D(19.0, 1.0), false, false },
+			{ TEXT("sfw_vector"), FVector2D(-3.5, -3.5), FVector2D(17.5, -5.0), true, false },
+			{ TEXT("sfw_lmg_m249"), FVector2D(0.0, -7.0), FVector2D(33.0, -2.5), false, false },
+		};
+		for (const FCBGunPoints& P : Rows) if (File.Equals(P.File, ESearchCase::IgnoreCase)) return &P;
+		return nullptr;
+	}
+
 	bool SnapEnabled() { return CVarHandSnap.GetValueOnGameThread() != 0; }
 
 	void ReloadTable()

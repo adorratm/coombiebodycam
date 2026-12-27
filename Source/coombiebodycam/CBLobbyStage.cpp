@@ -41,6 +41,9 @@ static TAutoConsoleVariable<float> CVarLobbyRElbowIn(TEXT("cb.lobby.RElbowIn"), 
 static TAutoConsoleVariable<FString> CVarLobbyGrip(TEXT("cb.lobby.Grip"), TEXT(""), TEXT("lobby long-gun grip: fwd(spans),up(cm),right(spans)"));
 static TAutoConsoleVariable<FString> CVarLobbyBarrel(TEXT("cb.lobby.Barrel"), TEXT(""), TEXT("lobby long-gun barrel dir: fwd,up,right"));
 static TAutoConsoleVariable<FString> CVarLobbySupport(TEXT("cb.lobby.Support"), TEXT(""), TEXT("lobby support wrist offset in gun space"));
+static TAutoConsoleVariable<FString> CVarLobbyOffR(TEXT("cb.lobby.OffR"), TEXT(""), TEXT("firing wrist from the measured grip, gun space"));
+static TAutoConsoleVariable<FString> CVarLobbyOffL(TEXT("cb.lobby.OffL"), TEXT(""), TEXT("support wrist from the measured handguard, gun space"));
+static TAutoConsoleVariable<FString> CVarLobbyOffS(TEXT("cb.lobby.OffS"), TEXT(""), TEXT("extra for guns without a pistol grip"));
 static TAutoConsoleVariable<float> CVarLobbyViewYaw(TEXT("cb.lobby.ViewYaw"), -35.f, TEXT("lobby: three-quarter turn of the stand (gun side towards the camera)"));
 static TAutoConsoleVariable<FString> CVarLobbyRWrist(TEXT("cb.lobby.RWrist"), TEXT(""), TEXT("lobby firing wrist extra offset in gun space"));
 static FVector LobbyVec(const TAutoConsoleVariable<FString>& V, const FVector& D)
@@ -853,7 +856,31 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	if (!LobbyGrips.bPistol && !bLobbyGunMelee) R.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbyRWrist, FVector(-7.f, 2.6f, 4.f)));
 	// third-person low ready: the support hand rides on top of the handguard rail line (tuned live in PIE)
 	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbySupport, FVector(-21.f, -2.5f, 6.5f)));
-	if (!LobbyGrips.bPistol && !bLobbyGunMelee)
+	bool bFrontGrip = false;
+	if (const FCBGunPoints* Pt = !LobbyGrips.bPistol && !bLobbyGunMelee ? CBGunHold::Points(LobbyGrips.Key) : nullptr)
+	{
+		// A32: both hands go to the measured grip and handguard of this very model, offset like on the reference rifle
+		const FCBGunPoints* Ref = CBGunHold::Points(TEXT("rifle_assault_west"));
+		const FVector Sz = PreviewGun->GetStaticMesh() ? PreviewGun->GetStaticMesh()->GetBoundingBox().GetSize() : FVector::ZeroVector;
+		const bool bAlongX = Sz.X >= Sz.Y;
+		auto At = [&](const FVector2D& P, float Scale, bool bX) { return FTransform(LobbyGunAlign, LobbyGunGripShift * Scale, FVector(Scale)).TransformPosition(bX ? FVector(P.X, 0.0, P.Y) : FVector(0.0, P.X, P.Y)); };
+		const FVector RefG = At(Ref->Grip, 0.84f, bAlongX), RefH = At(Ref->Hold, 0.84f, bAlongX);
+		const FVector Side = FVector(0.f, CBWeaponModels::CentreLineFor(*LobbyGrips.Key) * LobbyGunScale, 0.f);
+		const FVector G = At(Pt->Grip, LobbyGunScale, bAlongX) + Side, H = At(Pt->Hold, LobbyGunScale, bAlongX) + Side;
+		const FVector OffR = LobbyVec(CVarLobbyOffR, FVector(-14.f, 4.1f, -4.5f) - RefG);
+		const FVector OffL = LobbyVec(CVarLobbyOffL, FVector(8.f, -5.5f, 2.5f) - RefH);
+		R.Wrist = GunRoot.TransformPosition(G + OffR + (Pt->bStockWrist ? LobbyVec(CVarLobbyOffS, FVector(-2.f, 0.5f, 2.f)) : FVector::ZeroVector));
+		if (Pt->bFrontGrip)
+		{
+			// the left hand closes round the front grip like the right one round the pistol grip, mirrored
+			bFrontGrip = true;
+			L.Wrist = GunRoot.TransformPosition(H + FVector(OffR.X, -OffR.Y - 1.f, OffR.Z));
+			L.Finger = GunRoot.TransformVectorNoScale(FVector(0.9f, 0.2f, 0.35f)).GetSafeNormal();
+			L.Thumb = GunRoot.TransformVectorNoScale(FVector(0.35f, 0.3f, 0.9f)).GetSafeNormal();
+		}
+		else L.Wrist = GunRoot.TransformPosition(H + OffL);
+	}
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee && !bFrontGrip)
 	{
 		// long barrels (double barrel, LMG) put the support point out of reach: the arm locked straight and
 		// the hand floated under the gun. Slide the hand back along the handguard until the elbow can bend.

@@ -311,7 +311,7 @@ void ACBZombie::UpdateAnimation()
 	const bool bRunner = Kind == ECBZombieKind::Runner || Stats.MoveSpeed > 330.f;
 	if (LoadedIdle && LoadedIdle == LoadedWalk)
 	{
-		PlayAnim(LoadedWalk, true, Speed < 20.f ? 0.25f : FMath::Clamp(Speed / 110.f, 0.7f, 2.4f)); // crawling
+		PlayAnim(LoadedWalk, true, Speed < 20.f ? 0.25f : FMath::Clamp(Speed / 110.f, 0.7f, 3.4f)); // crawling
 	}
 	else if (Speed < 20.f)
 	{
