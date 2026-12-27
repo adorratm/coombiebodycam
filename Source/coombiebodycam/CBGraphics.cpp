@@ -40,6 +40,8 @@ namespace
 
 	int32 GLast = -1;
 	bool GInMenu = false;
+	bool GAuthored = false;
+	TAutoConsoleVariable<int32> CVarAuthoredHrt(TEXT("cb.gfx.AuthoredHRT"), 0, TEXT("1 = hardware ray tracing on the hand-made maps too (Ultra / Cinematic), much slower"));
 
 	FAutoConsoleCommand GPresetCmd(TEXT("cb.gfx.Preset"), TEXT("Graphics preset 0=Performance 1=Balanced 2=Quality 3=Ultra 4=Cinematic"),
 		FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
@@ -62,7 +64,8 @@ namespace CBGraphics
 	}
 
 	bool VolumetricFog() { return !GInMenu && GPresets[Current()].VolFog != 0; }
-	bool HardwareRayTracing() { return !GInMenu && Current() >= Ultra; }
+	bool HardwareRayTracing() { return !GInMenu && Current() >= Ultra && (!GAuthored || CVarAuthoredHrt.GetValueOnGameThread() != 0); }
+	void SetAuthoredMap(bool bAuthored) { GAuthored = bAuthored; }
 	void SetInMenu(bool bMenu) { GInMenu = bMenu; }
 
 	void Apply(int32 Preset)
@@ -99,7 +102,7 @@ namespace CBGraphics
 			SetI(TEXT("r.Lumen.DiffuseIndirect.Allow"), bLumen ? 1 : 0);
 			SetI(TEXT("r.Lumen.Reflections.Allow"), bLumen ? 1 : 0);
 			// A12.3: Ultra/Cinematic ask for hardware RT; GameMode budget will honour when not in menu
-			const bool bHrt = Preset >= Ultra;
+			const bool bHrt = HardwareRayTracing();
 			SetI(TEXT("r.Lumen.HardwareRayTracing"), bHrt ? 1 : 0);
 			// A26: 1 = reflections are lit at the hit point (the merged buildings have poor surface-cache coverage)
 			SetI(TEXT("r.Lumen.HardwareRayTracing.LightingMode"), Preset >= Count - 1 ? 1 : 0);

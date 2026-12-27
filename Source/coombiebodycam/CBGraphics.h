@@ -22,4 +22,6 @@ namespace CBGraphics
 	COOMBIEBODYCAM_API bool HardwareRayTracing();
 	/** The lobby forces GI/reflections off (studio lighting); runs get the preset's Lumen setting. */
 	COOMBIEBODYCAM_API void SetInMenu(bool bMenu);
+	/** A33: hand-made maps (castle, forest, village, derelict): thousands of Nanite pieces make hardware ray tracing cost up to 15 ms for the same picture */
+	COOMBIEBODYCAM_API void SetAuthoredMap(bool bAuthored);
 }

@@ -943,6 +943,7 @@ void ACBGameMode::ApplyRenderBudget()
 			CVar->Set(Value, ECVF_SetByCode);
 		}
 	};
+	CBGraphics::SetAuthoredMap(CBData::IsAuthored(GetWorld()));
 	SetCVar(TEXT("r.Shadow.Virtual.MarkCoarsePagesLocal"), 0.f);
 	SetCVar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), 8192.f);
 	SetCVar(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"), 0.f);
