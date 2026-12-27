@@ -501,6 +501,7 @@ namespace CBSoldier
 			const int32 B = bChest ? Map[i] - 100000 : Map[i];
 			const int32 Par = R.GetParentIndex(i);
 			Plain[i] = BodyCS.IsValidIndex(B) ? BodyCS[B] : Par != INDEX_NONE ? Ref[i] * Plain[Par] : Ref[i];
+			Plain[i].SetScale3D(FVector::OneVector); // the body's own slimming (women) is not for the head
 			Final[i] = Plain[i];
 			if (bChest)
 			{
