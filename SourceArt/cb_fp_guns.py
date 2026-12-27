@@ -34,6 +34,32 @@ def cmd(w, c):
     unreal.SystemLibrary.execute_console_command(w, c)
 
 
+def dump(w, name):
+    """A35: hand bones and gun parts in the gun's own frame -> Saved/cb_fp_hands.txt"""
+    pawn = GS.get_player_pawn(w, 0)
+    comps = pawn.get_components_by_class(unreal.SceneComponent)
+    root = [c for c in comps if c.get_name().startswith("WeaponRoot")]
+    if not root:
+        return
+    g = root[0].get_world_transform()
+    lines = ["# %s" % name]
+    for c in comps:
+        n = c.get_name()
+        if isinstance(c, unreal.PoseableMeshComponent) and c.is_visible():
+            for i in range(c.get_num_bones()):
+                b = str(c.get_bone_name(i))
+                p = g.inverse_transform_location(c.get_socket_location(b))
+                lines.append("B %s %s %.2f %.2f %.2f" % (n, b, p.x, p.y, p.z))
+        elif isinstance(c, unreal.StaticMeshComponent) and c.is_visible() and c.static_mesh:
+            t = c.get_world_transform()
+            lo, hi = c.static_mesh.get_bounding_box().min, c.static_mesh.get_bounding_box().max
+            ps = [g.inverse_transform_location(t.transform_location(unreal.Vector(x, y, z))) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+            lines.append("M %s %s min %.1f %.1f %.1f max %.1f %.1f %.1f" % (n, c.static_mesh.get_name(), min(p.x for p in ps), min(p.y for p in ps), min(p.z for p in ps), max(p.x for p in ps), max(p.y for p in ps), max(p.z for p in ps)))
+            a = [t.transform_location(unreal.Vector(*v)) for v in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))]
+            lines.append("T " + " ".join("%.3f,%.3f,%.3f" % (p.x, p.y, p.z) for p in [g.inverse_transform_location(v) for v in a]))
+    open(os.path.join(PROJECT, "Saved", "cb_fp_hands.txt"), "a").write("\n".join(lines) + "\n")
+
+
 def finish(msg):
     if ues.get_game_world():
         cmd(ues.get_game_world(), 'cb.lobby.Op ""')
@@ -80,6 +106,10 @@ def tick(dt):
                 S["phase"], S["mark"] = 4, S["t"]
             elif S["phase"] == 4 and el > 3.2:
                 cmd(w, "HighResShot 1920x1080")
+                try:
+                    dump(w, ROWS[S["i"]][0])
+                except Exception as ex:  # noqa
+                    out("dump: %s" % ex)
                 out(ROWS[S["i"]][0])
                 if RELOAD:
                     S["phase"], S["mark"], S["n"] = 6, S["t"], -1
