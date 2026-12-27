@@ -30,6 +30,20 @@ def out(m):
     open(os.path.join(P, "Saved", "cb_mh_chain_out.txt"), "w", encoding="utf-8").write("\n".join(S["log"]))
 
 
+AUTO = os.path.exists(os.path.join(P, "Saved", "cb_mh_auto.txt"))  # KARAKTERLERI_YAP.bat: one character per editor run, then quit
+
+
+def missing():
+    return [r[0] for r in ROWS if not EAL.does_asset_exist("%s/MH_%s/BP_MH_%s" % (D, r[0], r[0]))]
+
+
+def leave():
+    """tells the bat whether something is left, and closes the editor"""
+    m = missing()
+    open(os.path.join(P, "Saved", "cb_mh_left.txt"), "w").write(" ".join(m) if m else "NONE")
+    unreal.SystemLibrary.quit_editor()
+
+
 def nxt():
     if S["c"] and sub.is_object_added_for_editing(S["c"]):
         sub.remove_object_to_edit(S["c"])
@@ -49,6 +63,8 @@ def tick(dt):
         if S["i"] >= len(ROWS):
             unreal.unregister_slate_post_tick_callback(handle)
             out("DONE")
+            if AUTO:
+                leave()
         elif S["phase"] == 0 and el > 2:
             op, preset = ROWS[S["i"]]
             ram, com = free_gb()
@@ -60,6 +76,8 @@ def tick(dt):
             if ram < 6 or com < 40:  # A32: the third build in one session ran out of memory and took the editor down
                 unreal.unregister_slate_post_tick_callback(handle)
                 out("STOPPED before %s: free RAM %.0f GB, commit %.0f GB - restart the editor and run again. DONE" % (op, ram, com))
+                if AUTO:
+                    leave()
                 S["busy"] = False
                 return
             out("free RAM %.0f GB, commit %.0f GB" % (ram, com))
@@ -106,6 +124,11 @@ def tick(dt):
                 out("%s note: %s" % (op, str(ex)[:160]))
             EAL.save_directory(D, True, True)
             out("%s built: %s" % (op, EAL.does_asset_exist("%s/MH_%s/BP_MH_%s" % (D, op, op))))
+            if AUTO:
+                unreal.unregister_slate_post_tick_callback(handle)
+                out("DONE")
+                leave()
+                return
             nxt()
     except Exception as ex:  # noqa
         out("%s FAILED %s" % (ROWS[S["i"]], ex))

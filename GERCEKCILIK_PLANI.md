@@ -392,7 +392,10 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 28.4 | Adım sesleri: tek "çarpma" örneği yerine gerçek bot kayıtlarından 7 zemin × yürüme/koşma × 6 çeşit (`make_footsteps.py`, `cb_import_steps.py`); kendi adımların duvar arkası süzgecinden geçmiyor. Kulakla dinlenmesi gerekiyor. 🧪 | Claude |
 | 2026-12-27 | 30.1 | **Kendi zombilerimiz** (`SourceArt/ZombieGen`): 42 gövde (11 kalabalık, 31 özel tür); ork, şövalye, palyaço, elf gövdeleri kullanımdan kalktı. Kalabalık 16 gövdeden sırayla seçiliyor, kıyafet/ten rengi kişiye göre değişiyor; Sürüngen ve Larva bacaksız ve sürünüyor; her gövdede 4 kademe LOD. Blender önizlemesinde görüldü, oyunda henüz denenmedi. 🧪 | Claude |
 | 2026-12-27 | 30.5 | **12 operatöre 12 ayrı insan** (`ZombieGen/operators.py`, `opbuild.py`, `cb_import_ops.py`): yüz, ten, saç, sakal/bıyık, yapı, kıyafet; kadınlar da gerçekçi bedene geçti. Kod: `CBSoldier::OwnBody`. Blender'da görüldü, oyunda denenmedi. 🧪 | Claude |
-| 2026-12-27 | 33.4 | Köy: paketin `Cinematics_WP` parçası haritadan çıkarıldı (bozuk menü blueprint'lerini yüklüyordu → "Blueprint Asset Compilation Errors"). Dosya `Saved/removed_actors` içinde. Köy bundan sonra AÇILIP GÖRÜLMEDİ. 🧪 | Claude |
+| 2026-12-27 | 34.3 | Kadınlar: MetaHuman kafa + Quantum gövdesi kemik kemik inceltilerek (`cb.op.Slim`). Valkyrie (Vivian) lobide görüldü. Tox/Aera, Ghost/Jelena, Spark/Sunita, Şahin/Tuya, Cadı/Celeste: `KARAKTERLERI_YAP.bat` yapıyor. Kadınların oyun içi elleri de değişti, GÖRÜLMEDİ. 🧪 | Claude |
+| 2026-12-27 | 34.2 | Sürünen zombi 331 cm/sn (normal 213), larva 475, Asker 240 ve hareketi düzgün: `cb_kinds.py` ile görüldü. 🧪 | Claude |
+| 2026-12-27 | 34.1 | Zombili FPS (Sinematik, editör): Kale 46→79, Koridor 36→57, Köy 32→50, Karlı Orman 23→42. 🧪 | Claude |
+| 2026-12-27 | 33.4 | Köy: paketin `Cinematics_WP` parçası haritadan çıkarıldı (bozuk menü blueprint'lerini yüklüyordu → "Blueprint Asset Compilation Errors"). Dosya `Saved/removed_actors` içinde. Köy 5.9'da açıldı, görüldü. Kargalar da aynı menüyü yüklüyor → uyarı artık Play'i durdurmuyor (`cb.fix.PackErrors`). 🧪 | Claude |
 | 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
 | 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
@@ -418,7 +421,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (12-27):** editör yeniden açılınca `Saved/cb_maps59.txt` hazır → `cb_maps59.py` ile 4 haritanın zombili FPS'i + Köy'ün açıldığı; sürünen zombi hızı ve Asker zombisinin hareketi; Köy'deki açık renkli zombi. Sonra kadınlar: 6 MetaHuman kafa + kadın gövde kıyafeti (Quantum yalnız erkek). Köy'ün FPS'i (gölge ~5 ms).
+**Sıradaki (12-27):** `KARAKTERLERI_YAP.bat` bitince 5 yeni kadını lobide ve kadın ellerini oyun içinde gör. Sonra: mor ışıklı zombinin ışığı fazla güçlü, Karlı Orman FPS (gölge ~9 ms), yeni haritalar (Old Mine, Laboratuvar, Hastane), şarjör değiştirirken sol el.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
