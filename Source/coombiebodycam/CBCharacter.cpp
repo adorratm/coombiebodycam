@@ -3122,7 +3122,8 @@ void ACBCharacter::UpdateBodycam(float Dt)
 				CutL = FVector(14.f, -22.f * Side, -10.f) * H; CutR = FRotator(-35.f, -55.f * Side, -25.f * Side) * H;
 				break;
 			}
-			WindR.Pitch -= 25.f; CutR.Pitch -= Grips.bTwoHandMelee ? 12.f : 40.f; // A35: the blade now rests pointing up, so the cut has further to come down
+			WindR.Pitch -= 25.f; CutR.Pitch += MeleeStyle == 3 ? 20.f : Grips.bTwoHandMelee ? -12.f : MeleeStyle == 0 ? -40.f : -25.f; // A35: the blade now rests pointing up, so the cut has further to come down
+			if (MeleeStyle != 0) CutL.Z = FMath::Max(CutL.Z, -4.f);
 			if (Grips.bTwoHandMelee) { WindL.Y *= 0.6f; CutL.Y *= 0.45f; CutL.Z = FMath::Max(CutL.Z, -6.f); } // further out the open end of the forearms came into view
 			auto Ease = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
 			FVector SL; FRotator SR;

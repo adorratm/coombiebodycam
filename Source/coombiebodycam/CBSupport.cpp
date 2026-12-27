@@ -349,7 +349,14 @@ void ACBSupport::BuildVehicle()
 			Cargo->SetMaterial(0, MID);
 		}
 		Cargo->RegisterComponent();
-		Cargo->SetVisibility(false);
+		if (CBProps::Load(TEXT("old_military_crate")))
+		{
+			// A35: a real army crate under the parachute instead of a plain box
+			Cargo->SetStaticMesh(nullptr);
+			Cargo->SetRelativeScale3D(FVector::OneVector);
+			SupportRealBody(Cargo, this, TEXT("old_military_crate"), 150.f);
+		}
+		Cargo->SetVisibility(false, true);
 		Chute = NewObject<UStaticMeshComponent>(this);
 		Chute->SetStaticMesh(Sph);
 		Chute->SetupAttachment(Cargo);
@@ -523,7 +530,7 @@ void ACBSupport::TickVehicle(float T, float Dt)
 			{
 				Dropped = 1;
 				Cargo->SetWorldLocation(Pos - FVector(0.f, 0.f, 250.f));
-				Cargo->SetVisibility(true);
+				Cargo->SetVisibility(true, true);
 				CargoVel = Dir * 900.f;
 			}
 			if (Dropped == 1 && !bCargoLanded)
@@ -537,9 +544,11 @@ void ACBSupport::TickVehicle(float T, float Dt)
 				L += (Target - L).GetSafeNormal2D() * 120.f * Dt;
 				const FVector G = GroundAt(W, L);
 				Cargo->SetWorldRotation(FRotator(FMath::Sin(Age * 1.7f) * 6.f, Face.Yaw, FMath::Cos(Age * 1.3f) * 6.f));
-				if (L.Z <= G.Z + 45.f)
+				const FVector CrateSize = Cargo->GetStaticMesh() ? FVector(0.f, 0.f, 90.f) : CBProps::Bounds(TEXT("old_military_crate")).GetSize();
+				const float CrateHalf = Cargo->GetStaticMesh() ? 45.f : 0.5f * CrateSize.Z * 150.f / FMath::Max(1.f, static_cast<float>(CrateSize.GetMax()));
+				if (L.Z <= G.Z + CrateHalf)
 				{
-					L.Z = G.Z + 45.f;
+					L.Z = G.Z + CrateHalf;
 					bCargoLanded = true;
 					Cargo->SetWorldRotation(FRotator(0.f, Face.Yaw + 15.f, 0.f));
 					if (Chute) Chute->SetVisibility(false);
