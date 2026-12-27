@@ -32,6 +32,8 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "UObject/UObjectIterator.h"
+#include "Engine/Blueprint.h"
 #include "GameFramework/PlayerStart.h"
 #include "HAL/IConsoleManager.h"
 #include "NavigationSystem.h"
@@ -134,6 +136,23 @@ void ACBGameMode::RestartPlayer(AController* NewPlayer)
 
 void CBPreloadZombieBodies(); // CBZombie.cpp
 
+#if WITH_EDITOR
+/** A34: the village pack's crows load the pack's own menu game mode, which misses its sounds. Its compile error must not stop the next Play
+ *  ("Blueprint Asset Compilation Errors"); errors in our own /Game/CB blueprints still show. */
+static void CBQuietPackErrors()
+{
+	int32 Num = 0;
+	for (TObjectIterator<UBlueprint> It; It; ++It)
+	{
+		if (It->Status != BS_Error || !It->bDisplayCompilePIEWarning || It->GetPathName().StartsWith(TEXT("/Game/CB/"))) continue;
+		It->bDisplayCompilePIEWarning = false;
+		++Num;
+	}
+	if (Num > 0) UE_LOG(LogTemp, Log, TEXT("COOMBIE: %d broken pack blueprints will not stop Play"), Num);
+}
+static FAutoConsoleCommand GCBQuietPack(TEXT("cb.fix.PackErrors"), TEXT("broken blueprints of bought packs no longer stop Play"), FConsoleCommandDelegate::CreateStatic(&CBQuietPackErrors));
+#endif
+
 /** A30: the scanned corridor has 30+ shadow lights. All of them drew their shadow maps in the first frame: the graphics card needed
 *  more than two seconds for it and Windows reset the driver. They now start without shadows and get them one by one, nearest first. */
 namespace CBLampShadows
@@ -204,6 +223,14 @@ static void CBEnsureNav(ACBGameMode* GM, int32 Try)
 void ACBGameMode::StartPlay()
 {
 	Super::StartPlay();
+#if WITH_EDITOR
+	static bool bQuietBound = false;
+	if (!bQuietBound)
+	{
+		bQuietBound = true;
+		FWorldDelegates::OnWorldCleanup.AddLambda([](UWorld*, bool, bool) { CBQuietPackErrors(); });
+	}
+#endif
 	CBPreloadZombieBodies(); // already in the lobby: the first wave made the game wait for the disk
 	ApplyRenderBudget();
 	if (ACBCharacter* C = GetPlayer()) HomeLocation = C->GetActorLocation();
