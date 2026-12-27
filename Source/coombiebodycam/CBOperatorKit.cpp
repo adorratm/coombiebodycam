@@ -7,6 +7,10 @@
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
+#include "Misc/PackageName.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "UObject/UObjectIterator.h"
@@ -193,6 +197,8 @@ namespace CBOperatorKit
 
 static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = realistic soldier body / arms over the old rigs, 0 = old models"));
 
+static TAutoConsoleVariable<int32> CVarMetaHead(TEXT("cb.op.Head"), 1, TEXT("1 = operators with a MetaHuman wear its head and hair, 0 = the soldier's own head"));
+
 static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
 
 namespace CBSoldier
@@ -375,15 +381,86 @@ namespace CBSoldier
 		return FLinearColor::White;
 	}
 
+	/** A31: the operator's MetaHuman (SourceArt/cb_mh_make.py), only its head and hair are used, over the soldier's body. null = not made yet */
+	static UBlueprintGeneratedClass* HeadClass(const FString& Id)
+	{
+		if (CVarMetaHead.GetValueOnGameThread() == 0) return nullptr;
+		static TMap<FString, TWeakObjectPtr<UBlueprintGeneratedClass>> Known;
+		if (const TWeakObjectPtr<UBlueprintGeneratedClass>* K = Known.Find(Id)) if (K->IsValid()) return K->Get();
+		static TMap<FString, double> NextTry;
+		double& Next = NextTry.FindOrAdd(Id);
+		if (FPlatformTime::Seconds() < Next) return nullptr;
+		Next = FPlatformTime::Seconds() + 5.0;
+		const FString N = TEXT("MH_") + Id.ToLower();
+		const FString Package = FString::Printf(TEXT("/Game/CB/MetaHumans/%s/BP_%s"), *N, *N);
+		if (!FPackageName::DoesPackageExist(Package)) return nullptr;
+		UBlueprintGeneratedClass* C = LoadObject<UBlueprintGeneratedClass>(nullptr, *FString::Printf(TEXT("%s.BP_%s_C"), *Package, *N), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (C)
+		{
+			C->AddToRoot();
+			Known.Add(Id, C);
+		}
+		return C;
+	}
+
+	/** Copies the face and the hair pieces out of the MetaHuman blueprint and hangs them on the soldier. */
+	static void PutHead(UPoseableMeshComponent* Body, UBlueprintGeneratedClass* Class, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Parts)
+	{
+		if (!Class || !Class->SimpleConstructionScript) return;
+		const TArray<USCS_Node*>& Nodes = Class->SimpleConstructionScript->GetAllNodes();
+		USkeletalMeshComponent* Face = nullptr;
+		auto Common = [Body](UPrimitiveComponent* C, USceneComponent* Parent)
+		{
+			C->CreationMethod = EComponentCreationMethod::Instance;
+			C->SetupAttachment(Parent);
+			C->SetRelativeTransform(FTransform::Identity);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->LightingChannels = Body->LightingChannels;
+			C->SetCastShadow(Body->CastShadow);
+			C->SetHiddenInGame(false);
+			C->SetVisibility(true);
+		};
+		for (const USCS_Node* Node : Nodes)
+		{
+			USkeletalMeshComponent* T = Node ? Cast<USkeletalMeshComponent>(Node->ComponentTemplate) : nullptr;
+			if (!T || !Node->GetVariableName().ToString().Equals(TEXT("Face"))) continue;
+			Face = NewObject<USkeletalMeshComponent>(Body->GetOwner(), USkeletalMeshComponent::StaticClass(), NAME_None, RF_Transient, T);
+			Face->SetAnimInstanceClass(nullptr);
+			Face->SetDisablePostProcessBlueprint(true);
+			Common(Face, Body);
+			Face->SetBoundsScale(3.f);
+			Face->RegisterComponent();
+			Face->SetLeaderPoseComponent(Body, true);
+			Parts.Add(Face);
+			break;
+		}
+		if (!Face) return;
+		int32 Hair = 0;
+		for (const USCS_Node* Node : Nodes)
+		{
+			UPrimitiveComponent* T = Node ? Cast<UPrimitiveComponent>(Node->ComponentTemplate) : nullptr;
+			if (!T || !T->GetClass()->GetName().Contains(TEXT("GroomComponent"))) continue;
+			const FObjectProperty* Asset = FindFProperty<FObjectProperty>(T->GetClass(), TEXT("GroomAsset"));
+			if (!Asset || !Asset->GetObjectPropertyValue_InContainer(T)) continue;
+			UPrimitiveComponent* G = NewObject<UPrimitiveComponent>(Body->GetOwner(), T->GetClass(), NAME_None, RF_Transient, T);
+			Common(G, Face);
+			G->RegisterComponent();
+			Parts.Add(G);
+			++Hair;
+		}
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: head %s, %d hair pieces, lods %d"), *Class->GetName(), Hair, Face->GetNumLODs());
+	}
+
 	bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted)
 	{
-		struct FWorn { TWeakObjectPtr<UPoseableMeshComponent> Out; FString Id; TArray<TWeakObjectPtr<UMaterialInterface>> Old; };
+		struct FWorn { TWeakObjectPtr<UPoseableMeshComponent> Out; TArray<TWeakObjectPtr<UPrimitiveComponent>> Head; FString Id; TArray<TWeakObjectPtr<UMaterialInterface>> Old; };
 		static TMap<TWeakObjectPtr<USkeletalMeshComponent>, FWorn> All;
 		if (!Driver || !Driver->GetOwner() || !Driver->IsRegistered()) return false;
 		USkeletalMesh* DMesh = Driver->GetSkeletalMeshAsset();
 		static TWeakObjectPtr<USkeletalMesh> Meshes[2];
 		TWeakObjectPtr<USkeletalMesh> OMesh = Part == EPart::Arms ? nullptr : OwnBody(OperatorId);
 		if (OMesh.IsValid() && Part == EPart::Body) bWanted = true; // the women too, now that they have bodies
+		UBlueprintGeneratedClass* HeadBP = Part == EPart::Body && !OMesh.IsValid() ? HeadClass(OperatorId) : nullptr;
 		TWeakObjectPtr<USkeletalMesh>& Common = Meshes[Part == EPart::Arms ? 1 : 0];
 		if (!OMesh.IsValid()) OMesh = Common;
 		if (!OMesh.IsValid())
@@ -411,7 +488,7 @@ namespace CBSoldier
 		{
 			if (W && W->Out.IsValid() && W->Out->IsVisible())
 			{
-				W->Out->SetVisibility(false);
+				W->Out->SetVisibility(false, true);
 				for (int32 i = 0; i < Driver->GetNumMaterials(); ++i)
 					if (Driver->GetMaterial(i) == Hidden.Get() && W->Old.IsValidIndex(i) && W->Old[i].IsValid()) Driver->SetMaterial(i, W->Old[i].Get());
 			}
@@ -440,9 +517,18 @@ namespace CBSoldier
 			if (Out->GetSkinnedAsset() != OMesh.Get()) Out->SetSkinnedAssetAndUpdate(OMesh.Get());
 			FLinearColor Shirt, Pants, Gear;
 			Outfit(OperatorId, Shirt, Pants, Gear);
+			for (const TWeakObjectPtr<UPrimitiveComponent>& C : W->Head) if (C.IsValid()) C->DestroyComponent();
+			W->Head.Reset();
+			if (HeadBP) PutHead(Out, HeadBP, W->Head);
+			const bool bNewHead = W->Head.Num() > 0;
 			const TArray<FName> Slots = Out->GetMaterialSlotNames();
 			for (int32 i = 0; i < Slots.Num(); ++i)
 			{
+				if (bNewHead)
+				{
+					const FString H = Slots[i].ToString();
+					if (H.Contains(TEXT("Cap")) || H.Contains(TEXT("Eye")) || H.Contains(TEXT("Sclera")) || H.Contains(TEXT("Teeth")) || H.Contains(TEXT("Head"))) { Out->SetMaterial(i, Hidden.Get()); continue; }
+				}
 				const FString N = Slots[i].ToString();
 				const bool bShirt = N.Contains(TEXT("Shirt")), bPants = N.Contains(TEXT("Jeans"));
 				const bool bGear = N.Contains(TEXT("Cap")) || N.Contains(TEXT("Bulletproof")) || N.Contains(TEXT("Holster")) || N.Contains(TEXT("Drops"));
@@ -460,7 +546,7 @@ namespace CBSoldier
 			}
 		}
 		const bool bShow = Driver->IsVisible() && !Driver->bHiddenInGame;
-		if (Out->IsVisible() != bShow) Out->SetVisibility(bShow);
+		if (Out->IsVisible() != bShow) Out->SetVisibility(bShow, true);
 		if (!bShow) return true;
 		W->Old.SetNum(FMath::Max(W->Old.Num(), Driver->GetNumMaterials()));
 		for (int32 i = 0; i < Driver->GetNumMaterials(); ++i)

@@ -978,10 +978,19 @@ void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
 	}
 }
 
+// A31: look at any operator / gun without clicking (tests): cb.lobby.Op ironclad, cb.lobby.Gun rifle
+static TAutoConsoleVariable<FString> CVarLobbyOp(TEXT("cb.lobby.Op"), TEXT(""), TEXT("operator id shown in the lobby, empty = the chosen one"));
+static TAutoConsoleVariable<FString> CVarLobbyGun(TEXT("cb.lobby.Gun"), TEXT(""), TEXT("weapon variant shown in the lobby together with cb.lobby.Op"));
+
 void ACBLobbyStage::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FApp::GetDeltaTime();
+	{
+		const FString TestOp = CVarLobbyOp.GetValueOnGameThread(), TestGun = CVarLobbyGun.GetValueOnGameThread();
+		if (!TestOp.IsEmpty() && TestOp != Current) SetOperator(TestOp, FLinearColor::White, FLinearColor::White, FLinearColor::White);
+		if (!TestGun.IsEmpty() && TestGun != CurrentGun && ReframeLeft <= 0) SetPreviewWeapon(TestGun);
+	}
 
 	if (Model && Model->GetSkeletalMeshAsset())
 	{
