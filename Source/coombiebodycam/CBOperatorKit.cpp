@@ -714,6 +714,7 @@ namespace CBSoldier
 		const FReferenceSkeleton& OR = OMesh->GetRefSkeleton();
 		const int32 N = OR.GetNum();
 		if (!Rig || DP.Num() != DMesh->GetRefSkeleton().GetNum() || Out->BoneSpaceTransforms.Num() != N) return true;
+		const TArray<FTransform>& Ref = OR.GetRefBonePose();
 		static TArray<FTransform> CS;
 		CS.SetNumUninitialized(N, EAllowShrinking::No);
 		const FCBFists* Fists = Part == EPart::Arms ? GFists.Find(Driver) : nullptr;
@@ -727,7 +728,6 @@ namespace CBSoldier
 				ClipRot[i] = d != INDEX_NONE ? (DP[d].GetRotation() * Rig->Pre[i]).GetNormalized()
 					: ((Par != INDEX_NONE ? ClipRot[Par] : FQuat::Identity) * Ref[i].GetRotation()).GetNormalized();
 			}
-		const TArray<FTransform>& Ref = OR.GetRefBonePose();
 		for (int32 i = 0; i < N; ++i)
 		{
 			const int32 Par = OR.GetParentIndex(i);
