@@ -29,6 +29,9 @@ TESTS = [("all on", "", ""),
          ("post off", "ShowFlag.PostProcessing 0", "ShowFlag.PostProcessing 2"),
          ("half screen %", "r.ScreenPercentage 35", "cb.gfx.Preset"),
          ("all on again", "", "")]
+_x = os.path.join(PROJECT, "Saved", "cb_map_cost_tests.txt")  # own list: name | command;command | command;command (afterwards) - "shot" in the name takes a picture
+if os.path.exists(_x) and open(_x).read().strip():
+    TESTS = [[c.strip() for c in l.split("|")] for l in open(_x) if l.strip()]
 S = {"t": 0.0, "mark": 0.0, "phase": 0, "i": 0, "ft": [], "log": [], "busy": False}
 
 
@@ -80,7 +83,8 @@ def tick(dt):
                     a.destroy_actor()
             if S["phase"] == 3:
                 if TESTS[S["i"]][1]:
-                    cmd(w, TESTS[S["i"]][1])
+                    for c in TESTS[S["i"]][1].split(";"):
+                        cmd(w, c)
                 S["ft"] = []
                 S["phase"], S["mark"] = 4, S["t"]
             elif S["phase"] == 4:
@@ -92,10 +96,15 @@ def tick(dt):
                     out("%-20s %.1f ms  median %.1f" % (n, 1000 * sum(f) / len(f), 1000 * f[len(f) // 2]))
                     if off == "cb.gfx.Preset":
                         off = "r.ScreenPercentage %.1f" % S["sp"]
-                    if off:
-                        cmd(w, off)
+                    if "shot" in n:
+                        cmd(w, "HighResShot 1920x1080")
+                    S["off"] = off
                     S["i"] += 1
-                    S["phase"] = 3 if S["i"] < len(TESTS) else 5
+                    S["phase"], S["mark"] = 6, S["t"]
+            elif S["phase"] == 6 and el > (1.5 if "shot" in TESTS[S["i"] - 1][0] else 0.0):
+                for c in (S["off"].split(";") if S["off"] else []):
+                    cmd(w, c)
+                S["phase"], S["mark"] = (3 if S["i"] < len(TESTS) else 5), S["t"]
             elif S["phase"] == 5:
                 finish("DONE")
     except Exception as ex:  # noqa
