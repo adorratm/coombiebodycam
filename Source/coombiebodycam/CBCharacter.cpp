@@ -2578,6 +2578,11 @@ void ACBCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (CVarTestReload.GetValueOnGameThread() == 1 && Weapon.bMelee)
+	{
+		CVarTestReload->Set(0, ECVF_SetByConsole);
+		MeleeAttack(Weapon, false);
+	}
 	if (CVarTestReload.GetValueOnGameThread() == 1 && Ammo.IsValidIndex(Slot) && Reserve.IsValidIndex(Slot))
 	{
 		CVarTestReload->Set(0, ECVF_SetByConsole);
@@ -3117,6 +3122,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 				CutL = FVector(14.f, -22.f * Side, -10.f) * H; CutR = FRotator(-35.f, -55.f * Side, -25.f * Side) * H;
 				break;
 			}
+			WindR.Pitch -= 25.f; CutR.Pitch -= 40.f; // A35: the blade now rests pointing up, so the cut has further to come down
 			auto Ease = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
 			FVector SL; FRotator SR;
 			if (T < 0.28f) { const float A = Ease(T / 0.28f); SL = WindL * A; SR = WindR * A; }
