@@ -3193,6 +3193,17 @@ void ACBCharacter::SetupFPArms(USkeletalMesh* Asset)
 		FPArms->SetVisibility(false);
 		return;
 	}
+	// A35: the women's arms are the soldier's arms made slimmer; they need the man's rig underneath, their old one opens the pistol grip
+	UAnimSequence* ManHold = nullptr;
+	if (OperatorDef.bFemale)
+	{
+		const FCBOperatorKit& Man = CBOperatorKit::Get(TEXT("ironclad"));
+		if (Man.IsValid() && Man.Find(TEXT("fire")))
+		{
+			Asset = Man.Mesh;
+			ManHold = Man.Find(TEXT("fire"));
+		}
+	}
 	FPArms->SetSkeletalMeshAsset(Asset);
 	FPArms->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	FPArms->SetAnimInstanceClass(UCBAnimInstance::StaticClass());
@@ -3204,7 +3215,7 @@ void ACBCharacter::SetupFPArms(USkeletalMesh* Asset)
 	}
 	FPAnim->SetFPArmsOnly(true);
 	// a frozen 'fire' frame gives closed trigger fingers / gripping hands; IK places wrists and elbows
-	UAnimSequence* Hold = AnimFire.Get() ? AnimFire.Get() : AnimIdle.Get();
+	UAnimSequence* Hold = ManHold ? ManHold : AnimFire.Get() ? AnimFire.Get() : AnimIdle.Get();
 	FPAnim->SetLoop(Hold, 0.f, 0.f);
 
 	CBOperatorKit::Align(FPArms, 0.f);
@@ -3223,7 +3234,7 @@ void ACBCharacter::SetupFPArms(USkeletalMesh* Asset)
 	FPArms->bUseAttachParentBound = false;
 	FPArms->SetRenderCustomDepth(true);
 	// share the operator's sleeves / gloves tint
-	for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i) FPArms->SetMaterial(i, GetMesh()->GetMaterial(i));
+	if (!ManHold) for (int32 i = 0; i < GetMesh()->GetNumMaterials(); ++i) FPArms->SetMaterial(i, GetMesh()->GetMaterial(i));
 	FPArms->SetVisibility(!bLobbyDormant && !bDead);
 }
 
