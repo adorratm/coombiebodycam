@@ -850,9 +850,9 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	FCBHandPose L = CBGunHold::LeftOnGun(GunRoot, LobbyGrips);
 	// third person: the firing hand sits back and high on the pistol grip (web of the hand under the
 	// tang, index finger at the trigger guard) instead of forward on the magazine (tuned live in PIE)
-	if (!LobbyGrips.bPistol && !bLobbyGunMelee) R.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbyRWrist, FVector(-6.f, 0.f, 3.5f)));
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) R.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbyRWrist, FVector(-7.f, 2.6f, 4.f)));
 	// third-person low ready: the support hand rides on top of the handguard rail line (tuned live in PIE)
-	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbySupport, FVector(-8.f, 0.f, 8.f)));
+	if (!LobbyGrips.bPistol && !bLobbyGunMelee) L.Wrist += GunRoot.TransformVectorNoScale(LobbyVec(CVarLobbySupport, FVector(-21.f, -2.5f, 6.5f)));
 	if (!LobbyGrips.bPistol && !bLobbyGunMelee)
 	{
 		// long barrels (double barrel, LMG) put the support point out of reach: the arm locked straight and
