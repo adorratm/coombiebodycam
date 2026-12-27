@@ -4153,7 +4153,7 @@ void ACBCharacter::UpdateKit(float Dt)
 		KitShift = CBKitPoint(WeaponMesh, M4Grip, FitModel->File) - CBKitPoint(WeaponMesh, Fit->Grip, FitModel->File);
 		KitShift.X = FMath::Clamp(KitShift.X, -12.0, 12.0);
 		KitShift.Y = 0.0;
-		KitShift.Z = FMath::Clamp(KitShift.Z, -5.0, 5.0);
+		KitShift.Z = FMath::Clamp(KitShift.Z, -5.0, 5.0) * (1.f - AimAlpha); // aiming lifts the arms by the same amount: the open end of the sleeve came into view
 	}
 	auto GunFrame = [this, KitShift]() -> FTransform
 	{
