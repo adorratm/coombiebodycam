@@ -199,7 +199,7 @@ static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = 
 
 static TAutoConsoleVariable<int32> CVarMetaHead(TEXT("cb.op.Head"), 1, TEXT("1 = operators with a MetaHuman wear its head and hair, 0 = the soldier's own head"));
 
-static TAutoConsoleVariable<float> CVarChest(TEXT("cb.op.Chest"), 0.86f, TEXT("size of the MetaHuman's own shoulders and chest under the shirt"));
+static TAutoConsoleVariable<float> CVarChest(TEXT("cb.op.Chest"), 0.82f, TEXT("size of the MetaHuman's own shoulders and chest under the shirt"));
 static TAutoConsoleVariable<float> CVarChestDrop(TEXT("cb.op.ChestDrop"), 1.5f, TEXT("cm the MetaHuman's own shoulders are lowered under the shirt"));
 static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
 
