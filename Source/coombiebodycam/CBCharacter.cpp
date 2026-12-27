@@ -669,18 +669,18 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 		OutAdsRot = FRotator(10.f, 4.f, 12.f);
 		if (Grips.bTwoHandMelee)
 		{
-			OutHipLoc = FVector(38.f, 8.f, -20.f);
-			OutHipRot = FRotator(48.f, -10.f, 8.f);
-			OutAdsLoc = FVector(38.f, 5.f, -16.f);
-			OutAdsRot = FRotator(42.f, -10.f, 4.f);
+			OutHipLoc = FVector(38.f, 9.f, -16.f);
+			OutHipRot = FRotator(53.f, -10.f, -15.f);
+			OutAdsLoc = FVector(38.f, 6.f, -14.f);
+			OutAdsRot = FRotator(48.f, -10.f, -10.f);
 		}
 		else
 		{
 			// A35: blade up and forward, the fist low on the right: the forearm comes from below the picture and the blade is seen
-			OutHipLoc = FVector(38.f, 14.f, -20.f);
-			OutHipRot = FRotator(50.f, -14.f, 8.f);
-			OutAdsLoc = FVector(38.f, 9.f, -16.f);
-			OutAdsRot = FRotator(42.f, -16.f, 4.f);
+			OutHipLoc = FVector(38.f, 14.f, -22.f);
+			OutHipRot = FRotator(55.f, -14.f, -15.f);
+			OutAdsLoc = FVector(38.f, 10.f, -18.f);
+			OutAdsRot = FRotator(48.f, -14.f, -10.f);
 		}
 		OutWeight = 0.35f;
 		return;
@@ -3533,11 +3533,11 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		}
 		else if (Grips.bMelee)
 		{
-			R = CBFistPose(Gun, Grips.Grip, KitVec(CVarFistRF, FVector(0.05f, -0.4f, 0.9f)), KitVec(CVarFistRT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistR, FVector(8.f, 2.8f, -1.f)), false);
+			R = CBFistPose(Gun, Grips.Grip, KitVec(CVarFistRF, FVector(0.6f, -0.3f, -0.75f)), KitVec(CVarFistRT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistR, FVector(8.f, 2.8f, -1.f)), false);
 			CurlR = KitVec(CVarCurlR, FVector(0.95f, 0.95f, 0.9f));
 			if (Grips.bTwoHandMelee)
 			{
-				LGun = CBFistPose(Gun, Grips.Support, KitVec(CVarFistLF, FVector(0.05f, 0.4f, 0.9f)), KitVec(CVarFistLT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistL, FVector(8.f, 2.8f, -1.f)), true);
+				LGun = CBFistPose(Gun, Grips.Support, KitVec(CVarFistLF, FVector(0.6f, 0.3f, -0.75f)), KitVec(CVarFistLT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistL, FVector(8.f, 2.8f, -1.f)), true);
 				CurlL = KitVec(CVarCurlL, FVector(0.95f, 0.95f, 0.9f));
 			}
 		}
