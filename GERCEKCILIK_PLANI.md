@@ -414,7 +414,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Karakterler (12-27):** Ironclad onaylandı. Breaker (Bruce), Warden (Isaiah), Havoc (Orlando), Reis (Walter), Kasap (Jorge) yapılıyor: `cb_mh_chain.py`. Sonra: kadınlar (MetaHuman kafa + kadın gövde kıyafeti gerekli), FPS (en kötü Karlı Orman 23), Köy'deki açık renkli zombi, Ironclad omuz ten parçası.
+**Karakterler (12-27):** Ironclad onaylandı. Breaker (Bruce) ve Warden (Isaiah) yapıldı, oyunda GÖRÜLMEDİ. Havoc (Orlando), Reis (Walter), Kasap (Jorge) kaldı: üçüncü yapımda editörün belleği doldu ve çöktü (32 GB) → `cb_mh_chain.py` artık boş belleği ölçüp duruyor; editörü yeniden açıp tekrar çalıştır. Lobideki son el ince ayarı (sol el +2 cm, dürbünlü/pompalı sağ el) ve sürünen zombi hızı da görülmedi. Sonra: kadınlar (MetaHuman kafa + kadın gövde kıyafeti gerekli), FPS (en kötü Karlı Orman 23), Köy'deki açık renkli zombi, Ironclad omuz ten parçası.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
