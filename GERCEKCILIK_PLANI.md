@@ -402,6 +402,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
 | 2026-12-27 | 32.3 | Sürünen zombi 3.1 → 4.0, larva 4.4 → 5.2 hız; sürünme animasyonu da hızlanıyor. 🧪 | Claude |
 | 2026-12-27 | 32.2 | Oyun içi eller: her silahın kabzası M4 kitinin eline getiriliyor, sol el IK ile ön kundağa / ön kabzaya gidiyor (`cb.kit.Fit`, `CBSoldier::NudgeLeftHand`). 20 silahla görüldü. 🧪 | Claude |
+| 2026-12-27 | 32.4 | Atılan ikmal: düz kutular yerine gerçek asker sandığı, mermi kutusu, sağlık kutusu. Zırh plakası hâlâ düz levha. Oyunda görüldü. 🧪 | Claude |
+| 2026-12-27 | 32.3 | Oyun içi tabanca ve yakın dövüş tutuşu (kadın + erkek): kabza avuçta, parmaklar kabzaya göre açılıyor (`CBSoldier::CloseHands`, `CBFistPose`, `CBPistolGrip`; ayar `cb.hand.RFist/LFist/RCurl/LCurl`). Bıçak ters asılıydı, pala/balta/sopa/balyoz yan duruyordu → uç ileri, keskin yan aşağı, uzun saplarda iki el. Savurma yeni duruşa göre. Pompalıda nişan alırken görüntüye giren deri düzeldi. Bıçak, pala, katana, balta, sopa, balyoz ve 6 tabanca oyunda görüldü. 🧪 | Claude |
+| 2026-12-27 | 32.2 | 12 operatörün hepsi MetaHuman kafalı; lobide görüldü. Çığlıkçının mor parlaması kısıldı (oyunda henüz görülmedi). 🧪 | Claude |
 | 2026-12-27 | 32.1 | Silah şekilleri ölçüldü (`cb_gun_shapes.py` → `CBGunHold::Points`, 35 silah): lobide iki el gerçek kabza ve kundakta. 12 silahla görüldü. 🧪 | Claude |
 | 2026-12-27 | 31.4 | Lobi tutuşu: iki elin yeri yeniden ayarlandı (`cb.lobby.RWrist` -7,2.6,4 · `cb.lobby.Support` -21,-2.5,6.5). Ironclad'in tüfeğinde iyi; MP5, PKM, SPAS, M79, pompalı ve MAC-10'da el kabzaya tam oturmuyor → silah silah ayar gerekli. 🧪 | Claude |
 | 2026-12-27 | 31.3 | Ironclad = MetaHuman kafası + saçı (`MH_ironclad`, Victor hazır yüzü) + Quantum gövdesi (`cb.op.Head 1`). Lobide görüldü; kullanıcı onayı bekleniyor. Yapım: `cb_mh_make.py` (rig → tex → build), deneme: `cb_lobby_ops.py`. 🧪 | Claude |
@@ -421,7 +424,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (12-27):** `KARAKTERLERI_YAP.bat` bitince 5 yeni kadını lobide ve kadın ellerini oyun içinde gör. Sonra: mor ışıklı zombinin ışığı fazla güçlü, Karlı Orman FPS (gölge ~9 ms), yeni haritalar (Old Mine, Laboratuvar, Hastane), şarjör değiştirirken sol el.
+**Sıradaki (12-27):** Çığlıkçı parlamasını oyunda gör; Karlı Orman FPS (gölge ~9 ms); yeni haritalar (Old Mine, Laboratuvar, Hastane); Cadı’nın yüzüne düşen saç, Breaker’ın yakasındaki ten lekesi; bıçağın ağır vuruşu ve tabancada şarjör değiştirme yakından bakılacak.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
