@@ -1318,7 +1318,7 @@ void ACBZombie::TryStartSpecial(float Dist)
 			Target->AddCameraShake(0.7f);
 			UGameplayStatics::ApplyDamage(Target, Stats.Damage * 0.5f, GetController(), this, UDamageType::StaticClass());
 			ACBVfx::Ring(this, GetActorLocation() - FVector(0.f, 0.f, 70.f), 900.f, ECBVfxKind::Dust);
-			ACBVfx::Flash(this, GetActorLocation() + FVector(0.f, 0.f, 60.f), FLinearColor(0.85f, 0.3f, 1.f), 900.f, 1200.f, 0.5f);
+			ACBVfx::Flash(this, GetActorLocation() + FVector(0.f, 0.f, 60.f), FLinearColor(0.9f, 0.75f, 0.8f), 60.f, 700.f, 0.2f);
 			PlaySfx(TEXT("attack"), 1.f);
 			bUsed = true;
 		}
