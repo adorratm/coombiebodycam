@@ -170,7 +170,7 @@ namespace CBGunHold
 	const FCBGunPoints* Points(const FString& File)
 	{
 		static const FCBGunPoints Rows[] = {
-			{ TEXT("rifle_assault_west"), FVector2D(-6.0, 1.5), FVector2D(16.0, 9.5), false, false }, // the reference: tuned by eye in the lobby
+			{ TEXT("rifle_assault_west"), FVector2D(-6.0, 1.5), FVector2D(16.0, 6.8), false, false }, // the reference: tuned by eye in the lobby
 			{ TEXT("sfw_aa12"), FVector2D(-6.5, -3.0), FVector2D(28.5, -4.0), true, false },
 			{ TEXT("sfw_aug"), FVector2D(-3.5, -3.0), FVector2D(23.0, -4.0), true, false },
 			{ TEXT("sfw_awm"), FVector2D(-1.5, -6.0), FVector2D(28.0, -2.0), false, false },

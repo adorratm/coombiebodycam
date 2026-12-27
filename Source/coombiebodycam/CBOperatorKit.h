@@ -39,4 +39,6 @@ namespace CBSoldier
 	enum class EPart : uint8 { Body, Arms, Legs };
 	/** Call after the driver's pose is final for this frame. Creates the soldier on first use. False = pack missing / switched off. */
 	COOMBIEBODYCAM_API bool Wear(USkeletalMeshComponent* Driver, EPart Part, const FString& OperatorId, bool bWanted = true);
+	/** A32: moves the soldier's left hand by this much (world, cm) after the pose is copied, the arm follows (two-bone IK) */
+	COOMBIEBODYCAM_API void NudgeLeftHand(const USkeletalMeshComponent* Driver, const FVector& WorldDelta);
 }

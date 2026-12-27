@@ -381,6 +381,41 @@ namespace CBSoldier
 		return FLinearColor::White;
 	}
 
+	static TMap<TWeakObjectPtr<const USkeletalMeshComponent>, FVector> GNudge;
+	void NudgeLeftHand(const USkeletalMeshComponent* Driver, const FVector& WorldDelta) { GNudge.Add(Driver, WorldDelta); }
+
+	/** left hand moved by Delta (component space), shoulder stays, elbow bends in the plane it already has */
+	static void ReachLeft(const FReferenceSkeleton& Skel, TArray<FTransform>& Pose, const FVector& Delta)
+	{
+		const int32 U = Skel.FindBoneIndex(TEXT("upperarm_l")), L = Skel.FindBoneIndex(TEXT("lowerarm_l")), H = Skel.FindBoneIndex(TEXT("hand_l"));
+		if (U == INDEX_NONE || L == INDEX_NONE || H == INDEX_NONE) return;
+		const FVector A = Pose[U].GetLocation(), B = Pose[L].GetLocation(), C = Pose[H].GetLocation();
+		const double Up = FVector::Dist(A, B), Low = FVector::Dist(B, C);
+		FVector Want = C + Delta;
+		const double Far = FMath::Clamp(FVector::Dist(A, Want), FMath::Abs(Up - Low) + 1.0, (Up + Low) * 0.995);
+		const FVector Dir = (Want - A).GetSafeNormal();
+		Want = A + Dir * Far;
+		FVector Bend = B - A; // the elbow stays on the side where it is
+		Bend = (Bend - Dir * FVector::DotProduct(Bend, Dir)).GetSafeNormal();
+		if (Bend.IsNearlyZero()) return;
+		const double Along = (Up * Up - Low * Low + Far * Far) / (2.0 * Far);
+		const FVector NewB = A + Dir * Along + Bend * FMath::Sqrt(FMath::Max(0.0, Up * Up - Along * Along));
+		const FQuat QU = FQuat::FindBetweenNormals((B - A).GetSafeNormal(), (NewB - A).GetSafeNormal());
+		const FQuat QL = FQuat::FindBetweenNormals((C - B).GetSafeNormal(), (Want - NewB).GetSafeNormal());
+		TArray<uint8> Part;
+		Part.Init(0, Pose.Num());
+		for (int32 i = 0; i < Pose.Num(); ++i)
+		{
+			const int32 Up1 = Skel.GetParentIndex(i);
+			Part[i] = i == U ? 1 : i == L ? 2 : i == H ? 3 : Up1 != INDEX_NONE ? Part[Up1] : 0;
+			if (Part[i] == 0) continue;
+			const FVector X = Pose[i].GetLocation();
+			if (Part[i] == 1) { Pose[i].SetLocation(A + QU.RotateVector(X - A)); Pose[i].SetRotation((QU * Pose[i].GetRotation()).GetNormalized()); }
+			else if (Part[i] == 2) { Pose[i].SetLocation(NewB + QL.RotateVector(X - B)); Pose[i].SetRotation((QL * Pose[i].GetRotation()).GetNormalized()); }
+			else Pose[i].SetLocation(X + Want - C); // the hand keeps its own angle on the gun
+		}
+	}
+
 	/** A31: the operator's MetaHuman (SourceArt/cb_mh_make.py), only its head and hair are used, over the soldier's body. null = not made yet */
 	static UBlueprintGeneratedClass* HeadClass(const FString& Id)
 	{
@@ -589,7 +624,14 @@ namespace CBSoldier
 			}
 			T.SetScale3D(FVector::OneVector);
 			CS[i] = T;
-			Out->BoneSpaceTransforms[i] = T.GetRelativeTransform(PT);
+		}
+		if (Part == EPart::Arms)
+			if (const FVector* Nudge = GNudge.Find(Driver))
+				if (!Nudge->IsNearlyZero(0.05)) ReachLeft(OR, CS, Out->GetComponentTransform().InverseTransformVector(*Nudge));
+		for (int32 i = 0; i < N; ++i)
+		{
+			const int32 Par = OR.GetParentIndex(i);
+			Out->BoneSpaceTransforms[i] = Par != INDEX_NONE ? CS[i].GetRelativeTransform(CS[Par]) : CS[i];
 		}
 		Out->MarkRefreshTransformDirty();
 		Out->RefreshBoneTransforms();

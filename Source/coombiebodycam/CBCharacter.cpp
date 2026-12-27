@@ -4000,6 +4000,18 @@ static FVector KitVec(const TAutoConsoleVariable<FString>& V, const FVector& D)
 	return P.Num() == 3 ? FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2])) : D;
 }
 
+static TAutoConsoleVariable<FString> CVarKitHold(TEXT("cb.kit.Hold"), TEXT(""), TEXT("where the kit's left palm sits under its own M4, gun frame cm"));
+static TAutoConsoleVariable<int32> CVarKitFit(TEXT("cb.kit.Fit"), 1, TEXT("1 = grip and handguard of every gun are brought into the kit's hands (A32)"));
+
+/** A32: a measured point (cm along, cm up) of the gun in the gun-root frame */
+static FVector CBKitPoint(const UStaticMeshComponent* Mesh, const FVector2D& P, const TCHAR* File)
+{
+	const FVector Size = Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetBoundingBox().GetSize() : FVector::ZeroVector;
+	FVector R = Mesh->GetRelativeTransform().TransformPosition(Size.X >= Size.Y ? FVector(P.X, 0.0, P.Y) : FVector(0.0, P.X, P.Y));
+	R.Y += CBWeaponModels::CentreLineFor(File) * Mesh->GetRelativeScale3D().X;
+	return R;
+}
+
 void ACBCharacter::RefreshKit()
 {
 	bKitActive = false;
@@ -4112,12 +4124,25 @@ void ACBCharacter::UpdateKit(float Dt)
 	FPKit->SetRelativeLocationAndRotation(L, R);
 	FPKit->SetRelativeScale3D(FVector(S));
 
-	auto GunFrame = [this]() -> FTransform
+	// A32: this gun's own grip goes where the M4's grip was (many models have their origin elsewhere)
+	const FCBGunModel* FitModel = bKitOwnGun && CVarKitFit.GetValueOnGameThread() != 0 && WeaponMesh ? CBWeaponModels::Find(Weapon.Variant, Weapon.bMelee, static_cast<int32>(Weapon.Archetype)) : nullptr;
+	const FCBGunPoints* Fit = FitModel ? CBGunHold::Points(FitModel->File) : nullptr;
+	FVector KitShift = FVector::ZeroVector;
+	if (Fit)
+	{
+		static const FVector2D M4Grip(-1.0, -5.0);
+		KitShift = CBKitPoint(WeaponMesh, M4Grip, FitModel->File) - CBKitPoint(WeaponMesh, Fit->Grip, FitModel->File);
+		KitShift.X = FMath::Clamp(KitShift.X, -12.0, 12.0);
+		KitShift.Y = 0.0;
+		KitShift.Z = FMath::Clamp(KitShift.Z, -5.0, 5.0);
+	}
+	auto GunFrame = [this, KitShift]() -> FTransform
 	{
 		FPKit->RefreshBoneTransforms();
 		const FTransform Bore(FRotator(CVarKitBorePitch.GetValueOnGameThread(), CVarKitBoreYaw.GetValueOnGameThread(), 0.f));
 		FTransform G = Bore * KitGunOffset * FPKit->GetSocketTransform(TEXT("Main_j"), RTS_World);
 		G.SetScale3D(FVector::OneVector);
+		G.AddToTranslation(G.TransformVectorNoScale(KitShift));
 		return G;
 	};
 	if (FPKit->GetBoneIndex(TEXT("Main_j")) == INDEX_NONE) return;
@@ -4150,4 +4175,28 @@ void ACBCharacter::UpdateKit(float Dt)
 		}
 	}
 	if (bKitOwnGun && WeaponRoot) WeaponRoot->SetWorldTransform(GunFrame());
+	// A32: the left palm goes under this gun's handguard (or onto its front grip); reload and other clips keep their own hand
+	{
+		static TMap<TWeakObjectPtr<ACBCharacter>, float> HoldWeights;
+		float& HoldW = HoldWeights.FindOrAdd(this);
+		HoldW = FMath::FInterpTo(HoldW, Fit && !bReloading && ReloadAlpha < 0.05f && HandAct == ECBHandAct::None ? 1.f : 0.f, Dt, 9.f);
+		FVector Nudge = FVector::ZeroVector;
+		const int32 HandB = FPKit->GetBoneIndex(TEXT("LeftHand"));
+		if (Fit && HandB != INDEX_NONE)
+		{
+			FTransform Frame = GunFrame();
+			const FVector PalmRef = KitVec(CVarKitHold, FVector(24.f, 0.f, 1.f));
+			const FVector HoldAt = CBKitPoint(WeaponMesh, Fit->Hold, FitModel->File);
+			const FVector Base0 = PalmRef - KitShift; // the M4 did not move with our gun
+			FVector D = HoldAt - Base0;
+			D.X = FMath::Clamp(D.X, -20.0, 8.0);
+			D.Y = FMath::Clamp(D.Y, -4.0, 4.0);
+			D.Z = FMath::Clamp(D.Z, -9.0, 9.0);
+			Nudge = Frame.TransformVectorNoScale(D) * HoldW;
+			if (CVarFPDebug.GetValueOnGameThread() != 0)
+				UE_LOG(LogTemp, Log, TEXT("COOMBIE kit: %s shift %s hand(gun) %s hold %s nudge %s"), FitModel->File, *KitShift.ToCompactString(),
+					*Frame.InverseTransformPosition(FPKit->GetBoneLocation(TEXT("LeftHand"))).ToCompactString(), *HoldAt.ToCompactString(), *D.ToCompactString());
+		}
+		CBSoldier::NudgeLeftHand(FPKit, Nudge);
+	}
 }

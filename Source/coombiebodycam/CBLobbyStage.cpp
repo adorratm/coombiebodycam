@@ -869,7 +869,7 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 		const FVector GripAt = At(Pt->Grip, LobbyGunScale, bAlongX) + Side, HoldAt = At(Pt->Hold, LobbyGunScale, bAlongX) + Side;
 		const FVector OffR = LobbyVec(CVarLobbyOffR, FVector(-14.f, 4.1f, -4.5f) - RefG);
 		const FVector OffL = LobbyVec(CVarLobbyOffL, FVector(8.f, -5.5f, 2.5f) - RefH);
-		R.Wrist = GunRoot.TransformPosition(GripAt + OffR + (Pt->bStockWrist ? LobbyVec(CVarLobbyOffS, FVector(-2.f, 0.5f, 2.f)) : FVector::ZeroVector));
+		R.Wrist = GunRoot.TransformPosition(GripAt + OffR + (Pt->bStockWrist ? LobbyVec(CVarLobbyOffS, FVector(3.f, 0.5f, -2.f)) : FVector::ZeroVector));
 		if (Pt->bFrontGrip)
 		{
 			// the left hand closes round the front grip like the right one round the pistol grip, mirrored
