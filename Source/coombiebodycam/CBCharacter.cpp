@@ -2273,7 +2273,7 @@ bool ACBCharacter::TryVault()
 	// thin cover (no top a little further on) and low enough -> vault over; otherwise mantle onto the top
 	FHitResult Far;
 	const bool bThick = CBParkourTop(this, Feet, Fwd, Radius + 150.f, H + 25.f, H - 25.f, Far);
-	FVector End;
+	FVector End = FVector::ZeroVector;
 	bool bVaultOver = false;
 	if (!bThick && H <= 130.f && !bAir)
 	{

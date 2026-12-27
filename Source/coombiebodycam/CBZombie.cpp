@@ -76,6 +76,21 @@ void CBPreloadZombieBodies()
 	if (Paths.Num() > 0) Hold = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate(), FStreamableManager::DefaultAsyncLoadPriority);
 }
 
+#if WITH_EDITOR
+/** A32: "The Skeleton is missing bones that SkeletalMesh needs": writes the missing bones into the skeleton asset (save it afterwards) */
+static FAutoConsoleCommand GCBMergeBones(TEXT("cb.fix.Bones"), TEXT("cb.fix.Bones /Game/path/Mesh.Mesh ..."), FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
+{
+	for (const FString& Path : Args)
+	{
+		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *Path);
+		USkeleton* Sk = M ? M->GetSkeleton() : nullptr;
+		const bool bOk = Sk && Sk->MergeAllBonesToBoneTree(M);
+		if (bOk) Sk->MarkPackageDirty();
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: bones of %s -> %s: %s"), *Path, *GetNameSafe(Sk), bOk ? TEXT("ok") : TEXT("FAILED"));
+	}
+}));
+#endif
+
 /** the crowd: every body once, in random order, before one comes back */
 static int32 CBNextCrowdBody(int32 Num)
 {

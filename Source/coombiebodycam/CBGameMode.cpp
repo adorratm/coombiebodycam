@@ -588,13 +588,13 @@ bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist,
 			const FVector Dir = FRotator(0.f, Turn + k * 360.f / 32.f, 0.f).Vector();
 			for (const float Eye : { 30.f, 160.f })
 			{
-				const FVector From = Origin + FVector(0.f, 0.f, Eye);
+				const FVector EyeAt = Origin + FVector(0.f, 0.f, Eye);
 				const float Want = FMath::FRandRange(MinDist, FMath::Max(MinDist + 50.f, FMath::Min(MaxDist, 3000.f)));
 				FHitResult Side, Down;
-				const bool bHit = GetWorld()->SweepSingleByChannel(Side, From, From + Dir * (Want + 120.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(35.f), Q);
+				const bool bHit = GetWorld()->SweepSingleByChannel(Side, EyeAt, EyeAt + Dir * (Want + 120.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(35.f), Q);
 				const float D = bHit ? Side.Distance - 160.f : Want;
 				if (D < 280.f || D <= BestD) continue;
-				if (!GetWorld()->LineTraceSingleByChannel(Down, From + Dir * D, From + Dir * D - FVector(0.f, 0.f, 900.f), ECC_Visibility, Q) || Down.ImpactNormal.Z < 0.8f) continue;
+				if (!GetWorld()->LineTraceSingleByChannel(Down, EyeAt + Dir * D, EyeAt + Dir * D - FVector(0.f, 0.f, 900.f), ECC_Visibility, Q) || Down.ImpactNormal.Z < 0.8f) continue;
 				BestD = D;
 				Out = Down.ImpactPoint;
 			}

@@ -860,25 +860,25 @@ void ACBLobbyStage::ApplyLobbyRifleHold()
 	if (const FCBGunPoints* Pt = !LobbyGrips.bPistol && !bLobbyGunMelee ? CBGunHold::Points(LobbyGrips.Key) : nullptr)
 	{
 		// A32: both hands go to the measured grip and handguard of this very model, offset like on the reference rifle
-		const FCBGunPoints* Ref = CBGunHold::Points(TEXT("rifle_assault_west"));
+		const FCBGunPoints* RefGun = CBGunHold::Points(TEXT("rifle_assault_west"));
 		const FVector Sz = PreviewGun->GetStaticMesh() ? PreviewGun->GetStaticMesh()->GetBoundingBox().GetSize() : FVector::ZeroVector;
 		const bool bAlongX = Sz.X >= Sz.Y;
 		auto At = [&](const FVector2D& P, float Scale, bool bX) { return FTransform(LobbyGunAlign, LobbyGunGripShift * Scale, FVector(Scale)).TransformPosition(bX ? FVector(P.X, 0.0, P.Y) : FVector(0.0, P.X, P.Y)); };
-		const FVector RefG = At(Ref->Grip, 0.84f, bAlongX), RefH = At(Ref->Hold, 0.84f, bAlongX);
+		const FVector RefG = At(RefGun->Grip, 0.84f, bAlongX), RefH = At(RefGun->Hold, 0.84f, bAlongX);
 		const FVector Side = FVector(0.f, CBWeaponModels::CentreLineFor(*LobbyGrips.Key) * LobbyGunScale, 0.f);
-		const FVector G = At(Pt->Grip, LobbyGunScale, bAlongX) + Side, H = At(Pt->Hold, LobbyGunScale, bAlongX) + Side;
+		const FVector GripAt = At(Pt->Grip, LobbyGunScale, bAlongX) + Side, HoldAt = At(Pt->Hold, LobbyGunScale, bAlongX) + Side;
 		const FVector OffR = LobbyVec(CVarLobbyOffR, FVector(-14.f, 4.1f, -4.5f) - RefG);
 		const FVector OffL = LobbyVec(CVarLobbyOffL, FVector(8.f, -5.5f, 2.5f) - RefH);
-		R.Wrist = GunRoot.TransformPosition(G + OffR + (Pt->bStockWrist ? LobbyVec(CVarLobbyOffS, FVector(-2.f, 0.5f, 2.f)) : FVector::ZeroVector));
+		R.Wrist = GunRoot.TransformPosition(GripAt + OffR + (Pt->bStockWrist ? LobbyVec(CVarLobbyOffS, FVector(-2.f, 0.5f, 2.f)) : FVector::ZeroVector));
 		if (Pt->bFrontGrip)
 		{
 			// the left hand closes round the front grip like the right one round the pistol grip, mirrored
 			bFrontGrip = true;
-			L.Wrist = GunRoot.TransformPosition(H + FVector(OffR.X, -OffR.Y - 1.f, OffR.Z));
+			L.Wrist = GunRoot.TransformPosition(HoldAt + FVector(OffR.X, -OffR.Y - 1.f, OffR.Z));
 			L.Finger = GunRoot.TransformVectorNoScale(FVector(0.9f, 0.2f, 0.35f)).GetSafeNormal();
 			L.Thumb = GunRoot.TransformVectorNoScale(FVector(0.35f, 0.3f, 0.9f)).GetSafeNormal();
 		}
-		else L.Wrist = GunRoot.TransformPosition(H + OffL);
+		else L.Wrist = GunRoot.TransformPosition(HoldAt + OffL);
 	}
 	if (!LobbyGrips.bPistol && !bLobbyGunMelee && !bFrontGrip)
 	{
