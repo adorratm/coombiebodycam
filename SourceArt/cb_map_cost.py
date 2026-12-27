@@ -1,6 +1,7 @@
 """A33: what costs the frame time on a map: averages of the frame time while single features are switched off one after the other, zombies kept away
 (first and last row = everything on), then crawler speed. Saved/cb_map_cost.txt = level path -> Saved/cb_map_cost_out.txt"""
 import os
+import time
 import unreal
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -8,6 +9,8 @@ LEVEL = open(os.path.join(PROJECT, "Saved", "cb_map_cost.txt")).read().strip()
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 GS = unreal.GameplayStatics
+perf = unreal.get_default_object(unreal.load_class(None, "/Script/UnrealEd.EditorPerformanceSettings"))
+perf.set_editor_property("bThrottleCPUWhenNotForeground", False)  # in the background the editor would run at a few fps
 TESTS = [("all on", "", ""),
          ("lumen gi off", "r.Lumen.DiffuseIndirect.Allow 0", "r.Lumen.DiffuseIndirect.Allow 1"),
          ("lumen refl off", "r.Lumen.Reflections.Allow 0", "r.Lumen.Reflections.Allow 1"),
@@ -40,6 +43,7 @@ def cmd(w, c):
 
 def finish(m):
     unreal.unregister_slate_post_tick_callback(handle)
+    perf.set_editor_property("bThrottleCPUWhenNotForeground", True)
     if les.is_in_play_in_editor():
         les.editor_request_end_play()
     out(m)
@@ -49,6 +53,9 @@ def tick(dt):
     if S["busy"]:
         return
     S["busy"] = True
+    now = time.perf_counter()
+    dt = now - S.get("last", now)  # Slate's own delta is cut off at 125 ms
+    S["last"] = now
     try:
         S["t"] += dt
         w = ues.get_game_world()
