@@ -29,6 +29,8 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Animation/Skeleton.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #include "DrawDebugHelpers.h"
 
 static TAutoConsoleVariable<int32> CVarZombieFeetDebug(TEXT("cb.zombie.FeetDebug"), 0, TEXT("draw zombie feet / floor and log the grounding offset"));
@@ -84,7 +86,24 @@ static FAutoConsoleCommand GCBMergeBones(TEXT("cb.fix.Bones"), TEXT("cb.fix.Bone
 	{
 		USkeletalMesh* M = LoadObject<USkeletalMesh>(nullptr, *Path);
 		USkeleton* Sk = M ? M->GetSkeleton() : nullptr;
-		const bool bOk = Sk && Sk->MergeAllBonesToBoneTree(M);
+		bool bOk = Sk && Sk->MergeAllBonesToBoneTree(M);
+		if (Sk && !bOk)
+		{
+			// another bone order: a skeleton of its own that may play the clips of the old one
+			const FString Name = M->GetName() + TEXT("_OwnSkeleton");
+			UPackage* Pack = CreatePackage(*(FPackageName::GetLongPackagePath(M->GetOutermost()->GetName()) / Name));
+			USkeleton* Own = FindObject<USkeleton>(Pack, *Name);
+			if (!Own) Own = NewObject<USkeleton>(Pack, *Name, RF_Public | RF_Standalone);
+			bOk = Own->MergeAllBonesToBoneTree(M);
+			if (bOk)
+			{
+				Own->AddCompatibleSkeleton(Sk);
+				M->SetSkeleton(Own);
+				M->MarkPackageDirty();
+				Own->MarkPackageDirty();
+				Sk = Own;
+			}
+		}
 		if (bOk) Sk->MarkPackageDirty();
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE: bones of %s -> %s: %s"), *Path, *GetNameSafe(Sk), bOk ? TEXT("ok") : TEXT("FAILED"));
 	}
