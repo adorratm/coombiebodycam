@@ -200,6 +200,7 @@ static TAutoConsoleVariable<int32> CVarSoldier(TEXT("cb.soldier"), 1, TEXT("1 = 
 static TAutoConsoleVariable<int32> CVarMetaHead(TEXT("cb.op.Head"), 1, TEXT("1 = operators with a MetaHuman wear its head and hair, 0 = the soldier's own head"));
 
 static TAutoConsoleVariable<float> CVarChest(TEXT("cb.op.Chest"), 0.82f, TEXT("size of the MetaHuman's own shoulders and chest under the shirt"));
+static TAutoConsoleVariable<float> CVarSlim(TEXT("cb.op.Slim"), 1.f, TEXT("women in the soldier's clothes: 1 = narrower shoulders, arms and waist, 0 = the man's body as it is"));
 static TAutoConsoleVariable<float> CVarChestDrop(TEXT("cb.op.ChestDrop"), 1.5f, TEXT("cm the MetaHuman's own shoulders are lowered under the shirt"));
 static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
 
@@ -348,6 +349,7 @@ namespace CBSoldier
 			{ TEXT("sahin"),    { 0.75f, 0.68f, 0.5f },  { 0.85f, 0.8f, 0.68f },  { 0.8f, 0.75f, 0.62f } },
 			{ TEXT("valkyrie"), { 0.3f, 0.35f, 0.4f },   { 0.3f, 0.35f, 0.4f },   { 0.26f, 0.3f, 0.35f } },
 			{ TEXT("spark"),    { 0.5f, 0.3f, 0.15f },   { 0.4f, 0.3f, 0.2f },    { 0.34f, 0.29f, 0.22f } },
+			{ TEXT("cadi"),     { 0.16f, 0.09f, 0.2f },  { 0.13f, 0.12f, 0.15f }, { 0.17f, 0.14f, 0.19f } },
 			{ TEXT("kasap"),    { 0.42f, 0.08f, 0.07f }, { 0.22f, 0.22f, 0.25f }, { 0.28f, 0.22f, 0.18f } },
 		};
 		Shirt = Pants = Gear = FLinearColor(0.5f, 0.5f, 0.45f);
@@ -380,7 +382,32 @@ namespace CBSoldier
 		if (Id.Equals(TEXT("warden"), ESearchCase::IgnoreCase)) return FLinearColor(0.34f, 0.25f, 0.21f);
 		if (Id.Equals(TEXT("reis"), ESearchCase::IgnoreCase)) return FLinearColor(0.90f, 0.80f, 0.72f);
 		if (Id.Equals(TEXT("kasap"), ESearchCase::IgnoreCase)) return FLinearColor(0.96f, 0.86f, 0.80f);
+		if (Id.Equals(TEXT("spark"), ESearchCase::IgnoreCase)) return FLinearColor(0.62f, 0.48f, 0.40f);
+		if (Id.Equals(TEXT("sahin"), ESearchCase::IgnoreCase)) return FLinearColor(0.86f, 0.74f, 0.64f);
 		return FLinearColor::White;
+	}
+
+	static bool IsWoman(const FString& Id)
+	{
+		static const TCHAR* Ids[] = { TEXT("valkyrie"), TEXT("tox"), TEXT("ghost"), TEXT("spark"), TEXT("sahin"), TEXT("cadi") };
+		for (const TCHAR* W : Ids) if (Id.Equals(W, ESearchCase::IgnoreCase)) return true;
+		return false;
+	}
+
+	/** A34: there is no free woman's outfit on this skeleton: the man's body is made slimmer bone by bone (x runs along the bone, so lengths and hands stay) */
+	static FVector SlimScale(const FName Bone)
+	{
+		const FString B = Bone.ToString();
+		if (B.Contains(TEXT("thumb")) || B.Contains(TEXT("index")) || B.Contains(TEXT("middle")) || B.Contains(TEXT("ring")) || B.Contains(TEXT("pinky"))) return FVector(1.0, 0.86, 0.86);
+		if (B.StartsWith(TEXT("hand_"))) return FVector(0.96, 0.88, 0.88);
+		if (B.Contains(TEXT("lowerarm")) || B.Contains(TEXT("wrist"))) return FVector(1.0, 0.86, 0.86);
+		if (B.Contains(TEXT("upperarm"))) return FVector(1.0, 0.84, 0.84);
+		if (B.Contains(TEXT("clavicle"))) return FVector(0.9, 0.9, 0.9);
+		if (B.StartsWith(TEXT("spine_04")) || B.StartsWith(TEXT("spine_05"))) return FVector(1.0, 0.95, 0.90);
+		if (B.StartsWith(TEXT("spine_01")) || B.StartsWith(TEXT("spine_02")) || B.StartsWith(TEXT("spine_03"))) return FVector(1.0, 0.94, 0.87);
+		if (B.StartsWith(TEXT("neck"))) return FVector(1.0, 0.9, 0.9);
+		if (B.Contains(TEXT("calf")) || B.StartsWith(TEXT("foot"))) return FVector(1.0, 0.92, 0.92);
+		return FVector::OneVector; // hips and thighs stay: that is what makes the shape
 	}
 
 	static TMap<TWeakObjectPtr<const USkeletalMeshComponent>, FVector> GNudge;
@@ -552,6 +579,7 @@ namespace CBSoldier
 		static TWeakObjectPtr<USkeletalMesh> Meshes[2];
 		TWeakObjectPtr<USkeletalMesh> OMesh = Part == EPart::Arms ? nullptr : OwnBody(OperatorId);
 		if (OMesh.IsValid() && Part == EPart::Body) bWanted = true; // the women too, now that they have bodies
+		if (!bWanted && Part != EPart::Legs && IsWoman(OperatorId) && CVarOwnBody.GetValueOnGameThread() == 0 && HeadClass(OperatorId)) bWanted = true; // A34: with a MetaHuman head
 		UBlueprintGeneratedClass* HeadBP = Part == EPart::Body && !OMesh.IsValid() ? HeadClass(OperatorId) : nullptr;
 		TWeakObjectPtr<USkeletalMesh>& Common = Meshes[Part == EPart::Arms ? 1 : 0];
 		if (!OMesh.IsValid()) OMesh = Common;
@@ -685,6 +713,11 @@ namespace CBSoldier
 		if (Part == EPart::Arms)
 			if (const FVector* Nudge = GNudge.Find(Driver))
 				if (!Nudge->IsNearlyZero(0.05)) ReachLeft(OR, CS, Out->GetComponentTransform().InverseTransformVector(*Nudge));
+		if (IsWoman(OperatorId) && (Part == EPart::Arms || HeadBP) && CVarSlim.GetValueOnGameThread() > 0.f)
+		{
+			const double K = FMath::Clamp(CVarSlim.GetValueOnGameThread(), 0.f, 1.5f);
+			for (int32 i = 0; i < N; ++i) CS[i].SetScale3D(FMath::Lerp(FVector::OneVector, SlimScale(OR.GetBoneName(i)), K));
+		}
 		for (int32 i = 0; i < N; ++i)
 		{
 			const int32 Par = OR.GetParentIndex(i);
