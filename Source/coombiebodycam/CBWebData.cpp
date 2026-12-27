@@ -86,7 +86,7 @@ namespace CBWeb
 			{ TEXT("acid"), TEXT("Asit\u00E7i"), 210.0f, 2.900f, 8.0f, 1.150f, 7.50f, 8 },
 			{ TEXT("boss"), TEXT("Mutant"), 1200.0f, 1.550f, 18.0f, 2.200f, 2.40f, 40 },
 			{ TEXT("screamer"), TEXT("\u00C7\u0131\u011F\u0131rtkan"), 240.0f, 2.550f, 4.0f, 1.220f, 6.40f, 12 },
-			{ TEXT("crawler"), TEXT("S\u00FCr\u00FCngen"), 105.0f, 3.100f, 6.0f, 0.950f, 1.20f, 5 },
+			{ TEXT("crawler"), TEXT("S\u00FCr\u00FCngen"), 105.0f, 4.600f, 6.0f, 0.950f, 1.20f, 5 },
 			{ TEXT("bloater"), TEXT("\u015Ei\u015Fko"), 330.0f, 1.550f, 7.0f, 1.250f, 1.60f, 10 },
 			{ TEXT("stalker"), TEXT("G\u00F6lge"), 165.0f, 3.600f, 7.0f, 0.950f, 1.15f, 9 },
 			{ TEXT("burner"), TEXT("Kor"), 195.0f, 2.500f, 6.0f, 1.050f, 1.15f, 8 },
@@ -114,7 +114,7 @@ namespace CBWeb
 			{ TEXT("soldier"), TEXT("Asker"), 240.0f, 2.600f, 9.0f, 1.000f, 1.30f, 11 },
 			{ TEXT("darkener"), TEXT("Karart\u0131c\u0131"), 190.0f, 2.400f, 6.0f, 1.000f, 1.30f, 11 },
 			{ TEXT("giant"), TEXT("Dev"), 1500.0f, 1.400f, 22.0f, 1.900f, 2.60f, 45 },
-			{ TEXT("larva"), TEXT("Larva"), 45.0f, 4.400f, 3.0f, 0.850f, 1.00f, 2 },
+			{ TEXT("larva"), TEXT("Larva"), 45.0f, 5.600f, 3.0f, 0.850f, 1.00f, 2 },
 		};
 		return List;
 	}
