@@ -3122,7 +3122,7 @@ void ACBCharacter::UpdateBodycam(float Dt)
 				CutL = FVector(14.f, -22.f * Side, -10.f) * H; CutR = FRotator(-35.f, -55.f * Side, -25.f * Side) * H;
 				break;
 			}
-			WindR.Pitch -= 25.f; CutR.Pitch -= 40.f; // A35: the blade now rests pointing up, so the cut has further to come down
+			WindR.Pitch -= 25.f; CutR.Pitch -= MeleeStyle == 3 ? 10.f : 40.f; // A35: the blade now rests pointing up, so the cut has further to come down
 			auto Ease = [](float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); };
 			FVector SL; FRotator SR;
 			if (T < 0.28f) { const float A = Ease(T / 0.28f); SL = WindL * A; SR = WindR * A; }
@@ -3544,7 +3544,7 @@ void ACBCharacter::UpdateFPArms(float Dt)
 			if (Grips.bTwoHandMelee)
 			{
 				LGun = CBFistPose(Gun, Grips.Support, KitVec(CVarFistLF, FVector(0.6f, 0.3f, -0.75f)), KitVec(CVarFistLT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistL, FVector(8.f, 2.8f, -1.f)), true);
-				CurlL = KitVec(CVarCurlL, FVector(0.95f, 0.95f, 0.9f));
+				CurlL = KitVec(CVarCurlL, FVector(2.95f, 2.95f, 2.9f));
 			}
 		}
 	}

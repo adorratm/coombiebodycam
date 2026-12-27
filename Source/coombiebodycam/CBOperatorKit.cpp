@@ -720,6 +720,13 @@ namespace CBSoldier
 		const TArray<uint8>* Codes = Fists ? &FingerCodes(OMesh.Get()) : nullptr;
 		static TArray<FQuat> ClipRot; // rotations before the fingers are opened
 		ClipRot.SetNumUninitialized(N, EAllowShrinking::No);
+		if (Codes)
+			for (int32 i = 0; i < N; ++i)
+			{
+				const int32 Par = OR.GetParentIndex(i), d = Rig->Drv[i];
+				ClipRot[i] = d != INDEX_NONE ? (DP[d].GetRotation() * Rig->Pre[i]).GetNormalized()
+					: ((Par != INDEX_NONE ? ClipRot[Par] : FQuat::Identity) * Ref[i].GetRotation()).GetNormalized();
+			}
 		const TArray<FTransform>& Ref = OR.GetRefBonePose();
 		for (int32 i = 0; i < N; ++i)
 		{
@@ -743,13 +750,20 @@ namespace CBSoldier
 				const float Roll = FRotator::NormalizeAxis(FMath::RadiansToDegrees(Delta.GetTwistAngle(Axis))) * Rig->TwistPart[i];
 				T.SetRotation((PT.GetRotation() * FQuat(Axis, FMath::DegreesToRadians(Roll)) * Ref[i].GetRotation()).GetNormalized());
 			}
-			ClipRot[i] = T.GetRotation();
 			if (Codes && Par != INDEX_NONE && (*Codes)[i] != 0)
 			{
 				const int32 Code = (*Codes)[i] - 1;
-				const double Close = (Code >= 3 ? Fists->L : Fists->R)[Code % 3];
-				if (d == INDEX_NONE) ClipRot[i] = (ClipRot[Par] * Ref[i].GetRotation()).GetNormalized();
-				const FQuat Local = (ClipRot[Par].Inverse() * ClipRot[i]).GetNormalized();
+				double Close = (Code >= 3 ? Fists->L : Fists->R)[Code % 3];
+				FQuat Local = (ClipRot[Par].Inverse() * ClipRot[i]).GetNormalized();
+				if (Close >= 2.0)
+				{
+					// the clip's left hand lies flat under a handguard: it borrows the right hand's fist
+					Close -= 2.0;
+					const FString Me = OR.GetBoneName(i).ToString();
+					const int32 m = OR.FindBoneIndex(FName(*(Me.LeftChop(2) + TEXT("_r"))));
+					const int32 mp = m != INDEX_NONE ? OR.GetParentIndex(m) : INDEX_NONE;
+					if (mp != INDEX_NONE) Local = (Ref[i].GetRotation() * Ref[m].GetRotation().Inverse() * (ClipRot[mp].Inverse() * ClipRot[m])).GetNormalized();
+				}
 				T.SetRotation((PT.GetRotation() * FQuat::Slerp(Ref[i].GetRotation(), Local, FMath::Clamp(Close, 0.0, 1.3))).GetNormalized());
 				T.SetLocation(PT.TransformPosition(Ref[i].GetLocation()));
 			}
