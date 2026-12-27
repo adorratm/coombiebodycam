@@ -392,6 +392,10 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-24 | 28.4 | Adım sesleri: tek "çarpma" örneği yerine gerçek bot kayıtlarından 7 zemin × yürüme/koşma × 6 çeşit (`make_footsteps.py`, `cb_import_steps.py`); kendi adımların duvar arkası süzgecinden geçmiyor. Kulakla dinlenmesi gerekiyor. 🧪 | Claude |
 | 2026-12-27 | 30.1 | **Kendi zombilerimiz** (`SourceArt/ZombieGen`): 42 gövde (11 kalabalık, 31 özel tür); ork, şövalye, palyaço, elf gövdeleri kullanımdan kalktı. Kalabalık 16 gövdeden sırayla seçiliyor, kıyafet/ten rengi kişiye göre değişiyor; Sürüngen ve Larva bacaksız ve sürünüyor; her gövdede 4 kademe LOD. Blender önizlemesinde görüldü, oyunda henüz denenmedi. 🧪 | Claude |
 | 2026-12-27 | 30.5 | **12 operatöre 12 ayrı insan** (`ZombieGen/operators.py`, `opbuild.py`, `cb_import_ops.py`): yüz, ten, saç, sakal/bıyık, yapı, kıyafet; kadınlar da gerçekçi bedene geçti. Kod: `CBSoldier::OwnBody`. Blender'da görüldü, oyunda denenmedi. 🧪 | Claude |
+| 2026-12-27 | 33.4 | Köy: paketin `Cinematics_WP` parçası haritadan çıkarıldı (bozuk menü blueprint'lerini yüklüyordu → "Blueprint Asset Compilation Errors"). Dosya `Saved/removed_actors` içinde. Köy bundan sonra AÇILIP GÖRÜLMEDİ. 🧪 | Claude |
+| 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
+| 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
+| 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
 | 2026-12-27 | 32.3 | Sürünen zombi 3.1 → 4.0, larva 4.4 → 5.2 hız; sürünme animasyonu da hızlanıyor. 🧪 | Claude |
 | 2026-12-27 | 32.2 | Oyun içi eller: her silahın kabzası M4 kitinin eline getiriliyor, sol el IK ile ön kundağa / ön kabzaya gidiyor (`cb.kit.Fit`, `CBSoldier::NudgeLeftHand`). 20 silahla görüldü. 🧪 | Claude |
@@ -414,7 +418,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Karakterler (12-27):** Ironclad onaylandı. Breaker (Bruce) ve Warden (Isaiah) yapıldı, oyunda GÖRÜLMEDİ. Havoc (Orlando), Reis (Walter), Kasap (Jorge) kaldı: üçüncü yapımda editörün belleği doldu ve çöktü (32 GB) → `cb_mh_chain.py` artık boş belleği ölçüp duruyor; editörü yeniden açıp tekrar çalıştır. Lobideki son el ince ayarı (sol el +2 cm, dürbünlü/pompalı sağ el) ve sürünen zombi hızı da görülmedi. Sonra: kadınlar (MetaHuman kafa + kadın gövde kıyafeti gerekli), FPS (en kötü Karlı Orman 23), Köy'deki açık renkli zombi, Ironclad omuz ten parçası.
+**Sıradaki (12-27):** editör yeniden açılınca `Saved/cb_maps59.txt` hazır → `cb_maps59.py` ile 4 haritanın zombili FPS'i + Köy'ün açıldığı; sürünen zombi hızı ve Asker zombisinin hareketi; Köy'deki açık renkli zombi. Sonra kadınlar: 6 MetaHuman kafa + kadın gövde kıyafeti (Quantum yalnız erkek). Köy'ün FPS'i (gölge ~5 ms).
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
