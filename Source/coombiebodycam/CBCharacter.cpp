@@ -667,7 +667,14 @@ void ACBCharacter::GetViewHold(FVector& OutHipLoc, FRotator& OutHipRot, FVector&
 		OutHipRot = FRotator(18.f, 12.f, 22.f);
 		OutAdsLoc = FVector(28.f, 6.f, -9.f);
 		OutAdsRot = FRotator(10.f, 4.f, 12.f);
-		if (!Grips.bTwoHandMelee)
+		if (Grips.bTwoHandMelee)
+		{
+			OutHipLoc = FVector(38.f, 8.f, -20.f);
+			OutHipRot = FRotator(48.f, -10.f, 8.f);
+			OutAdsLoc = FVector(38.f, 5.f, -16.f);
+			OutAdsRot = FRotator(42.f, -10.f, 4.f);
+		}
+		else
 		{
 			// A35: blade up and forward, the fist low on the right: the forearm comes from below the picture and the blade is seen
 			OutHipLoc = FVector(38.f, 14.f, -20.f);
@@ -918,12 +925,20 @@ void ACBCharacter::ApplyWeaponMesh()
 			const FBox B = RM->GetBoundingBox();
 			const float S = 1.05f;
 			Grips = CBGunHold::Make(nullptr, Weapon, 1.f, Prop);
+			// A35: which way the edge looks, where the two hands are. The roll used to be applied before the pitch, so every
+			// prop with a roll lay sideways across the picture instead of pointing forward.
+			float EdgeYaw = -90.f; // edge (mesh +Y) down
+			Grips.bTwoHandMelee = false;
+			if (V.Contains(TEXT("katana"))) { Grips.bTwoHandMelee = true; Grips.GripFromEnd = 19.f; Grips.Support = FVector(-12.f, 0.f, 0.f); EdgeYaw = 180.f; }
+			else if (V.Contains(TEXT("bat"))) { Grips.bTwoHandMelee = true; Grips.GripFromEnd = 20.f; Grips.Support = FVector(-11.f, 0.f, 0.f); }
+			else if (V.Contains(TEXT("balyoz")) || V.Contains(TEXT("sledge"))) { Grips.bTwoHandMelee = true; Grips.GripFromEnd = 44.f; Grips.Support = FVector(-28.f, 0.f, 0.f); EdgeYaw = 0.f; }
+			else if (FString(Prop).Equals(TEXT("wooden_axe"))) { Grips.bTwoHandMelee = true; Grips.GripFromEnd = 27.f; Grips.Support = FVector(-17.f, 0.f, 0.f); }
+			else Grips.GripFromEnd = 9.f;
 			const float GripFromEnd = Grips.GripFromEnd;
-			const float Roll = Grips.MeleeRoll != 0.f || Prop ? Grips.MeleeRoll : MeleeRoll;
 			WeaponMesh->SetStaticMesh(RM);
 			WeaponMesh->EmptyOverrideMaterials();
 			WeaponMesh->SetRelativeScale3D(FVector(S));
-			WeaponMesh->SetRelativeRotation(FRotator(-90.f, 0.f, Roll));
+			WeaponMesh->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f).Quaternion() * FRotator(0.f, EdgeYaw, 0.f).Quaternion());
 			WeaponMesh->SetRelativeLocation(FVector(-(B.Min.Z + GripFromEnd) * S, 0.f, 0.f));
 			AdsSightHeight = 0.f;
 			bHasMagPart = false;
@@ -3511,15 +3526,20 @@ void ACBCharacter::UpdateFPArms(float Dt)
 		if (Grips.bPistol && CBPistolGrip(Grips.Key, GripAt))
 		{
 			const FVector At = CBKitPoint(WeaponMesh, GripAt, *Grips.Key);
-			R = CBFistPose(Gun, At, KitVec(CVarFistRF, FVector(0.95f, -0.25f, -0.2f)), KitVec(CVarFistRT, FVector(0.22f, 0.f, 1.f)), KitVec(CVarFistR, FVector(7.3f, 3.f, 0.f)), false);
+			R = CBFistPose(Gun, At, KitVec(CVarFistRF, FVector(0.8f, -0.55f, -0.2f)), KitVec(CVarFistRT, FVector(0.22f, 0.f, 1.f)), KitVec(CVarFistR, FVector(5.5f, 2.4f, 0.f)), false);
 			LGun = CBFistPose(Gun, At, KitVec(CVarFistLF, FVector(0.85f, 0.45f, -0.3f)), KitVec(CVarFistLT, FVector(0.3f, 0.f, 0.95f)), KitVec(CVarFistL, FVector(6.f, 4.6f, 1.f)), true);
-			CurlR = KitVec(CVarCurlR, FVector(0.5f, 0.75f, 0.8f));
+			CurlR = KitVec(CVarCurlR, FVector(0.5f, 0.95f, 0.8f));
 			CurlL = KitVec(CVarCurlL, FVector(0.6f, 0.6f, 0.5f));
 		}
-		else if (Grips.bMelee && !Grips.bTwoHandMelee)
+		else if (Grips.bMelee)
 		{
-			R = CBFistPose(Gun, Grips.Grip, KitVec(CVarFistRF, FVector(0.3f, -0.35f, 0.88f)), KitVec(CVarFistRT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistR, FVector(8.5f, 3.f, -1.f)), false);
-			CurlR = KitVec(CVarCurlR, FVector(0.8f, 0.8f, 0.8f));
+			R = CBFistPose(Gun, Grips.Grip, KitVec(CVarFistRF, FVector(0.05f, -0.4f, 0.9f)), KitVec(CVarFistRT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistR, FVector(8.f, 2.8f, -1.f)), false);
+			CurlR = KitVec(CVarCurlR, FVector(0.95f, 0.95f, 0.9f));
+			if (Grips.bTwoHandMelee)
+			{
+				LGun = CBFistPose(Gun, Grips.Support, KitVec(CVarFistLF, FVector(0.05f, 0.4f, 0.9f)), KitVec(CVarFistLT, FVector(1.f, 0.f, 0.f)), KitVec(CVarFistL, FVector(8.f, 2.8f, -1.f)), true);
+				CurlL = KitVec(CVarCurlL, FVector(0.95f, 0.95f, 0.9f));
+			}
 		}
 	}
 	FCBHandPose L = LGun;
