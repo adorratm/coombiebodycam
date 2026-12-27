@@ -34,6 +34,7 @@ def finish(msg):
     if ues.get_game_world():
         cmd(ues.get_game_world(), 'cb.lobby.Op ""')
         cmd(ues.get_game_world(), 'cb.lobby.Gun ""')
+        cmd(ues.get_game_world(), 'cb.lobby.Turn 999')
     unreal.unregister_slate_post_tick_callback(handle)
     if PROP:
         perf.set_editor_property(PROP, old_throttle)
@@ -59,16 +60,21 @@ def tick(dt):
             r = ROWS[S["i"]]
             cmd(w, "cb.lobby.Op " + r[0])
             cmd(w, "cb.lobby.Gun " + r[1])
+            cmd(w, "cb.lobby.Turn 0")
             for c in (r[2].split(";") if len(r) > 2 else []):
                 cmd(w, c)
             S["phase"], S["mark"], S["n"] = 2, S["t"], 0
-        elif S["phase"] == 2 and w and el > 9 + 3 * S["n"]:
-            cmd(w, "HighResShot 1920x1080")
+        elif S["phase"] == 2 and w and el > 8 + 2.5 * S["n"]:
+            cmd(w, "HighResShot 2560x1440")
             out("%s shot %d" % (" ".join(ROWS[S["i"]][:2]), S["n"]))
             S["n"] += 1
-            if S["n"] >= 2:
+            S["turn"] = S["t"] + 0.7
+            if S["n"] >= 3:
                 S["i"] += 1
                 S["phase"], S["mark"] = (3 if S["i"] >= len(ROWS) else 1), S["t"] - (0 if S["i"] >= len(ROWS) else 12)
+        elif S["phase"] == 2 and w and S.get("turn") and S["t"] > S["turn"]:
+            S["turn"] = None
+            cmd(w, "cb.lobby.Turn %d" % (0, 50, -50)[S["n"] % 3])
         elif S["phase"] == 3 and el > 3:
             finish("DONE")
     except Exception as ex:  # noqa

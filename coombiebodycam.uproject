@@ -45,6 +45,14 @@
 			"Enabled": true
 		},
 		{
+			"Name": "HairStrands",
+			"Enabled": true
+		},
+		{
+			"Name": "MetaHumanSDK",
+			"Enabled": true
+		},
+		{
 			"Name": "MetaHumanCharacter",
 			"Enabled": true,
 			"TargetAllowList": [

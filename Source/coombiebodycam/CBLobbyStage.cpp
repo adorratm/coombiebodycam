@@ -980,6 +980,7 @@ void ACBLobbyStage::PlayGesture(const TCHAR* ClipId)
 
 // A31: look at any operator / gun without clicking (tests): cb.lobby.Op ironclad, cb.lobby.Gun rifle
 static TAutoConsoleVariable<FString> CVarLobbyOp(TEXT("cb.lobby.Op"), TEXT(""), TEXT("operator id shown in the lobby, empty = the chosen one"));
+static TAutoConsoleVariable<float> CVarLobbyTurn(TEXT("cb.lobby.Turn"), 999.f, TEXT("fixed turntable yaw for pictures, 999 = turns by itself"));
 static TAutoConsoleVariable<FString> CVarLobbyGun(TEXT("cb.lobby.Gun"), TEXT(""), TEXT("weapon variant shown in the lobby together with cb.lobby.Op"));
 
 void ACBLobbyStage::Tick(float DeltaSeconds)
@@ -1104,6 +1105,7 @@ void ACBLobbyStage::Tick(float DeltaSeconds)
 	if (Camera) Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, ZoomFov, Dt, 8.f));
 	// armed stance: turn the operator three-quarters so the rifle reads in profile instead of pointing into the lens
 	LobbyStanceYaw = FMath::FInterpTo(LobbyStanceYaw, bLyraHold ? CVarLobbyYaw.GetValueOnGameThread() : CVarLobbyViewYaw.GetValueOnGameThread(), Dt, 4.f);
+	if (CVarLobbyTurn.GetValueOnGameThread() < 900.f) Yaw = CVarLobbyTurn.GetValueOnGameThread();
 	if (Turntable) Turntable->SetRelativeRotation(FRotator(0.f, Yaw + LobbyStanceYaw, 0.f));
 }
 
