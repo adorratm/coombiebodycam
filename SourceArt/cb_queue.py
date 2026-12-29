@@ -10,7 +10,6 @@ import unreal
 QP = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 QS = os.path.join(QP, "Saved")
 QJ = json.load(open(os.path.join(QS, "cb_queue.json"), encoding="utf-8"))
-QL = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 Q = {"i": 0, "state": "wait", "t": time.time(), "ready": time.time() + 45, "log": []}
 
 
@@ -32,7 +31,7 @@ def qtick(dt):
         job = QJ[Q["i"]]
         rep = os.path.join(QS, job["out"])
         if Q["state"] == "wait":
-            if QL.is_in_play_in_editor():
+            if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():
                 return
             for k, v in job.get("files", {}).items():
                 open(os.path.join(QS, k), "w", encoding="utf-8").write(v)
