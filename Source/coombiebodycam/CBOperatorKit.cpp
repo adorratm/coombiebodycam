@@ -511,8 +511,8 @@ namespace CBSoldier
 		const int32 N = R.GetNum();
 		if (Pose->BoneSpaceTransforms.Num() != N) return;
 		const float Squeeze = CVarChest.GetValueOnGameThread(), Drop = CVarChestDrop.GetValueOnGameThread();
-		static TMap<const USkinnedAsset*, TArray<int32>> Links; // body bone, or -1; +100000 = a chest bone
-		TArray<int32>& Map = Links.FindOrAdd(Pose->GetSkinnedAsset());
+		static TMap<const USkinnedAsset*, TArray<int32>> FaceLinks; // body bone, or -1; +100000 = a chest bone
+		TArray<int32>& Map = FaceLinks.FindOrAdd(Pose->GetSkinnedAsset());
 		if (Map.Num() != N)
 		{
 			Map.SetNum(N);
