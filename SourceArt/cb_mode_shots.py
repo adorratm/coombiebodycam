@@ -85,7 +85,7 @@ def tick(dt):
                     S["i"] += 1
                     S["phase"], S["mark"] = 1, S["t"]
                     if S["i"] >= len(MODES):
-                        finish("done")
+                        finish("DONE")
     except Exception as ex:  # noqa
         finish("FAILED %s" % ex)
     S["busy"] = False

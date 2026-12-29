@@ -83,7 +83,7 @@ def tick(dt):
                 elif el > wait + 9:
                     S["i"] += 1
                     if S["i"] >= len(JOBS):
-                        finish("done")
+                        finish("DONE")
                     else:
                         S["phase"], S["mark"] = 2, S["t"] - 17
     except Exception as ex:  # noqa
