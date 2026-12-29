@@ -112,7 +112,7 @@ rough = 0.30 + 0.70 * amp
 D += rough * (big * (0.75 + 0.75 * amp) + np.abs(mid) * 0.55 - 0.2) + fine * 0.10 + (lay - 0.4) * (0.14 + 0.24 * amp)
 del big
 for px, py, r in PILLARS:                                        # rock left standing, wider at foot and roof
-    d = np.hypot(X - px, Y - py) - r * (1 + 0.10 * (Z - 3.0) ** 2 / 4) - mid * 0.75 - fine * 0.12 - (lay - 0.4) * 0.22
+    d = np.hypot(X - px, Y - py) - r * (1 + 0.10 * (Z - 3.0) ** 2 / 4) - mid * 0.42 - fine * 0.16 - (lay - 0.4) * 0.22
     D = np.maximum(D, -d.astype(np.float32))
 del mid, lay
 fl = lattice((3.1, 3.1, 50), 4, (shape[0], shape[1], 1)) * 0.07 + lattice((1.1, 1.1, 50), 5, (shape[0], shape[1], 1)) * 0.03
@@ -320,8 +320,7 @@ for n, (cx, cy, a, b, h) in ROOMS.items():
         q, r = R(0, 2 * math.pi), math.sqrt(R(0, 0.85))
         x, y = cx + a * r * math.cos(q), cy + b * r * math.sin(q)
         if free(x, y) > 0.3:
-            m = random.choice(["Des_Pak_Patch_Ground_Rocky_06", "Des_Pak_Patch_Ground_Rocky_06", "Coa_Har_Patch_Ground_Coarse_01"])
-            put(m, x * 100, y * 100, ground(x, y) + R(-3, 1), R(0, 360), R(-1, 1), R(-1, 1), (R(1.0, 1.6), R(1.0, 1.6), R(0.7, 1.1)))
+            put("Des_Pak_Patch_Ground_Rocky_06", x * 100, y * 100, ground(x, y) + R(-3, 1), R(0, 360), R(-1, 1), R(-1, 1), (R(1.0, 1.6), R(1.0, 1.6), R(0.7, 1.1)))
     done = 0
     for _ in range(900):                                         # fallen rock at the foot of the walls and pillars
         q, r = R(0, 2 * math.pi), R(0.2, 1.05)
@@ -352,7 +351,7 @@ for n, (cx, cy, a, b, h) in ROOMS.items():
             dl = max(0.1, math.hypot(dx, dy))
             ly = math.degrees(math.atan2(dy, dx))
             put("Ind_War_Light_Bulkhead_Metal_Caged_01", x * 100 + dx / dl * 22, y * 100 + dy / dl * 22, 268, ly - 90, 0, 0)
-            lamp(x + dx / dl * 0.6, y + dy / dl * 0.6, 262, "room", 10.6, 2300)
+            lamp(x + dx / dl * 1.0, y + dy / dl * 1.0, 262, "room", 10.6, 2300)
         elif i == 1:
             put("Ind_Min_Cart_Metal_Old_02", x * 100, y * 100, 8, yaw)
             put("Ind_Min_Cart_Wheel_Metal_Old_01", x * 100 + 150, y * 100 + 40, 10, yaw + 40)
