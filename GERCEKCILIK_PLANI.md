@@ -399,6 +399,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
 | 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
+| 2026-12-29 | 36.1 | Güneş her karede döndüğü için açık haritalarda bütün gölgeler her karede baştan çiziliyordu → güneş 0,5 derecelik adımlarla ilerliyor (`cb.sky.SunStep`). Kod yazıldı, DERLENMEDİ, ölçülmedi. Editör açılınca `cb_queue.py` kendiliğinden ölçer (`Saved/cb_queue.txt`, `cb_cost_*.txt`) ve Eski Maden paketini okur (`cb_mine.json`). 🔄 | Claude |
 | 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
 | 2026-12-27 | 32.3 | Sürünen zombi 3.1 → 4.0, larva 4.4 → 5.2 hız; sürünme animasyonu da hızlanıyor. 🧪 | Claude |
 | 2026-12-27 | 32.2 | Oyun içi eller: her silahın kabzası M4 kitinin eline getiriliyor, sol el IK ile ön kundağa / ön kabzaya gidiyor (`cb.kit.Fit`, `CBSoldier::NudgeLeftHand`). 20 silahla görüldü. 🧪 | Claude |
