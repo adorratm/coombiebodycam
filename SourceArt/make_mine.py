@@ -106,13 +106,13 @@ for a, b, kind in WAYS:
     D = smin(D, ((q - 1) * hw).astype(np.float32), 0.7)
 # rock surface: big lumps, layers that dip to one side, broken edges
 big, mid, fine = lattice((5.5, 5.5, 4.0), 1, shape), lattice((1.9, 1.9, 1.5), 2, shape), lattice((0.75, 0.75, 0.6), 3, shape)
-lay = Z * 1.15 + 0.22 * X + 0.13 * Y + big * 0.8
-lay = np.abs((lay % 1.0) - 0.5) * 2                              # 0..1..0 over 0.9 m: ledges
+lay = Z * 0.95 + 0.24 * X + 0.15 * Y + big * 1.7 + mid * 0.55
+lay = (lay % 1.0) ** 1.8 * np.clip(0.5 + big, 0, 1)              # uneven ledges, in places none
 rough = 0.30 + 0.70 * amp
-D += rough * (big * (0.75 + 0.75 * amp) + np.abs(mid) * 0.55 - 0.2) + fine * 0.10 + (lay - 0.5) * (0.12 + 0.22 * amp)
+D += rough * (big * (0.75 + 0.75 * amp) + np.abs(mid) * 0.55 - 0.2) + fine * 0.10 + (lay - 0.4) * (0.14 + 0.24 * amp)
 del big
 for px, py, r in PILLARS:                                        # rock left standing, wider at foot and roof
-    d = np.hypot(X - px, Y - py) - r * (1 + 0.10 * (Z - 3.0) ** 2 / 4) - mid * 0.35 - (lay - 0.5) * 0.25
+    d = np.hypot(X - px, Y - py) - r * (1 + 0.10 * (Z - 3.0) ** 2 / 4) - mid * 0.75 - fine * 0.12 - (lay - 0.4) * 0.22
     D = np.maximum(D, -d.astype(np.float32))
 del mid, lay
 fl = lattice((3.1, 3.1, 50), 4, (shape[0], shape[1], 1)) * 0.07 + lattice((1.1, 1.1, 50), 5, (shape[0], shape[1], 1)) * 0.03
@@ -310,7 +310,8 @@ for a, b, kind in WAYS:
         put("Des_Pak_Patch_Ground_Rocky_06", x * 100, y * 100, ground(x, y) + R(-2, 1), R(0, 360), R(-1, 1), R(-1, 1), (R(0.9, 1.3), R(0.9, 1.3), R(0.7, 1.0)))
         if random.random() < 0.25:
             x, y = at(t, R(-half, half))
-            put(random.choice(["Ind_Min_Beam_Round_Wood_Worn_01", "Ind_Min_Beam_Square_Wood_Worn_04", "Ind_Min_Equipment_Hydraulic_Metal_Old_02"]), x * 100, y * 100, ground(x, y) + 5, yaw + R(-25, 25), 0, 0)
+            m = random.choice(["Ind_Min_Beam_Round_Wood_Worn_01", "Ind_Min_Beam_Square_Wood_Worn_04", "Ind_Min_Equipment_Hydraulic_Metal_Old_02"])
+            put(m, x * 100, y * 100, ground(x, y) + (12 if "Hydraulic" in m else 5), yaw + R(-25, 25), -89 if "Hydraulic" in m else 0, 0)
         t += 2.1
 
 for n, (cx, cy, a, b, h) in ROOMS.items():
@@ -351,7 +352,7 @@ for n, (cx, cy, a, b, h) in ROOMS.items():
             dl = max(0.1, math.hypot(dx, dy))
             ly = math.degrees(math.atan2(dy, dx))
             put("Ind_War_Light_Bulkhead_Metal_Caged_01", x * 100 + dx / dl * 22, y * 100 + dy / dl * 22, 268, ly - 90, 0, 0)
-            lamp(x + dx / dl * 0.6, y + dy / dl * 0.6, 262, "room", 9.0, 1500)
+            lamp(x + dx / dl * 0.6, y + dy / dl * 0.6, 262, "room", 10.6, 2300)
         elif i == 1:
             put("Ind_Min_Cart_Metal_Old_02", x * 100, y * 100, 8, yaw)
             put("Ind_Min_Cart_Wheel_Metal_Old_01", x * 100 + 150, y * 100 + 40, 10, yaw + 40)
@@ -364,7 +365,19 @@ for n, (cx, cy, a, b, h) in ROOMS.items():
             put("Ind_Con_Gear_HardHat_Plastic_Yellow_01", x * 100 + 95, y * 100, 6, R(0, 360))
             put("Ind_Min_Tool_Shovel_Old_01", x * 100 - 95, y * 100, 10, R(0, 360))
 ZOFF = 0.0
-SHAFTS = [[0, 0, 830], [4300, 2500, 680], [-4200, -2200, 730]]
+
+
+def roof(x, y):
+    i, j = int((x - X0) / STEP), int((y - Y0) / STEP)
+    k = np.nonzero(D[i, j] < 0)[0]
+    return (Z0 + k.max() * STEP) * 100 if len(k) else 0
+
+
+SHAFTS = [[x * 100, y * 100, roof(x, y) - 25] for x, y in ((-1.5, -2.5), (41, 24), (-41, -20), (-38, 24))]
+for n, (cx, cy, a, b, h) in ROOMS.items():                       # weak light without a source of its own, so that the walls can be made out
+    for sg in (-1, 1):
+        x, y = cx + sg * a * 0.42, cy - sg * b * 0.2
+        LIGHTS.append([x * 100, y * 100, roof(x, y) * 0.62, "fill", 9.2, 2000, False])
 json.dump({"tiles": tiles, "scatter": S, "lights": LIGHTS, "shafts": SHAFTS, "start": [0, -600, 110], "rooms": {k: [q * 100 for q in r] for k, r in ROOMS.items()},
            "floor": [[x * 100, y * 100, ground(x, y)] for x, y in [(ROOMS[n][0] + dx, ROOMS[n][1] + dy) for n in ROOMS for dx, dy in ((2, 1), (-2, 2), (1, -3))] if free(x, y) > 0.5]}, open(os.path.join(OUT, "scatter.json"), "w"))
 print("\n".join(report))

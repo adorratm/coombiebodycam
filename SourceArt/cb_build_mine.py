@@ -58,6 +58,22 @@ def air():
     return pp, fog, sky
 
 
+def dressed():
+    """the sample gives many pieces another material than the piece's own (the ground patches are near white by themselves)"""
+    les.load_level("/Game/Scene_OldMine/Maps/Industrial_OldMine")
+    res = {}
+    for a in eas.get_all_level_actors():
+        if isinstance(a, unreal.StaticMeshActor) and a.static_mesh_component.static_mesh and a.get_actor_location().x > 9900:
+            c = a.static_mesh_component
+            ms = [c.get_material(i) for i in range(c.get_num_materials())]
+            own = [c.static_mesh.get_material(i) for i in range(len(ms))]
+            k = c.static_mesh.get_name()
+            res.setdefault(k, []).append(ms)
+            if ms != own:
+                w("%s wears %s, not %s" % (k, [m.get_name() for m in ms if m], [m.get_name() for m in own if m]))
+    return {k: max(v, key=v.count) for k, v in res.items()}
+
+
 def solid(m):
     m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     EAL.save_loaded_asset(m, False)
@@ -96,7 +112,7 @@ def tiles(names):
 HOLD = {}
 
 
-def ism(folder, mesh, ts, block):
+def ism(folder, mesh, ts, block, mats=None):
     if folder not in HOLD:
         a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(0, 0, 0), R(0, 0, 0))
         a.set_actor_label("Mine_" + folder)
@@ -107,6 +123,9 @@ def ism(folder, mesh, ts, block):
     c = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(sds.k2_find_subobject_data_from_handle(h))
     c.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
     c.set_editor_property("static_mesh", mesh)
+    for i, mt in enumerate(mats or []):
+        if mt:
+            c.set_material(i, mt)
     c.set_collision_profile_name("BlockAll" if block else "NoCollision")
     c.add_instances(ts, False, True, False)
 
@@ -116,6 +135,7 @@ BLOCK = ("Tunnel_Wall", "Cart_Metal", "Cart_Log", "His_Med_Beam")
 
 def build():
     J = json.load(open(os.path.join(F, "scatter.json")))
+    wear = dressed()
     pp, fog, sky = air()
     if pp is None:
         raise RuntimeError("no exposure found in L_Derelict")
@@ -141,20 +161,20 @@ def build():
         block = any(q in k for q in BLOCK)
         if block:
             solid(m)
-        ism("Wood" if "Beam" in k or "Tunnel" in k or "Board" in k else ("Stone" if "Rock" in k or "Ground" in k else "Things"), m, [T(V(x, y, z), R(ro, pi, ya), V(a, b, c)) for x, y, z, pi, ya, ro, a, b, c in rows], block)
+        ism("Wood" if "Beam" in k or "Tunnel" in k or "Board" in k else ("Stone" if "Rock" in k or "Ground" in k else "Things"), m, [T(V(x, y, z), R(ro, pi, ya), V(a, b, c)) for x, y, z, pi, ya, ro, a, b, c in rows], block, wear.get("SM_" + k))
         nm += len(rows)
     w("%d pieces" % nm)
-    COL = {"arch": (1.0, 0.66, 0.36), "box": (1.0, 0.70, 0.42), "rock": (1.0, 0.80, 0.58), "room": (1.0, 0.72, 0.45)}
+    COL = {"arch": (1.0, 0.66, 0.36), "box": (1.0, 0.70, 0.42), "rock": (1.0, 0.80, 0.58), "room": (1.0, 0.72, 0.45), "fill": (0.80, 0.86, 1.0)}
     for i, (x, y, z, kind, ev, rad, sh) in enumerate(J["lights"]):
         a = eas.spawn_actor_from_class(unreal.PointLight, V(x, y, z), R(0, 0, 0))
         a.set_actor_label("Lamp_%s_%d" % (kind, i))
         a.set_folder_path("Lights")
         c = a.get_component_by_class(unreal.PointLightComponent)
         c.set_editor_property("mobility", MOV)
-        put(c, {"intensity_units": unreal.LightUnits.EV, "intensity": ev, "attenuation_radius": float(rad), "source_radius": 6.0, "cast_shadows": sh, "volumetric_scattering_intensity": 1.6, "max_draw_distance": 5200.0, "max_distance_fade_range": 1000.0})
+        put(c, {"intensity_units": unreal.LightUnits.EV, "intensity": ev, "attenuation_radius": float(rad), "source_radius": 6.0 if kind != "fill" else 60.0, "specular_scale": 1.0 if kind != "fill" else 0.0, "cast_shadows": sh, "volumetric_scattering_intensity": 1.6 if kind != "fill" else 0.4, "max_draw_distance": 5200.0, "max_distance_fade_range": 1000.0})
         c.set_light_color(unreal.LinearColor(*COL[kind], 1.0))
     for i, (x, y, z) in enumerate(J["shafts"]):                      # pale daylight through a hole in the roof
-        a = eas.spawn_actor_from_class(unreal.SpotLight, V(x + 60, y - 40, z - 40), R(0, -86, 20))
+        a = eas.spawn_actor_from_class(unreal.SpotLight, V(x, y, z), R(0, -86, 20))
         a.set_actor_label("Shaft_%d" % i)
         a.set_folder_path("Lights")
         c = a.get_component_by_class(unreal.SpotLightComponent)
