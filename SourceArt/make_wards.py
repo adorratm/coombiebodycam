@@ -109,7 +109,7 @@ class Map:
                 continue
             if z0 > 45 and "Light_Ceiling" in n or "Lightbulbs" in n:
                 continue                                         # lamps are placed by the plan
-            if "Rock_Set" in n and R.random() < 0.6:
+            if "Rock_Set" in n and R.random() < 0.6 or ("Pile_Concrete" in n or "Rubble_Pile" in n) and R.random() < 0.6:
                 continue
             if any(k in n for k in ("Debris", "Plank", "Chair", "Rubble", "Tile_0", "Rock_Set", "Cardboard", "Beam", "Pallet")) and R.random() < drop:
                 continue
@@ -153,7 +153,7 @@ class Map:
             if ("Light_Ceiling" in n or "Lightbulbs" in n) and abs(c[0] - 7650) < 150 and abs(c[1] + 1027) < 120:
                 self.give(m, mats, turned(t, (7650, -1027), (x, y), yaw), sh, False)
         if on:
-            self.lights.append(["RectLightComponent", [x, y, 318, -88, yaw - 90, 0, 1, 1, 1], {"intensity": ev, "attenuation_radius": 980.0, "source_width": 16.0, "source_height": 160.0, "barn_door_angle": 60.0, "barn_door_length": 12.0, "cast_shadows": True}, col])
+            self.lights.append(["RectLightComponent", [x, y, 318, -88, yaw - 90, 0, 1, 1, 1], {"intensity": ev, "attenuation_radius": 1350.0, "source_width": 16.0, "source_height": 160.0, "barn_door_angle": 60.0, "barn_door_length": 12.0, "cast_shadows": True}, col])
 
     def save(self, start, yaw, like="/Game/CB/Maps/L_Derelict"):
         meshes = [[k[0], list(k[1]) if k[1] else None, k[2], k[3], v] for k, v in self.groups.items()]
@@ -218,6 +218,7 @@ def shell(M, doors, singles, windows, lampcol, lampev, bare=0.45):
                 if key in windows and out:
                     w, _ = WINDOWS[windows[key]]
                     M.dress(w, (x, y), yaw if a else yaw + 180, pa if a else pb, False)
+                    M.free.append((x, y, yaw if a else yaw + 180, a or b, False))
                 else:
                     M.give(WALL, [pa, pb], [x, y, 0, 0, yaw, 0, 1, 1, 1])
                     for q, p, v in ((a, pa, yaw), (b, pb, yaw + 180)):
@@ -328,6 +329,8 @@ for j in range(M.ny):
     for i in range(M.nx):
         cells[M.room(i, j)].append(((i + 0.5) * G, (j + 0.5) * G))
 for r in "ABEFKMNPL":
+    x, y = R.choice(cells[r])
+    M.prop("old_bed_frame", x + R.uniform(-90, 90), y + R.uniform(-90, 90), 2, R.uniform(0, 360))
     for _ in range(2):
         x, y = R.choice(cells[r])
         M.prop("wheelchair_01", x + R.uniform(-150, 150), y + R.uniform(-150, 150), 2 if R.random() < 0.7 else 40, R.uniform(0, 360), 0, 0 if R.random() < 0.7 else 90)
@@ -355,10 +358,10 @@ for r, n in (("c", 5), ("d", 4), ("v", 2)):
     for _ in range(n):
         x, y = R.choice(cells[r])
         M.prop(R.choice(["old_bed_frame", "wheelchair_01", "metal_trash_can", "WetFloorSign_01", "trashbag"]) if R.random() < 0.8 else "utility_box_01", x + R.uniform(-60, 60), y + R.choice([-130, 130]), 2, R.choice([0, 90]) + R.uniform(-20, 20))
-for i, j, on in [(1, 1, 1), (4, 1, 1), (6, 1, 0), (7, 1, 1), (9, 1, 1), (12, 1, 1), (14, 1, 0), (1, 3.5, 1), (4, 3.5, 1), (7, 3.5, 1), (10, 3.5, 1), (13, 3.5, 1), (1, 6, 1), (4, 6, 1), (7, 6, 1), (9.4, 6, 1), (11, 6, 1), (13, 6, 1),
+for i, j, on in [(1, 1, 1), (4, 1, 1), (6, 1, 0), (7, 1, 1), (9, 1, 1), (12, 1, 1), (14, 1, 0), (1, 3.5, 1), (4, 3.5, 1), (7, 3.5, 1), (10, 3.5, 1), (13, 3.5, 1), (1, 6, 1), (3.6, 5.4, 1), (3.6, 6.8, 1), (6, 6, 1), (8, 5.4, 1), (8, 6.8, 1), (9.6, 6, 1), (11, 6, 1), (13, 6, 1),
                  (1.5, 8, 1), (5, 8, 1), (8, 8, 0), (9.6, 8, 1), (13, 8, 1), (1, 10, 1), (3, 10, 0), (5, 10, 1), (8, 10, 1), (10.5, 10, 1), (13, 10, 1)]:
     r = M.room(int(i), int(j))
-    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if r in "vw" else 0, 8.6 + R.uniform(-0.6, 0.3), COLD if r in "cdvwGIJO" else WARM, bool(on))
+    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if r in "vw" else 0, 9.3 + R.uniform(-0.6, 0.3), COLD if r in "cdvwGIJO" else WARM, bool(on))
 for i, j in ((7.5, 0.4), (14.6, 8.5), (0.3, 8.5)):
     M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.4, "attenuation_radius": 700.0, "cast_shadows": True}, RED])
 for i, j in ((4.5, 6), (7.5, 6), (9.7, 6)):
@@ -462,7 +465,7 @@ for i, j, on in [(1, 0, 1), (4, 0, 1), (7, 0, 0), (9, 0, 1), (13, 0, 1), (0, 3, 
     if not r:
         continue
     ver = r == "a" and (M.room(int(i), int(j) - 1) == "a" and M.room(int(i), int(j) + 1) == "a")
-    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if ver else 0, (8.9 if r == "H" else 8.5) + R.uniform(-0.5, 0.3), AMB if r in "GJ" else ICE, bool(on))
+    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if ver else 0, (9.8 if r == "H" else 9.1) + R.uniform(-0.5, 0.3), AMB if r in "GJ" else ICE, bool(on))
 for i, j in ((8.5, 5.2), (0.5, 12.5), (14.5, 0.5), (12.5, 9.5)):
     M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.6, "attenuation_radius": 750.0, "cast_shadows": True}, RED])
 M.save([8.5 * G, 7.6 * G, 120], -90)
