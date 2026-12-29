@@ -75,7 +75,7 @@ def tick(dt):
                 mx, my, W, H, px = S["map"]
                 k = int(el / 1.2)
                 if k >= 8:
-                    out("%s %dx%d m walk %.0f%% in %.0f%% | out after a push: %s" % (name, W, H, 100.0 * px.count(b"\xff") / len(px), 100.0 * px.count(b"\x6e") / len(px), " ".join(S["res"])))
+                    out("%s %dx%d m walk %.0f%% in %.0f%% | out after a push: %s" % (name, W, H, 100.0 * px.count(b"\xff") / len(px), 100.0 * (px.count(b"\x6e") + px.count(b"\xb4")) / len(px), " ".join(S["res"])))
                     pawn.set_actor_location(S["home"], False, True)
                     S["i"] += 1
                     if S["i"] >= len(MAPS):
@@ -89,8 +89,8 @@ def tick(dt):
                         S["dir"] = k + 1
                         d = 0
                         for r in range(1, 1200):
-                            x, y = int(S["home"].x / 100 + r * math.cos(a)) - mx, int(S["home"].y / 100 + r * math.sin(a)) - my
-                            if 0 <= x < W and 0 <= y < H and px[y * W + x]:
+                            x, y = int(math.floor(S["home"].x / 100 + r * math.cos(a))) - mx, int(math.floor(S["home"].y / 100 + r * math.sin(a))) - my
+                            if 0 <= x < W and 0 <= y < H and px[y * W + x] > 100:
                                 d = r
                         S["d"], S["sent"] = d, False
                         pawn.set_actor_location(unreal.Vector(S["home"].x + math.cos(a) * (d - 1) * 100, S["home"].y + math.sin(a) * (d - 1) * 100, S["home"].z + 900), False, True)
@@ -101,7 +101,7 @@ def tick(dt):
                     elif S["sent"] and el - k * 1.2 > 0.8 and len(S["res"]) == k:
                         p = pawn.get_actor_location()
                         x, y = int(math.floor(p.x / 100)) - mx, int(math.floor(p.y / 100)) - my
-                        ok = 0 <= x < W and 0 <= y < H and px[y * W + x]
+                        ok = 0 <= x < W and 0 <= y < H and px[y * W + x] > 100
                         S["res"].append("%dm:%s" % (S["d"], "ok" if ok else "OUT"))
     except Exception as ex:  # noqa
         finish("FAILED %s" % ex)

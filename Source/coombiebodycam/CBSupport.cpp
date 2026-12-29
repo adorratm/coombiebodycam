@@ -1214,6 +1214,7 @@ namespace CBBounds
 		int32 Passes = 0;
 		bool bRunning = false;
 		FVector Home = FVector::ZeroVector;
+		FVector LastFrom = FVector::ZeroVector;
 		TMap<TWeakObjectPtr<AActor>, FVector> Good;
 	};
 	static FArea* GArea = nullptr; // made by hand: a guarded static stays unconstructed in a patched editor
@@ -1325,20 +1326,26 @@ namespace CBBounds
 		// 1. which ground can be walked to: spread over frames, repeated while the nav mesh is still growing
 		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
 		const ARecastNavMesh* Mesh = Nav ? Cast<ARecastNavMesh>(Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate)) : nullptr;
-		if (Mesh && !A.bRunning && Now >= A.NextPass && A.Passes < 12)
+		// open maps build the nav mesh only round the player (invokers), so the area grows along with him
+		const FVector Here = Pawn->GetActorLocation();
+		const bool bMoved = A.Passes > 0 && FVector::Dist2D(Here, A.LastFrom) > 1200.0 && At(A, Here) == 2;
+		if (Mesh && !A.bRunning && Now >= A.NextPass && (A.Passes < 4 || bMoved))
 		{
 			if (UNavigationSystemV1::IsNavigationBeingBuilt(World) && A.Passes == 0 && Now < 25.f) A.NextPass = Now + 1.f;
 			else
 			{
 				A.Seen.Reset();
 				A.Open.Reset();
-				// always from the start point: a player on the rim could stand next to ground outside
-				NavNodeRef First = Mesh->FindNearestPoly(A.Home, FVector(120.f, 120.f, 250.f));
-				if (First == INVALID_NAVNODEREF) First = Mesh->FindNearestPoly(A.Home, FVector(400.f, 400.f, 400.f));
-				if (First != INVALID_NAVNODEREF) { A.Seen.Add(First); A.Open.Add(First); }
+				// the first time from the start point, later from known walkable ground only: a player on the rim could stand next to ground outside
+				const bool bFirst = A.Mask.Num() == 0;
+				const FVector From = bFirst ? A.Home : Here;
+				NavNodeRef First = INVALID_NAVNODEREF;
+				if (bFirst || At(A, Here) == 2) First = Mesh->FindNearestPoly(From, FVector(bFirst ? 120.f : 50.f, bFirst ? 120.f : 50.f, 250.f));
+				if (bFirst && First == INVALID_NAVNODEREF) First = Mesh->FindNearestPoly(From, FVector(400.f, 400.f, 400.f));
+				if (First != INVALID_NAVNODEREF) { A.Seen.Add(First); A.Open.Add(First); A.LastFrom = From; }
 				++A.Passes;
 				A.bRunning = A.Open.Num() > 0;
-				A.NextPass = Now + (A.Passes < 3 ? 6.f : 25.f);
+				A.NextPass = Now + (A.Passes < 4 ? 5.f : 1.5f);
 			}
 		}
 		if (Mesh && A.bRunning)
@@ -1394,7 +1401,30 @@ namespace CBBounds
 		TArray<uint8> Bytes;
 		const FTCHARToUTF8 Head(*FString::Printf(TEXT("P5\n# min %d %d home %.0f %.0f\n%d %d\n255\n"), A.Min.X, A.Min.Y, A.Home.X, A.Home.Y, A.Size.X, A.Size.Y));
 		Bytes.Append(reinterpret_cast<const uint8*>(Head.Get()), Head.Length());
-		for (const uint8 M : A.Mask) Bytes.Add(M == 2 ? 255 : M == 1 ? 110 : 0);
+		TArray<uint8> Px;
+		for (const uint8 M : A.Mask) Px.Add(M == 2 ? 255 : M == 1 ? 110 : 0);
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		if (const ARecastNavMesh* Mesh = Nav ? Cast<ARecastNavMesh>(Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate)) : nullptr)
+		{
+			FArea All;
+			for (int32 T = 0; T < Mesh->GetNavMeshTilesCount(); ++T)
+			{
+				TArray<FNavPoly> Polys;
+				if (!Mesh->GetPolysInTile(T, Polys)) continue;
+				for (const FNavPoly& Q : Polys) { TArray<FVector> V; if (Mesh->GetPolyVerts(Q.Ref, V) && V.Num() >= 3) Stamp(All, V); }
+			}
+			FString Rest;
+			for (const FIntPoint& C : All.Cells)
+			{
+				const int32 X = C.X - A.Min.X, Y = C.Y - A.Min.Y;
+				if (X >= 0 && Y >= 0 && X < A.Size.X && Y < A.Size.Y) { uint8& P = Px[Y * A.Size.X + X]; if (P != 255) P = P == 110 ? 180 : 60; }
+				if (!A.Cells.Contains(C)) Rest += FString::Printf(TEXT("%d %d\n"), C.X, C.Y);
+			}
+			FString Nm = World->GetMapName();
+			Nm.RemoveFromStart(World->StreamingLevelsPrefix);
+			FFileHelper::SaveStringToFile(Rest, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("cb_bounds_%s_rest.txt"), *Nm)));
+		}
+		Bytes.Append(Px);
 		FString Name = World->GetMapName();
 		Name.RemoveFromStart(World->StreamingLevelsPrefix);
 		FFileHelper::SaveArrayToFile(Bytes, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("cb_bounds_%s.pgm"), *Name)));

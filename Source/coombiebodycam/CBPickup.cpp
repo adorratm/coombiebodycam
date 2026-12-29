@@ -139,10 +139,10 @@ void ACBPickup::Setup()
 		break;
 	}
 	// A35: real models on the ground instead of coloured boxes
-	const TCHAR* Real = Kind == ECBPickupKind::Ammo ? TEXT("ammo_box") : Kind == ECBPickupKind::Medkit ? TEXT("medical_box") : nullptr;
+	const TCHAR* Real = Kind == ECBPickupKind::Ammo ? TEXT("ammo_box") : Kind == ECBPickupKind::Medkit ? TEXT("medical_box") : Kind == ECBPickupKind::Armor ? TEXT("armor_plate") : nullptr;
 	if (UStaticMesh* M = Real ? CBProps::Load(Real) : nullptr)
 	{
-		const float Size = Kind == ECBPickupKind::Ammo ? 34.f : 32.f;
+		const float Size = Kind == ECBPickupKind::Ammo ? 34.f : Kind == ECBPickupKind::Armor ? 38.f : 32.f;
 		Body->SetStaticMesh(M);
 		Body->EmptyOverrideMaterials();
 		Body->SetWorldScale3D(FVector(Size / FMath::Max(1.f, static_cast<float>(CBProps::Bounds(Real).GetSize().GetMax()))));
