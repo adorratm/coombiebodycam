@@ -161,12 +161,12 @@ namespace CBData
 	{
 		if (!World) return false;
 		const FString N = World->GetMapName();
-		return N.Contains(TEXT("Derelict")) || N.Contains(TEXT("Castle")) || N.Contains(TEXT("FrostForest")) || N.Contains(TEXT("MedievalVillage"));
+		return N.Contains(TEXT("Derelict")) || N.Contains(TEXT("Castle")) || N.Contains(TEXT("FrostForest")) || N.Contains(TEXT("MedievalVillage")) || N.Contains(TEXT("L_Mine"));
 	}
 
 	bool IsIndoor(const UWorld* World)
 	{
-		return World && World->GetMapName().Contains(TEXT("Derelict"));
+		return World && (World->GetMapName().Contains(TEXT("Derelict")) || World->GetMapName().Contains(TEXT("L_Mine")));
 	}
 
 	float LightGain(const UWorld* World) { return IsIndoor(World) ? 18.f : 1.f; }
@@ -364,6 +364,7 @@ namespace CBData
 			auto Add = [&R](const TCHAR* I, const TCHAR* N, const TCHAR* T) { FCBMapInfo M; M.Id = I; M.Name = N; M.Tagline = T; R.Add(M); };
 			Add(TEXT("city"), TEXT("\u00D6l\u00FC \u015Eehir"), TEXT("Gece \u00B7 Ya\u011Fmur"));
 			if (FPackageName::DoesPackageExist(MapPath(TEXT("derelict")))) Add(TEXT("derelict"), TEXT("Terk Edilmi\u015F Koridor"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Foto-ger\u00E7ek\u00E7i"));
+			if (FPackageName::DoesPackageExist(MapPath(TEXT("mine")))) Add(TEXT("mine"), TEXT("Eski Maden"), TEXT("Yer alt\u0131 \u00B7 K\u00FCt\u00FCk t\u00FCneller"));
 			Add(TEXT("hospital"), TEXT("Karantina Hastanesi"), TEXT("Sis \u00B7 Hafif ya\u011Fmur"));
 			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Gece \u00B7 Projekt\u00F6rler"));
 			Add(TEXT("harbor"), TEXT("Liman"), TEXT("Ya\u011Fmur \u00B7 Konteynerler"));
