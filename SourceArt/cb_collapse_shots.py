@@ -1,6 +1,7 @@
 """A39 check: heavy fire on a closed map. Editor job: py:cb_collapse_shots.py
 Saved/cb_collapse.txt: line 1 = level path, then "x y z yaw | command" lines -> two shots each (1.2 s and 7 s after). Report Saved/cb_collapse_out.txt"""
 import os
+import time
 import unreal
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -72,6 +73,9 @@ def tick(dt):
             elif S["phase"] == 4:
                 S["n"] += 1
                 S["worst"] = max(S["worst"], dt)
+                if el < 9:
+                    S.setdefault("ms", []).append(int((time.time() - S.get("wall", time.time())) * 1000))
+                S["wall"] = time.time()
                 wait = 5.0 if "Support" in c else 1.2  # the radio call takes its time
                 if S["shot"] == 0 and el > wait:
                     S["shot"] = 1
@@ -79,6 +83,7 @@ def tick(dt):
                     cmd(w, "HighResShot 1600x900")
                 elif S["shot"] == 1 and el > wait + 7:
                     S["shot"] = 2
+                    out("frame ms " + " ".join(map(str, S.pop("ms", []))))
                     cmd(w, "HighResShot 1600x900")
                 elif el > wait + 9:
                     S["i"] += 1

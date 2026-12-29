@@ -986,11 +986,13 @@ namespace CBCollapse
 			return;
 		}
 
+		const double T0 = FPlatformTime::Seconds();
 		TArray<UInstancedStaticMeshComponent*> Comps;
 		const FVector Mid = Floor + FVector(0.f, 0.f, 220.f);
 		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
 			if (It->GetWorld() == World && It->IsRegistered() && It->GetStaticMesh() && It->Bounds.GetBox().ExpandBy(R + 300.f).IsInside(Mid)) Comps.Add(*It);
 
+		const double T1 = FPlatformTime::Seconds();
 		// 1. inner walls: there must be walkable floor on both sides, the outer walls stay
 		struct FWall { FTransform T; TArray<UMaterialInterface*> Mats; };
 		TArray<FWall> Walls;
@@ -1019,6 +1021,8 @@ namespace CBCollapse
 			if (Gone.Num() > 0) C->RemoveInstances(Gone);
 		}
 
+		const double T2 = FPlatformTime::Seconds();
+		FVector HoleAt = Floor;
 		// 2. what hangs under the ceiling or on a broken wall
 		struct FFall { UStaticMesh* M; FTransform T; TArray<UMaterialInterface*> Mats; };
 		TArray<FFall> Falls;
@@ -1027,6 +1031,15 @@ namespace CBCollapse
 		{
 			UStaticMesh* M = C->GetStaticMesh();
 			const FString N = M->GetName();
+			if (N.Contains(TEXT("Pillar")))
+				for (int32 i : C->GetInstancesOverlappingSphere(Mid, 330.f, true))
+				{
+					FTransform T; // the hole opens beside a pillar, not round it
+					if (!C->GetInstanceTransform(i, T, true) || FVector::Dist2D(T.GetLocation(), HoleAt) > 270.f) continue;
+					FVector Aside = (HoleAt - T.GetLocation()).GetSafeNormal2D();
+					if (Aside.IsNearlyZero()) Aside = FVector::ForwardVector;
+					HoleAt = FVector(T.GetLocation().X, T.GetLocation().Y, Floor.Z) + Aside * 280.f;
+				}
 			if (N == TEXT("Cube") || N.Contains(TEXT("Floor")) || N.Contains(TEXT("TileGroup")) || N.Contains(TEXT("Pillar")) || N.StartsWith(TEXT("SM_Wall_")) || N.StartsWith(TEXT("SM_Window")) || N.Contains(TEXT("Rock_Set"))) continue;
 			const FBox MB = M->GetBoundingBox();
 			TArray<int32> Gone;
@@ -1049,6 +1062,7 @@ namespace CBCollapse
 			NumGone += Gone.Num();
 			if (Gone.Num() > 0) C->RemoveInstances(Gone);
 		}
+		const double T3 = FPlatformTime::Seconds();
 		while (Falls.Num() > 22) Falls.RemoveAtSwap(FMath::RandRange(0, Falls.Num() - 1));
 		for (const FFall& F : Falls)
 			if (UStaticMeshComponent* C = Add(World, F.M, F.T))
@@ -1074,16 +1088,18 @@ namespace CBCollapse
 			ACBVfx::Burst(GetHolder(World), W.T.GetLocation() + FVector(0.f, 0.f, 160.f), ECBVfxKind::Dust, 300.f, 30);
 		}
 
+		const double T4 = FPlatformTime::Seconds();
 		// 4. ceiling: concrete, dust, the hole; lamps in reach go out
 		Chunks(World, Floor + FVector(0.f, 0.f, 400.f), R * 0.6f, 40.f, 10, 25.f, 90.f, FVector(0.f, 0.f, -80.f), Floor.Z);
 		Add(World, Kit(Heaps[0]), FTransform(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Floor - FVector(0.f, 0.f, 4.f), FVector(0.7f, 0.7f, 0.35f)));
-		Hole(World, Floor);
+		Hole(World, HoleAt);
 		ACBVfx::Burst(GetHolder(World), Floor + FVector(0.f, 0.f, 330.f), ECBVfxKind::Dust, R * 1.2f, 34);
 		int32 Dead = 0;
 		for (TActorIterator<ALight> It(World); It; ++It)
 			if (ULightComponent* L = It->GetLightComponent())
 				if (Cast<ULocalLightComponent>(L) && L->IsVisible() && FVector::Dist2D(L->GetComponentLocation(), Floor) < R + 90.f && L->GetComponentLocation().Z > Floor.Z + 200.f) { L->SetVisibility(false); ++Dead; }
-		UE_LOG(LogTemp, Log, TEXT("COOMBIE: collapse at %.0f %.0f: %d pieces, %d walls, %d lamps, %d falling"), Floor.X, Floor.Y, NumGone, Walls.Num(), Dead, Falls.Num());
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: collapse at %.0f %.0f: %d pieces, %d walls, %d lamps, %d falling; ms find %.1f walls %.1f hang %.1f heaps %.1f top %.1f, %d groups"), Floor.X, Floor.Y, NumGone, Walls.Num(), Dead, Falls.Num(),
+			(T1 - T0) * 1000.0, (T2 - T1) * 1000.0, (T3 - T2) * 1000.0, (T4 - T3) * 1000.0, (FPlatformTime::Seconds() - T4) * 1000.0, Comps.Num());
 	}
 
 	void Tick(UWorld* World, const APawn* Player, float Dt)
