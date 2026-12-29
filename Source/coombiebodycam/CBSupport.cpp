@@ -9,6 +9,14 @@
 #include "CBZombie.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/LocalLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Engine/Light.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "NavigationSystem.h"
+#include "UObject/UObjectIterator.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -118,6 +126,7 @@ float ACBSupport::Power() const
 
 static FVector GroundAt(UWorld* W, const FVector& P)
 {
+	if (CBData::IsIndoor(W)) return CBCollapse::Ground(W, P); // A39: the ray from above ended on the roof
 	FHitResult Hit;
 	FCollisionObjectQueryParams Q(ECC_WorldStatic);
 	if (W && W->LineTraceSingleByObjectType(Hit, P + FVector(0.f, 0.f, 3000.f), P - FVector(0.f, 0.f, 6000.f), Q)) return Hit.ImpactPoint;
@@ -403,6 +412,7 @@ void ACBSupport::Damage(const FVector& Loc, float Radius, float Amount, ECBStatu
 		A->ExplodeVisual(Loc, Radius, Amount, C, Status);
 		if (Amount > 0.f) UCBAudio::Play(this, TEXT("support/explosion"), Loc, FMath::Clamp(Radius / 400.f, 0.5f, 1.2f));
 	}
+	if (bVisual && Amount > 100.f && Radius >= 290.f) CBCollapse::Blast(GetWorld(), Loc, Radius);
 	TArray<ACBZombie*> Hit;
 	A->GetZombiesInRadius(Loc, Radius, Hit);
 	for (ACBZombie* Z : Hit)
@@ -461,6 +471,7 @@ void ACBSupport::Tick(float Dt)
 		UCBAudio::Play2D(this, FString::Printf(TEXT("voice/%s_reply"), CBSupport::Key(Kind)), 0.95f);
 		if (Caller) Caller->SetRadioSubtitle(CBSupport::Callsign[(int32)Kind], CBSupport::Lines[(int32)Kind][1], 3.2f);
 	}
+	if (Age - ArriveAt > -1.8f && Age - ArriveAt < 4.f && Kind != ECBSupportKind::Supply && Kind != ECBSupportKind::Trafo) CBCollapse::Rumble(GetWorld(), 0.5f);
 	TickVehicle(Age - ArriveAt, Dt);
 	if (Age > ArriveAt + Life)
 	{
@@ -532,11 +543,17 @@ void ACBSupport::TickVehicle(float T, float Dt)
 				Cargo->SetWorldLocation(Pos - FVector(0.f, 0.f, 250.f));
 				Cargo->SetVisibility(true, true);
 				CargoVel = Dir * 900.f;
+				if (CBData::IsIndoor(W)) // A39: through the ceiling, without its parachute
+				{
+					Cargo->SetWorldLocation(Target + FVector(0.f, 0.f, 330.f));
+					CargoVel = FVector(0.f, 0.f, -500.f);
+					CBCollapse::Blast(W, Target, 330.f);
+				}
 			}
 			if (Dropped == 1 && !bCargoLanded)
 			{
 				const float ChuteOpen = FMath::Clamp((T - 0.6f) / 0.5f, 0.f, 1.f);
-				if (Chute) { Chute->SetVisibility(ChuteOpen > 0.f); Chute->SetRelativeScale3D(FVector(6.f, 6.f, 2.4f) * FMath::Max(0.05f, ChuteOpen)); }
+				if (Chute) { Chute->SetVisibility(ChuteOpen > 0.f && !CBData::IsIndoor(W)); Chute->SetRelativeScale3D(FVector(6.f, 6.f, 2.4f) * FMath::Max(0.05f, ChuteOpen)); }
 				const float Fall = FMath::Lerp(1400.f, 380.f, ChuteOpen);
 				CargoVel = FMath::VInterpTo(CargoVel, FVector(0.f, 0.f, -Fall), Dt, 2.f);
 				FVector L = Cargo->GetComponentLocation() + CargoVel * Dt;
@@ -755,4 +772,371 @@ void ACBSupport::TickVehicle(float T, float Dt)
 		break;
 	}
 	}
+}
+
+// ------------------------------------------------------------------ A39: collapsing rooms
+namespace CBCollapse
+{
+	struct FPiece
+	{
+		TWeakObjectPtr<UStaticMeshComponent> C;
+		FVector V = FVector::ZeroVector;
+		FRotator Spin = FRotator::ZeroRotator;
+		float Floor = 0.f;
+		float Rest = 5.f;
+		bool bRest = false;
+	};
+	struct FHit { FVector At; float Radius; };
+	static TArray<FPiece> Pieces;
+	static TArray<FHit> Queue;
+	static TArray<FVector> Holes, Breaches;
+	static TArray<TWeakObjectPtr<USpotLightComponent>> Shafts;
+	static TWeakObjectPtr<AActor> Holder;
+	static TWeakObjectPtr<UWorld> HolderWorld;
+	static float RumbleUntil = -1.f, NextDust = 0.f, NextBreak = 0.f;
+	static TAutoConsoleVariable<int32> CVarCollapse(TEXT("cb.world.Collapse"), 1, TEXT("1 = ceilings and inner walls of closed maps break under heavy fire (A39)"));
+
+	static bool IsMine(const UWorld* W) { return W && W->GetMapName().Contains(TEXT("L_Mine")); }
+
+	static AActor* GetHolder(UWorld* World)
+	{
+		if (HolderWorld.Get() != World || !Holder.IsValid())
+		{
+			Pieces.Reset(); Queue.Reset(); Holes.Reset(); Breaches.Reset(); Shafts.Reset();
+			RumbleUntil = -1.f; NextDust = NextBreak = 0.f;
+			HolderWorld = World;
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AActor* A = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, SP);
+			if (!A) return nullptr;
+			USceneComponent* R = NewObject<USceneComponent>(A);
+			R->SetMobility(EComponentMobility::Movable);
+			A->SetRootComponent(R);
+			R->RegisterComponent();
+			Holder = A;
+		}
+		return Holder.Get();
+	}
+
+	FVector Ground(UWorld* World, const FVector& P)
+	{
+		if (!World) return P;
+		const APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0);
+		const float Base = Pawn ? static_cast<float>(Pawn->GetActorLocation().Z) : static_cast<float>(P.Z) + 90.f;
+		FHitResult Hit;
+		const FCollisionObjectQueryParams Q(ECC_WorldStatic);
+		const FVector From(P.X, P.Y, Base + 40.f);
+		if (World->LineTraceSingleByObjectType(Hit, From, From - FVector(0.f, 0.f, 700.f), Q) && !Hit.bStartPenetrating) return Hit.ImpactPoint;
+		return FVector(P.X, P.Y, Base - 90.f);
+	}
+
+	static UStaticMeshComponent* Add(UWorld* World, UStaticMesh* M, const FTransform& T, bool bBlock = false)
+	{
+		AActor* A = GetHolder(World);
+		if (!A || !M) return nullptr;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(A);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(M);
+		C->SetupAttachment(A->GetRootComponent());
+		C->SetWorldTransform(T);
+		if (bBlock) C->SetCollisionProfileName(TEXT("BlockAll"));
+		else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		C->RegisterComponent();
+		return C;
+	}
+
+	static void Throw(UStaticMeshComponent* C, const FVector& V, float FloorZ)
+	{
+		if (!C || !C->GetStaticMesh()) return;
+		const FVector E = C->GetStaticMesh()->GetBoundingBox().GetExtent() * C->GetComponentScale().GetAbs();
+		FPiece P;
+		P.C = C;
+		P.V = V;
+		P.Spin = FRotator(FMath::FRandRange(-150.f, 150.f), FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(-150.f, 150.f)) * (E.GetMax() > 90.f ? 0.35f : 1.f);
+		P.Floor = FloorZ;
+		P.Rest = static_cast<float>(E.GetMin()) * 0.7f + FMath::FRandRange(0.f, 12.f);
+		Pieces.Add(P);
+		while (Pieces.Num() > 160)
+		{
+			if (UStaticMeshComponent* Old = Pieces[0].C.Get()) Old->DestroyComponent();
+			Pieces.RemoveAt(0);
+		}
+	}
+
+	static UStaticMesh* Kit(const TCHAR* Sub)
+	{
+		const FString S(Sub);
+		int32 Slash = INDEX_NONE;
+		S.FindLastChar(TEXT('/'), Slash);
+		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s.%s"), *S, *S.RightChop(Slash + 1)), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+
+	static UStaticMesh* Chunk(bool bMine)
+	{
+		static const TCHAR* House[] = {
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Debris_Concrete_Pack_01/SM_Ind_Rubble_Debris_Concrete_Pack_01_A"),
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Debris_Concrete_Pack_01/SM_Ind_Rubble_Debris_Concrete_Pack_01_B"),
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Debris_Concrete_Pack_01/SM_Ind_Rubble_Debris_Concrete_Pack_01_C"),
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Debris_Concrete_Pack_01/SM_Ind_Rubble_Debris_Concrete_Pack_01_D"),
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Debris_Concrete_Pack_01/SM_Ind_Rubble_Debris_Concrete_Pack_01_E"),
+			TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Pile_Debris_Concrete_M_01/SM_Ind_Rubble_Pile_Debris_Concrete_M_01") };
+		static const TCHAR* Rock[] = {
+			TEXT("Scene_OldMine/Assets/Megascans/3D_Assets/For_Tro_Rock_S_03/SM_For_Tro_Rock_S_03"),
+			TEXT("Scene_OldMine/Assets/Megascans/3D_Assets/Des_Wes_Rock_Sand_Weathered_25/SM_Des_Wes_Rock_Sand_Weathered_25") };
+		return bMine ? Kit(Rock[FMath::RandRange(0, 9) < 7 ? 0 : 1]) : Kit(House[FMath::RandRange(0, UE_ARRAY_COUNT(House) - 1)]);
+	}
+
+	static void Chunks(UWorld* World, const FVector& At, float Spread, float Height, int32 Num, float MinCm, float MaxCm, const FVector& Push, float FloorZ)
+	{
+		const bool bMine = IsMine(World);
+		for (int32 i = 0; i < Num; ++i)
+		{
+			UStaticMesh* M = Chunk(bMine);
+			if (!M) return;
+			const float S = FMath::FRandRange(MinCm, MaxCm) / FMath::Max(1.f, static_cast<float>(M->GetBoundingBox().GetSize().GetMax()));
+			const FVector Off(FMath::FRandRange(-Spread, Spread), FMath::FRandRange(-Spread, Spread), FMath::FRandRange(-0.4f, 0.4f) * Height);
+			const FRotator Rot(FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(0.f, 360.f));
+			Throw(Add(World, M, FTransform(Rot, At + Off, FVector(S))), Push * FMath::FRandRange(0.4f, 1.2f) + FVector(Off.X, Off.Y, 0.f) * FMath::FRandRange(0.2f, 1.f), FloorZ);
+		}
+	}
+
+	void Blast(UWorld* World, const FVector& At, float Radius)
+	{
+		if (!World || CVarCollapse.GetValueOnGameThread() == 0 || !CBData::IsIndoor(World) || !GetHolder(World)) return;
+		for (const FHit& H : Queue) if (FVector::Dist2D(H.At, At) < 220.f) return;
+		if (Queue.Num() < 24) Queue.Add({ At, Radius });
+	}
+
+	void Rumble(UWorld* World, float Seconds)
+	{
+		if (World && CBData::IsIndoor(World) && GetHolder(World)) RumbleUntil = FMath::Max(RumbleUntil, World->GetTimeSeconds() + Seconds);
+	}
+
+	/** daylight through a hole in the roof slab */
+	static void Hole(UWorld* World, const FVector& Floor)
+	{
+		if (Holes.Num() >= 8) return;
+		for (const FVector& H : Holes) if (FVector::Dist2D(H, Floor) < 480.f) return;
+		FHitResult Up;
+		if (!World->LineTraceSingleByObjectType(Up, Floor + FVector(0.f, 0.f, 150.f), Floor + FVector(0.f, 0.f, 900.f), FCollisionObjectQueryParams(ECC_WorldStatic)) || Up.bStartPenetrating) return;
+		Holes.Add(Floor);
+		const FVector Top = Up.ImpactPoint;
+		// the sky: three overlapping bright cards, the edge hidden by broken concrete
+		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+		UMaterialInterface* Sky = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/DerelictCorridor/Materials/MaterialInstances/Emissive/MI_Emissive_07.MI_Emissive_07"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		const float Yaw = FMath::FRandRange(0.f, 90.f);
+		for (int32 i = 0; i < 3 && Sky; ++i)
+			if (UStaticMeshComponent* C = Add(World, Plane, FTransform(FRotator(0.f, Yaw + i * 34.f, 180.f), Top - FVector(0.f, 0.f, 3.f + i), FVector(2.5f - i * 0.25f, 1.7f + i * 0.2f, 1.f))))
+			{
+				C->SetMaterial(0, Sky);
+				C->SetCastShadow(false);
+			}
+		for (int32 i = 0; i < 15; ++i)
+		{
+			UStaticMesh* M = Chunk(false);
+			if (!M) break;
+			const float A = i * 24.f + FMath::FRandRange(-8.f, 8.f);
+			const float S = FMath::FRandRange(60.f, 105.f) / FMath::Max(1.f, static_cast<float>(M->GetBoundingBox().GetSize().GetMax()));
+			Add(World, M, FTransform(FRotator(FMath::FRandRange(0.f, 360.f), A, FMath::FRandRange(0.f, 360.f)), Top + FRotator(0.f, A, 0.f).Vector() * FMath::FRandRange(112.f, 150.f) - FVector(0.f, 0.f, 6.f), FVector(S)));
+		}
+		if (UStaticMesh* Bar = Kit(TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Con_Supplies_Beam_Metal_Rusty_02/SM_Ind_Con_Supplies_Beam_Metal_Rusty_02_A")))
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const float A = Yaw + i * 90.f + FMath::FRandRange(-25.f, 25.f);
+				Add(World, Bar, FTransform(FRotator(FMath::FRandRange(-62.f, -30.f), A + 180.f, 0.f), Top + FRotator(0.f, A, 0.f).Vector() * 105.f - FVector(0.f, 0.f, 45.f), FVector(0.75f, 0.45f, 0.45f)));
+			}
+		if (AActor* A = GetHolder(World))
+		{
+			USpotLightComponent* L = NewObject<USpotLightComponent>(A);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetupAttachment(A->GetRootComponent());
+			L->SetWorldLocationAndRotation(Top - FVector(0.f, 0.f, 12.f), FRotator(-83.f, Yaw, 0.f));
+			L->SetIntensityUnits(ELightUnits::Candelas);
+			L->SetIntensity(1500.f);
+			L->SetLightColor(FLinearColor(0.66f, 0.82f, 1.f));
+			L->SetAttenuationRadius(1300.f);
+			L->SetInnerConeAngle(16.f);
+			L->SetOuterConeAngle(44.f);
+			L->SetSourceRadius(60.f);
+			L->SetVolumetricScatteringIntensity(3.f);
+			L->SetCastShadows(true);
+			L->RegisterComponent();
+			Shafts.Add(L);
+			for (int32 i = 0; i < Shafts.Num() - 3; ++i) if (USpotLightComponent* Old = Shafts[i].Get()) Old->SetCastShadows(false);
+		}
+		ACBVfx::Emitter(GetHolder(World), Top - FVector(0.f, 0.f, 60.f), ECBVfxKind::Dust, 130.f, 5.f);
+	}
+
+	static void Break(UWorld* World, const FVector& Where, float Radius)
+	{
+		const bool bMine = IsMine(World);
+		const FVector Floor = Ground(World, Where);
+		const float R = FMath::Clamp(Radius * 0.72f, 230.f, 360.f);
+		UCBAudio::Play(GetHolder(World), TEXT("support/explosion"), Floor + FVector(0.f, 0.f, 250.f), 0.9f, 0.55f);
+		if (bMine)
+		{
+			// solid rock above: it does not open, it drops
+			FHitResult Up;
+			const bool bRoof = World->LineTraceSingleByObjectType(Up, Floor + FVector(0.f, 0.f, 150.f), Floor + FVector(0.f, 0.f, 1400.f), FCollisionObjectQueryParams(ECC_WorldStatic));
+			const FVector Top = bRoof && !Up.bStartPenetrating ? Up.ImpactPoint : Floor + FVector(0.f, 0.f, 260.f);
+			Chunks(World, Top - FVector(0.f, 0.f, 40.f), R * 0.75f, 60.f, 16, 22.f, 95.f, FVector(0.f, 0.f, -60.f), Floor.Z);
+			ACBVfx::Burst(GetHolder(World), Top - FVector(0.f, 0.f, 60.f), ECBVfxKind::Dust, R, 26);
+			ACBVfx::Emitter(GetHolder(World), Top - FVector(0.f, 0.f, 80.f), ECBVfxKind::Dust, R * 0.6f, 4.f);
+			return;
+		}
+
+		TArray<UInstancedStaticMeshComponent*> Comps;
+		const FVector Mid = Floor + FVector(0.f, 0.f, 220.f);
+		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
+			if (It->GetWorld() == World && It->IsRegistered() && It->GetStaticMesh() && It->Bounds.GetBox().ExpandBy(R + 300.f).IsInside(Mid)) Comps.Add(*It);
+
+		// 1. inner walls: there must be walkable floor on both sides, the outer walls stay
+		struct FWall { FTransform T; TArray<UMaterialInterface*> Mats; };
+		TArray<FWall> Walls;
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		for (UInstancedStaticMeshComponent* C : Comps)
+		{
+			const FString N = C->GetStaticMesh()->GetName();
+			if (!N.StartsWith(TEXT("SM_Wall_Center")) && !N.StartsWith(TEXT("SM_Door_Center")) && !N.StartsWith(TEXT("SM_DoubleDoor_Center"))) continue;
+			TArray<int32> Gone;
+			for (int32 i : C->GetInstancesOverlappingSphere(Mid, R + 60.f, true))
+			{
+				FTransform T;
+				if (Walls.Num() >= 2 || !C->GetInstanceTransform(i, T, true)) continue;
+				const FVector L = T.InverseTransformPosition(FVector(Floor.X, Floor.Y, T.GetLocation().Z));
+				if (FMath::Abs(L.X) > 256.f || FMath::Abs(L.Y) > R * 0.8f) continue;
+				bool bInside = Nav != nullptr;
+				for (const float Sd : { -1.f, 1.f })
+				{
+					FNavLocation NL;
+					bInside = bInside && Nav->ProjectPointToNavigation(T.TransformPosition(FVector(0.f, Sd * 170.f, 20.f)), NL, FVector(150.f, 150.f, 120.f));
+				}
+				if (!bInside) continue;
+				Walls.Add({ T, C->GetMaterials() });
+				Gone.Add(i);
+			}
+			if (Gone.Num() > 0) C->RemoveInstances(Gone);
+		}
+
+		// 2. what hangs under the ceiling or on a broken wall
+		struct FFall { UStaticMesh* M; FTransform T; TArray<UMaterialInterface*> Mats; };
+		TArray<FFall> Falls;
+		int32 NumGone = 0;
+		for (UInstancedStaticMeshComponent* C : Comps)
+		{
+			UStaticMesh* M = C->GetStaticMesh();
+			const FString N = M->GetName();
+			if (N == TEXT("Cube") || N.Contains(TEXT("Floor")) || N.Contains(TEXT("TileGroup")) || N.Contains(TEXT("Pillar")) || N.StartsWith(TEXT("SM_Wall_")) || N.StartsWith(TEXT("SM_Window")) || N.Contains(TEXT("Rock_Set"))) continue;
+			const FBox MB = M->GetBoundingBox();
+			TArray<int32> Gone;
+			for (int32 i : C->GetInstancesOverlappingSphere(Mid, R + 260.f, true))
+			{
+				FTransform T;
+				if (!C->GetInstanceTransform(i, T, true)) continue;
+				const FVector Ce = T.TransformPosition(MB.GetCenter());
+				bool bOut = Ce.Z > Floor.Z + 285.f && FVector::Dist2D(Ce, Floor) < R + FMath::FRandRange(-45.f, 45.f);
+				for (const FWall& W : Walls)
+				{
+					const FVector L = W.T.InverseTransformPosition(Ce);
+					bOut = bOut || (FMath::Abs(L.X) < 256.f && FMath::Abs(L.Y) < 85.f && L.Z > 25.f);
+				}
+				if (!bOut) continue;
+				Gone.Add(i);
+				const float Size = static_cast<float>((MB.GetSize() * T.GetScale3D().GetAbs()).GetMax());
+				if (Size > 30.f && Size < 330.f && FMath::FRand() < 0.55f) Falls.Add({ M, T, C->GetMaterials() });
+			}
+			NumGone += Gone.Num();
+			if (Gone.Num() > 0) C->RemoveInstances(Gone);
+		}
+		while (Falls.Num() > 22) Falls.RemoveAtSwap(FMath::RandRange(0, Falls.Num() - 1));
+		for (const FFall& F : Falls)
+			if (UStaticMeshComponent* C = Add(World, F.M, F.T))
+			{
+				for (int32 i = 0; i < F.Mats.Num(); ++i) C->SetMaterial(i, F.Mats[i]);
+				Throw(C, (F.T.GetLocation() - Floor).GetSafeNormal2D() * FMath::FRandRange(20.f, 160.f) + FVector(0.f, 0.f, FMath::FRandRange(-160.f, 40.f)), Floor.Z);
+			}
+
+		// 3. broken walls: a heap at the foot, a stump at one end, pieces flying away from the blast
+		static const TCHAR* Heaps[] = { TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Pile_Concrete_M_01/SM_Ind_Rubble_Pile_Concrete_M_01"), TEXT("DerelictCorridor/Assets/Fab/Megascans/3D/Ind_Rubble_Pile_Concrete_M_02/SM_Ind_Rubble_Pile_Concrete_M_02") };
+		for (const FWall& W : Walls)
+		{
+			Breaches.Add(W.T.GetLocation());
+			const float Yaw = W.T.Rotator().Yaw;
+			for (const float X : { -150.f, 20.f, 165.f })
+				Add(World, Kit(Heaps[FMath::RandRange(0, 1)]), FTransform(FRotator(0.f, Yaw + FMath::RandRange(0, 1) * 180.f + FMath::FRandRange(-15.f, 15.f), 0.f), W.T.TransformPosition(FVector(X, FMath::FRandRange(-20.f, 20.f), -4.f)), FVector(0.62f, 0.55f, X == 20.f ? 0.22f : 0.6f)));
+			const float End = FMath::RandBool() ? 0.f : 180.f; // the quarter wall runs from -256 to -128
+			if (UStaticMeshComponent* Q = Add(World, Kit(TEXT("DerelictCorridor/Assets/Custom/Modules/Walls/SM_Wall_Quarter_01")), FTransform(FRotator(0.f, End, 0.f), FVector::ZeroVector, FVector(1.f, 0.66f, 1.f)) * W.T, true))
+				if (W.Mats.Num() > 0) Q->SetMaterial(0, W.Mats[0]);
+			FVector Away = (W.T.GetLocation() - Floor).GetSafeNormal2D();
+			if (Away.IsNearlyZero()) Away = W.T.GetUnitAxis(EAxis::Y);
+			Chunks(World, W.T.GetLocation() + FVector(0.f, 0.f, 190.f), 150.f, 260.f, 14, 28.f, 105.f, Away * 330.f + FVector(0.f, 0.f, 120.f), Floor.Z);
+			ACBVfx::Burst(GetHolder(World), W.T.GetLocation() + FVector(0.f, 0.f, 160.f), ECBVfxKind::Dust, 300.f, 30);
+		}
+
+		// 4. ceiling: concrete, dust, the hole; lamps in reach go out
+		Chunks(World, Floor + FVector(0.f, 0.f, 400.f), R * 0.6f, 40.f, 10, 25.f, 90.f, FVector(0.f, 0.f, -80.f), Floor.Z);
+		Add(World, Kit(Heaps[0]), FTransform(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Floor - FVector(0.f, 0.f, 4.f), FVector(0.7f, 0.7f, 0.35f)));
+		Hole(World, Floor);
+		ACBVfx::Burst(GetHolder(World), Floor + FVector(0.f, 0.f, 330.f), ECBVfxKind::Dust, R * 1.2f, 34);
+		int32 Dead = 0;
+		for (TActorIterator<ALight> It(World); It; ++It)
+			if (ULightComponent* L = It->GetLightComponent())
+				if (Cast<ULocalLightComponent>(L) && L->IsVisible() && FVector::Dist2D(L->GetComponentLocation(), Floor) < R + 90.f && L->GetComponentLocation().Z > Floor.Z + 200.f) { L->SetVisibility(false); ++Dead; }
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: collapse at %.0f %.0f: %d pieces, %d walls, %d lamps, %d falling"), Floor.X, Floor.Y, NumGone, Walls.Num(), Dead, Falls.Num());
+	}
+
+	void Tick(UWorld* World, const APawn* Player, float Dt)
+	{
+		if (!World || HolderWorld.Get() != World || !Holder.IsValid()) return;
+		const float Now = World->GetTimeSeconds();
+		if (Queue.Num() > 0 && Now >= NextBreak)
+		{
+			NextBreak = Now + 0.12f; // one room section at a time, never two in one frame
+			const FHit H = Queue[0];
+			Queue.RemoveAt(0);
+			Break(World, H.At, H.Radius);
+		}
+		if (Player && Now < RumbleUntil && Now >= NextDust)
+		{
+			NextDust = Now + FMath::FRandRange(0.12f, 0.3f);
+			const FVector P = Player->GetActorLocation() + FVector(FMath::FRandRange(-900.f, 900.f), FMath::FRandRange(-900.f, 900.f), 0.f);
+			FHitResult Up;
+			if (World->LineTraceSingleByObjectType(Up, P, P + FVector(0.f, 0.f, 1300.f), FCollisionObjectQueryParams(ECC_WorldStatic)) && !Up.bStartPenetrating && Up.Distance > 90.f)
+			{
+				ACBVfx::Burst(GetHolder(World), Up.ImpactPoint - FVector(0.f, 0.f, 25.f), ECBVfxKind::Dust, 90.f, 7);
+				Chunks(World, Up.ImpactPoint - FVector(0.f, 0.f, 20.f), 40.f, 10.f, 2, 4.f, 14.f, FVector::ZeroVector, Ground(World, P).Z);
+			}
+		}
+		for (FPiece& P : Pieces)
+		{
+			UStaticMeshComponent* C = P.C.Get();
+			if (P.bRest || !C) continue;
+			P.V.Z -= 980.f * Dt;
+			FVector L = C->GetComponentLocation() + P.V * Dt;
+			C->AddWorldRotation(P.Spin * Dt);
+			if (L.Z <= P.Floor + P.Rest)
+			{
+				L.Z = P.Floor + P.Rest;
+				if (P.V.Z < -260.f) { P.V.Z *= -0.22f; P.V.X *= 0.5f; P.V.Y *= 0.5f; P.Spin *= 0.4f; }
+				else P.bRest = true;
+			}
+			C->SetWorldLocation(L);
+		}
+	}
+
+	/** tests: "cb.test.Blast 600" = a heavy blast 600 cm in front of the player; "cb.test.Support 0..7 [cm]" = air support of that kind */
+	static FAutoConsoleCommandWithWorldAndArgs GTestBlast(TEXT("cb.test.Blast"), TEXT("heavy blast so many cm in front of the player"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		const APawn* P = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
+		if (!P) return;
+		const FVector At = Ground(World, P->GetActorLocation() + P->GetActorForwardVector().GetSafeNormal2D() * (Args.Num() > 0 ? FCString::Atof(*Args[0]) : 600.f));
+		ACBVfx::Explosion(P, At, 480.f);
+		Blast(World, At, 480.f);
+	}));
+	static FAutoConsoleCommandWithWorldAndArgs GTestSupport(TEXT("cb.test.Support"), TEXT("air support: kind 0-7, cm in front of the player"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		ACBCharacter* P = World ? Cast<ACBCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)) : nullptr;
+		if (P && Args.Num() > 0) ACBSupport::Call(P, static_cast<ECBSupportKind>(FMath::Clamp(FCString::Atoi(*Args[0]), 0, 7)), P->GetActorLocation() + P->GetActorForwardVector().GetSafeNormal2D() * (Args.Num() > 1 ? FCString::Atof(*Args[1]) : 900.f));
+	}));
 }

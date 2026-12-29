@@ -1,6 +1,7 @@
 #include "CBGameMode.h"
 #include "CBGraphics.h"
 #include "CBPropActor.h"
+#include "CBSupport.h"
 #include "CBInteractable.h"
 
 #include "CBAtmosphere.h"
@@ -466,6 +467,7 @@ void ACBGameMode::Tick(float DeltaSeconds)
 	}
 
 	CBLampShadows::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0));
+	CBCollapse::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0), DeltaSeconds);
 	SimTime += DeltaSeconds;
 	TickDirector(DeltaSeconds);
 	TickMode(DeltaSeconds);

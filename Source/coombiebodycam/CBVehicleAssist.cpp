@@ -125,6 +125,8 @@ ACBVehicleAssist* ACBVehicleAssist::SpawnFor(ACBCharacter* InCaller, bool bActiv
 	if (!InCaller || !InCaller->GetWorld()) return nullptr;
 	const ECBVehicleAssistKind K = KindFor(InCaller->GetOperator());
 	if (!HasRealModel(K)) return nullptr;
+	// A39: a gunship over a closed building sees nobody (its bullets ended on the roof): the radio support takes over there
+	if (CBData::IsIndoor(InCaller->GetWorld()) && (K == ECBVehicleAssistKind::PatrolHeli || K == ECBVehicleAssistKind::ArmedDrone)) return nullptr;
 	// A24.4: the road vehicles (ram, technical, harvester, dolmuş, bucket / spray / fire truck) were replaced by
 	// passive air / artillery support (CBCharacter); only the aircraft and the healers still fly in
 	if (!bActiveIn && K != ECBVehicleAssistKind::PatrolHeli && K != ECBVehicleAssistKind::ArmedDrone
@@ -156,7 +158,7 @@ FVector ACBVehicleAssist::GroundNear(const FVector& P) const
 {
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(CBVehGround), false, this);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0.f, 0.f, 800.f), P - FVector(0.f, 0.f, 4000.f), ECC_Visibility, Q))
+	if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0.f, 0.f, CBData::IsIndoor(GetWorld()) ? 60.f : 800.f), P - FVector(0.f, 0.f, 4000.f), ECC_Visibility, Q))
 		return Hit.ImpactPoint;
 	return FVector(P.X, P.Y, 0.f);
 }

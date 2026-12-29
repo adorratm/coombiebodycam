@@ -1,6 +1,7 @@
 #include "CBAbilityComponent.h"
 
 #include "CBCharacter.h"
+#include "CBSupport.h"
 #include "CBFx.h"
 #include "CBTurret.h"
 #include "CBPropActor.h"
@@ -1276,6 +1277,7 @@ void UCBAbilityComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const FPendingBlast B = Blasts[i];
 		Blasts.RemoveAtSwap(i);
 		Explode(B.Loc, B.Radius, B.Damage, B.Color, B.Status, B.StatusPower, B.Knock);
+		if (B.Radius >= 340.f && B.Damage >= 150.f && (B.Status == ECBStatus::None || B.Status == ECBStatus::Burn)) CBCollapse::Blast(GetWorld(), B.Loc, B.Radius); // A39
 		if (B.Zone != ECBZoneKind::None) AddZone(GroundAt(B.Loc), B.Zone, B.ZoneRadius, B.ZoneDps, B.ZoneDur, false, B.Color);
 		for (int32 k = 0; k < B.Cluster; ++k)
 		{

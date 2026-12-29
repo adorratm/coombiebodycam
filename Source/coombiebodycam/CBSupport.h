@@ -22,6 +22,18 @@ namespace CBSupport
 	COOMBIEBODYCAM_API const TCHAR* Key(ECBSupportKind Kind);
 }
 
+/** A39: closed maps give way under heavy fire: the ceiling comes down and lets daylight in, inner walls are breached, lamps die; in the mine rock falls */
+namespace CBCollapse
+{
+	/** a heavy blast at floor point At; does nothing on open maps */
+	void Blast(UWorld* World, const FVector& At, float Radius);
+	/** the building shakes: dust trickles from the ceiling round the player */
+	void Rumble(UWorld* World, float Seconds);
+	void Tick(UWorld* World, const APawn* Player, float Dt);
+	/** ground under P; indoors searched from head height, not from the roof */
+	FVector Ground(UWorld* World, const FVector& P);
+}
+
 UCLASS()
 class COOMBIEBODYCAM_API ACBSupport : public AActor
 {

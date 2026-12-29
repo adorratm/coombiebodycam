@@ -25,6 +25,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 
 namespace
 {
@@ -124,14 +126,37 @@ static void CBObjectiveExtra(AStaticMeshActor* A, const TCHAR* Name, const FVect
 }
 
 /** the convoy truck: model base on the road, nose along the driving direction */
-static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw)
+static void CBPlaceTruck(AActor* A, const FVector& Ground, float Yaw, const TCHAR* Key = TEXT("sf_mrap"))
 {
 	if (!A) return;
-	const FBox B = CBProps::Bounds(TEXT("sf_mrap"));
+	const FBox B = CBProps::Bounds(Key);
 	if (!B.IsValid) { A->SetActorLocationAndRotation(Ground + FVector(0.f, 0.f, 130.f), FRotator(0.f, Yaw, 0.f)); return; }
-	A->SetActorLocationAndRotation(Ground - FVector(0.f, 0.f, B.Min.Z * A->GetActorScale3D().Z), FRotator(0.f, Yaw + CBProps::NoseYaw(TEXT("sf_mrap")), 0.f));
+	A->SetActorLocationAndRotation(Ground - FVector(0.f, 0.f, B.Min.Z * A->GetActorScale3D().Z), FRotator(0.f, Yaw + CBProps::NoseYaw(Key), 0.f));
 	// no wheel roll: this model's wheel parts hold several wheels each, so turning them threw the tyres off the axle
 }
+
+/** A39: a lorry does not fit through a corridor: closed maps push a loaded cart along the walkable way */
+static const TCHAR* CBConvoyKey(const UWorld* W) { return CBData::IsIndoor(W) ? TEXT("industrial_storage_cart") : TEXT("sf_mrap"); }
+
+/** length of the walkable way From -> To and a point on it a little ahead; < 0 = no way found */
+static float CBConvoyWay(UWorld* W, const FVector& From, const FVector& To, FVector& Ahead)
+{
+	const UNavigationPath* Way = UNavigationSystemV1::FindPathToLocationSynchronously(W, From, To);
+	if (!Way || !Way->IsValid() || Way->PathPoints.Num() < 2) return -1.f;
+	float Len = 0.f;
+	bool bGot = false;
+	for (int32 i = 1; i < Way->PathPoints.Num(); ++i)
+	{
+		const FVector A = Way->PathPoints[i - 1], B = Way->PathPoints[i];
+		const float D = FVector::Dist(A, B);
+		if (!bGot && Len + D >= 60.f) { Ahead = FMath::Lerp(A, B, (60.f - Len) / FMath::Max(D, 1.f)); bGot = true; }
+		Len += D;
+	}
+	if (!bGot) Ahead = Way->PathPoints.Last();
+	return Len;
+}
+static float CBConvoyLen = 0.f, CBConvoyLeft = 0.f, CBConvoyNext = 0.f;
+static FVector CBConvoyAhead = FVector::ZeroVector;
 
 /** A27: the realistic soldier (Quantum sample, UE5 skeleton) with a rifle; Lyra clip. False = pack not imported on this machine */
 static bool CBQuantumSoldier(AActor* A, float HalfHeight, const TCHAR* Clip, const FLinearColor& Cloth)
@@ -351,10 +376,26 @@ void ACBGameMode::SetupMode()
 	{
 		FVector End;
 		FindObjectivePoint(End, 6000.f, 9000.f);
-		FCBObjective& Truck = AddObjective(CBObj::Escort, HomeLocation + FVector(300.f, 0.f, -90.f), 800.f, TEXT("Z\u0131rhl\u0131 kamyon"), ColDefend);
+		const bool bCart = CBData::IsIndoor(GetWorld());
+		FVector From = HomeLocation + FVector(300.f, 0.f, -90.f);
+		if (bCart)
+		{
+			FNavLocation NL;
+			UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+			if (Nav && Nav->ProjectPointToNavigation(HomeLocation + FVector(180.f, 0.f, -90.f), NL, FVector(300.f, 300.f, 200.f))) From = NL.Location;
+		}
+		CBConvoyLen = CBConvoyLeft = CBConvoyNext = 0.f;
+		CBConvoyAhead = From;
+		FCBObjective& Truck = AddObjective(CBObj::Escort, From, 800.f, bCart ? TEXT("Malzeme arabas\u0131") : TEXT("Z\u0131rhl\u0131 kamyon"), ColDefend);
 		Truck.MaxHp = Truck.Hp = 100.f;
-		Truck.Prop = CBDressObjective(SpawnProp(Truck.Location, FVector(520.f, 230.f, 260.f), FLinearColor(0.12f, 0.14f, 0.1f), true), TEXT("sf_mrap"), Truck.Location, 640.f);
-		CBPlaceTruck(Truck.Prop, Truck.Location, (End - Truck.Location).Rotation().Yaw);
+		Truck.Prop = CBDressObjective(SpawnProp(Truck.Location, bCart ? FVector(130.f, 70.f, 110.f) : FVector(520.f, 230.f, 260.f), FLinearColor(0.12f, 0.14f, 0.1f), true), CBConvoyKey(GetWorld()), Truck.Location, bCart ? 150.f : 640.f);
+		if (bCart && Truck.Prop)
+		{
+			TArray<UPrimitiveComponent*> Prims;
+			Truck.Prop->GetComponents(Prims);
+			for (UPrimitiveComponent* Prim : Prims) Prim->SetCanEverAffectNavigation(false); // it would cut its own way out of the nav mesh
+		}
+		CBPlaceTruck(Truck.Prop, Truck.Location, (End - Truck.Location).Rotation().Yaw, CBConvoyKey(GetWorld()));
 		AddObjective(CBObj::Drop, End, 600.f, TEXT("Tahliye noktas\u0131"), ColHold);
 		StageCount = 3;
 		StageTimer = ConvoyAmbushSeconds;
@@ -735,7 +776,14 @@ void ACBGameMode::TickMode(float Dt)
 		if (Truck.Hp <= 0.f) { Lose(TEXT("KAMYON YOK OLDU")); break; }
 		const FVector ToGoal = (Goal.Location - Truck.Location) * FVector(1.f, 1.f, 0.f);
 		const float Total = FMath::Max(1.f, FVector::Dist2D(Goal.Location, HomeLocation));
-		const float Done = 1.f - FMath::Clamp(ToGoal.Size() / Total, 0.f, 1.f);
+		const bool bCart = CBData::IsIndoor(GetWorld());
+		if (bCart && GetWorld()->GetTimeSeconds() >= CBConvoyNext)
+		{
+			CBConvoyNext = GetWorld()->GetTimeSeconds() + 0.35f;
+			const float Len = CBConvoyWay(GetWorld(), Truck.Location, Goal.Location, CBConvoyAhead);
+			if (Len > 0.f) { CBConvoyLeft = Len; CBConvoyLen = FMath::Max(CBConvoyLen, Len); }
+		}
+		const float Done = bCart ? (CBConvoyLen > 1.f ? 1.f - FMath::Clamp(CBConvoyLeft / CBConvoyLen, 0.f, 1.f) : 0.f) : 1.f - FMath::Clamp(ToGoal.Size() / Total, 0.f, 1.f);
 		const bool bEscort = AnyPlayerWithin(Truck.Location, Truck.Radius);
 		const float NextCheck = float(Stage + 1) / float(StageCount + 1);
 		if (StageTimer < 0.f)
@@ -750,15 +798,16 @@ void ACBGameMode::TickMode(float Dt)
 		{
 			if (bEscort && ToGoal.Size() > 200.f)
 			{
-				FVector Step = ToGoal.GetSafeNormal() * ConvoySpeed * Dt;
+				const FVector Way = bCart ? (CBConvoyAhead - Truck.Location) * FVector(1.f, 1.f, 0.f) : ToGoal;
+				const FVector Step = Way.GetClampedToMaxSize(1.f) * ConvoySpeed * Dt;
 				FVector NewLoc = Truck.Location + Step;
 				FHitResult Hit;
 				FCollisionQueryParams Params(SCENE_QUERY_STAT(CBConvoy), false, Truck.Prop.Get());
-				if (GetWorld()->LineTraceSingleByChannel(Hit, NewLoc + FVector(0.f, 0.f, 600.f), NewLoc - FVector(0.f, 0.f, 1500.f), ECC_Visibility, Params)) NewLoc.Z = Hit.ImpactPoint.Z;
+				if (GetWorld()->LineTraceSingleByChannel(Hit, NewLoc + FVector(0.f, 0.f, bCart ? 60.f : 600.f), NewLoc - FVector(0.f, 0.f, 1500.f), ECC_Visibility, Params)) NewLoc.Z = Hit.ImpactPoint.Z;
 				Truck.Location = NewLoc;
 				if (Truck.Prop)
 				{
-					CBPlaceTruck(Truck.Prop, NewLoc, ToGoal.Rotation().Yaw);
+					CBPlaceTruck(Truck.Prop, NewLoc, bCart ? FMath::RInterpTo(FRotator(0.f, Truck.Prop->GetActorRotation().Yaw - CBProps::NoseYaw(CBConvoyKey(GetWorld())), 0.f), Way.IsNearlyZero(5.f) ? FRotator(0.f, Truck.Prop->GetActorRotation().Yaw - CBProps::NoseYaw(CBConvoyKey(GetWorld())), 0.f) : Way.Rotation(), Dt, 3.f).Yaw : ToGoal.Rotation().Yaw, CBConvoyKey(GetWorld()));
 				}
 				if (ACBFx* F = Truck.Ring.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 8.f));
 				if (ACBFx* F = Truck.Beacon.Get()) F->SetActorLocation(NewLoc + FVector(0.f, 0.f, 1500.f));
