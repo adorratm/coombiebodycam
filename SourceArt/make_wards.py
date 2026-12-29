@@ -154,6 +154,7 @@ class Map:
                 self.give(m, mats, turned(t, (7650, -1027), (x, y), yaw), sh, False)
         if on:
             self.lights.append(["RectLightComponent", [x, y, 318, -88, yaw - 90, 0, 1, 1, 1], {"intensity": ev, "attenuation_radius": 1350.0, "source_width": 16.0, "source_height": 160.0, "barn_door_angle": 60.0, "barn_door_length": 12.0, "cast_shadows": True}, col])
+            self.lights.append(["PointLightComponent", [x, y, 235, 0, 0, 0, 1, 1, 1], {"intensity": ev - 1.6, "attenuation_radius": 1100.0, "source_radius": 60.0, "specular_scale": 0.0, "cast_shadows": False, "volumetric_scattering_intensity": 0.3}, col])   # light thrown back by floor and walls
 
     def save(self, start, yaw, like="/Game/CB/Maps/L_Derelict"):
         meshes = [[k[0], list(k[1]) if k[1] else None, k[2], k[3], v] for k, v in self.groups.items()]
@@ -465,7 +466,7 @@ for i, j, on in [(1, 0, 1), (4, 0, 1), (7, 0, 0), (9, 0, 1), (13, 0, 1), (0, 3, 
     if not r:
         continue
     ver = r == "a" and (M.room(int(i), int(j) - 1) == "a" and M.room(int(i), int(j) + 1) == "a")
-    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if ver else 0, (9.8 if r == "H" else 9.1) + R.uniform(-0.5, 0.3), AMB if r in "GJ" else ICE, bool(on))
+    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if ver else 0, (9.8 if r == "H" else 9.5) + R.uniform(-0.5, 0.3), AMB if r in "GJ" else ICE, bool(on))
 for i, j in ((8.5, 5.2), (0.5, 12.5), (14.5, 0.5), (12.5, 9.5)):
     M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.6, "attenuation_radius": 750.0, "cast_shadows": True}, RED])
 M.save([8.5 * G, 7.6 * G, 120], -90)
