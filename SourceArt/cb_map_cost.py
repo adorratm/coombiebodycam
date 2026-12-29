@@ -1,5 +1,6 @@
 """A33: what costs the frame time on a map: averages of the frame time while single features are switched off one after the other, zombies kept away
-(first and last row = everything on), then crawler speed. Saved/cb_map_cost.txt = level path -> Saved/cb_map_cost_out.txt"""
+(first and last row = everything on), then crawler speed. Saved/cb_map_cost.txt = level path -> Saved/cb_map_cost_out.txt
+Command py:shadowcache static|auto switches the shadow cache mode of all standing meshes."""
 import os
 import time
 import unreal
@@ -41,6 +42,15 @@ def out(m):
 
 
 def cmd(w, c):
+    if c.startswith("py:shadowcache "):  # how the shadow maps of everything standing react to materials that sway in the wind
+        mode = getattr(unreal.ShadowCacheInvalidationBehavior, c.split()[1].upper())
+        n = 0
+        for a in GS.get_all_actors_of_class(w, unreal.Actor):
+            for k in a.get_components_by_class(unreal.StaticMeshComponent):
+                k.set_editor_property("shadow_cache_invalidation_behavior", mode)
+                n += 1
+        out("shadow cache %s on %d components" % (c.split()[1], n))
+        return
     unreal.SystemLibrary.execute_console_command(w, c)
 
 

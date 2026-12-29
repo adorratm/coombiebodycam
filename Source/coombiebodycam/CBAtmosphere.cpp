@@ -15,6 +15,9 @@
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<float> CVarSunStep(TEXT("cb.sky.SunStep"), 0.5f, TEXT("the sun moves in steps of this many degrees (0 = every frame: all shadow maps are drawn anew in every frame)"));
 
 ACBAtmosphere::ACBAtmosphere()
 {
@@ -251,8 +254,17 @@ void ACBAtmosphere::ApplyLighting(float Alpha)
 
 	if (Sun.IsValid())
 	{
-		if (SunActor.IsValid()) SunActor->SetActorRotation(FRotator(Pitch, Yaw, 0.f));
-		else Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
+		// A36: the sun crept on in every frame, so every shadow map of the level was drawn anew in every frame.
+		// It now moves in small steps; in between the shadow maps are kept.
+		const FRotator Now = Sun->GetComponentRotation();
+		const float StepDeg = CVarSunStep.GetValueOnGameThread();
+		const bool bMove = StepDeg <= 0.f || FMath::Abs(FMath::FindDeltaAngleDegrees(static_cast<float>(Now.Yaw), Yaw)) >= StepDeg
+			|| FMath::Abs(FMath::FindDeltaAngleDegrees(static_cast<float>(Now.Pitch), Pitch)) >= StepDeg;
+		if (bMove)
+		{
+			if (SunActor.IsValid()) SunActor->SetActorRotation(FRotator(Pitch, Yaw, 0.f));
+			else Sun->SetWorldRotation(FRotator(Pitch, Yaw, 0.f));
+		}
 		// night: keep a usable moon fill instead of crushing the directional to near-zero
 		// A27: the maps' own sun value is a moon (0.9 - 2.3 lux), so noon looked like dusk. By day use real daylight,
 		// weaker under rain clouds; the authored value stays the night look.
