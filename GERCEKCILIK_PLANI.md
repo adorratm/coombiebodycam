@@ -399,13 +399,14 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
 | 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
-| 2026-12-29 | 36.1 | Güneş her karede döndüğü için açık haritalarda bütün gölgeler her karede baştan çiziliyordu → güneş 0,5 derecelik adımlarla ilerliyor (`cb.sky.SunStep`). Kod yazıldı, DERLENMEDİ, ölçülmedi. Editör açılınca `cb_queue.py` kendiliğinden ölçer (`Saved/cb_queue.txt`, `cb_cost_*.txt`) ve Eski Maden paketini okur (`cb_mine.json`). 🔄 | Claude |
+| 2026-12-29 | 37.1 | **Yeni harita: Eski Maden** (`L_Mine`, ~120 x 110 m, kapalı alan): 7 mağara, 12 galeri (raylı kemerli, kütük kaplı, çıplak kaya). Kaya gövdesi `make_mine.py` ile üretildi, parçalar Scene_OldMine paketinden, kurucu `cb_build_mine.py`. Oyunda görüldü, zombiler oyuncuya ulaşıyor, zombili 78 FPS (editör). Öteki modlar ve yetenekler denenmedi. Kayıt: `Saved/Mine` (karolar git'te yok, betik yeniden üretir). 🧪 | Claude |
+| 2026-12-29 | 36.1 | Güneş her karede döndüğü için açık haritalarda bütün gölgeler her karede baştan çiziliyordu → güneş 0,5 derecelik adımlarla ilerliyor (`cb.sky.SunStep`). Ölçüldü (Sinematik, zombisiz, editör): Karlı Orman 27,0→20,7 ms, Köy 23,0→19,0 ms, Kale 17,7→15,3 ms. Güneşin adımı oynarken göze batıyor mu bakılacak. 🧪 | Claude |
 | 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
 | 2026-12-27 | 32.3 | Sürünen zombi 3.1 → 4.0, larva 4.4 → 5.2 hız; sürünme animasyonu da hızlanıyor. 🧪 | Claude |
 | 2026-12-27 | 32.2 | Oyun içi eller: her silahın kabzası M4 kitinin eline getiriliyor, sol el IK ile ön kundağa / ön kabzaya gidiyor (`cb.kit.Fit`, `CBSoldier::NudgeLeftHand`). 20 silahla görüldü. 🧪 | Claude |
 | 2026-12-27 | 32.4 | Atılan ikmal: düz kutular yerine gerçek asker sandığı, mermi kutusu, sağlık kutusu. Zırh plakası hâlâ düz levha. Oyunda görüldü. 🧪 | Claude |
 | 2026-12-27 | 32.3 | Oyun içi tabanca ve yakın dövüş tutuşu (kadın + erkek): kabza avuçta, parmaklar kabzaya göre açılıyor (`CBSoldier::CloseHands`, `CBFistPose`, `CBPistolGrip`; ayar `cb.hand.RFist/LFist/RCurl/LCurl`). Bıçak ters asılıydı, pala/balta/sopa/balyoz yan duruyordu → uç ileri, keskin yan aşağı, uzun saplarda iki el. Savurma yeni duruşa göre. Pompalıda nişan alırken görüntüye giren deri düzeldi. Bıçak, pala, katana, balta, sopa, balyoz ve 6 tabanca oyunda görüldü. 🧪 | Claude |
-| 2026-12-27 | 32.2 | 12 operatörün hepsi MetaHuman kafalı; lobide görüldü. Çığlıkçının mor parlaması kısıldı (oyunda henüz görülmedi). 🧪 | Claude |
+| 2026-12-27 | 32.2 | 12 operatörün hepsi MetaHuman kafalı; lobide görüldü. Çığlıkçının mor parlaması kısıldı (oyunda görüldü). 🧪 | Claude |
 | 2026-12-27 | 32.1 | Silah şekilleri ölçüldü (`cb_gun_shapes.py` → `CBGunHold::Points`, 35 silah): lobide iki el gerçek kabza ve kundakta. 12 silahla görüldü. 🧪 | Claude |
 | 2026-12-27 | 31.4 | Lobi tutuşu: iki elin yeri yeniden ayarlandı (`cb.lobby.RWrist` -7,2.6,4 · `cb.lobby.Support` -21,-2.5,6.5). Ironclad'in tüfeğinde iyi; MP5, PKM, SPAS, M79, pompalı ve MAC-10'da el kabzaya tam oturmuyor → silah silah ayar gerekli. 🧪 | Claude |
 | 2026-12-27 | 31.3 | Ironclad = MetaHuman kafası + saçı (`MH_ironclad`, Victor hazır yüzü) + Quantum gövdesi (`cb.op.Head 1`). Lobide görüldü; kullanıcı onayı bekleniyor. Yapım: `cb_mh_make.py` (rig → tex → build), deneme: `cb_lobby_ops.py`. 🧪 | Claude |
@@ -425,7 +426,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (12-27):** Çığlıkçı parlamasını oyunda gör; Karlı Orman FPS (gölge ~9 ms); yeni haritalar (Old Mine, Laboratuvar, Hastane); Cadı’nın yüzüne düşen saç, Breaker’ın yakasındaki ten lekesi; bıçağın ağır vuruşu ve tabancada şarjör değiştirme yakından bakılacak.
+**Sıradaki (12-29):** Laboratuvar ve Hastane (Derelict parçalarıyla); Eski Maden’de öteki modlar ve yetenekler; Cadı’nın yüzüne düşen saç, Breaker’ın yakasındaki ten lekesi; bıçağın ağır vuruşu ve tabancada şarjör değiştirme yakından bakılacak.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
