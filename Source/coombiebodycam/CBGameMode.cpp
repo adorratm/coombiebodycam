@@ -467,6 +467,7 @@ void ACBGameMode::Tick(float DeltaSeconds)
 	}
 
 	CBLampShadows::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0));
+	CBBounds::Tick(GetWorld());
 	CBCollapse::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0), DeltaSeconds);
 	SimTime += DeltaSeconds;
 	TickDirector(DeltaSeconds);

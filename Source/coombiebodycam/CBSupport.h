@@ -34,6 +34,12 @@ namespace CBCollapse
 	FVector Ground(UWorld* World, const FVector& P);
 }
 
+/** A41: the playable part of a map is what can be walked to from the start; whoever climbs or jumps out of it is held at its edge */
+namespace CBBounds
+{
+	void Tick(UWorld* World);
+}
+
 UCLASS()
 class COOMBIEBODYCAM_API ACBSupport : public AActor
 {

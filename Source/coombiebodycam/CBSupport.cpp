@@ -3,6 +3,7 @@
 #include "CBAbilityComponent.h"
 #include "CBAudio.h"
 #include "CBCharacter.h"
+#include "CBGameMode.h"
 #include "CBPickup.h"
 #include "CBPropActor.h"
 #include "CBVfx.h"
@@ -13,8 +14,12 @@
 #include "Components/LocalLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/Light.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "NavMesh/RecastNavMesh.h"
 #include "NavigationSystem.h"
 #include "UObject/UObjectIterator.h"
 #include "Components/StaticMeshComponent.h"
@@ -916,8 +921,8 @@ namespace CBCollapse
 	/** daylight through a hole in the roof slab */
 	static void Hole(UWorld* World, const FVector& Floor)
 	{
-		if (Holes.Num() >= 8) return;
-		for (const FVector& H : Holes) if (FVector::Dist2D(H, Floor) < 480.f) return;
+		if (Holes.Num() >= 36) return;
+		for (const FVector& H : Holes) if (FVector::Dist2D(H, Floor) < 420.f) return;
 		FHitResult Up;
 		if (!World->LineTraceSingleByObjectType(Up, Floor + FVector(0.f, 0.f, 150.f), Floor + FVector(0.f, 0.f, 900.f), FCollisionObjectQueryParams(ECC_WorldStatic)) || Up.bStartPenetrating) return;
 		Holes.Add(Floor);
@@ -992,33 +997,49 @@ namespace CBCollapse
 		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
 			if (It->GetWorld() == World && It->IsRegistered() && It->GetStaticMesh() && It->Bounds.GetBox().ExpandBy(R + 300.f).IsInside(Mid)) Comps.Add(*It);
 
+		// A41: the sample's own rooms stand as single pieces, not as instances
+		TArray<UStaticMeshComponent*> Loose;
+		const FBox Reach = FBox::BuildAABB(Mid, FVector(R + 300.f));
+		for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+			if (It->GetWorld() == World && It->IsRegistered() && It->IsVisible() && It->GetStaticMesh() && !It->IsA<UInstancedStaticMeshComponent>() && It->GetOwner() != Holder.Get()
+				&& It->Bounds.GetBox().Intersect(Reach) && It->GetStaticMesh()->GetPathName().Contains(TEXT("DerelictCorridor"))) Loose.Add(*It);
+		auto Drop = [](UStaticMeshComponent* C) { C->SetVisibility(false); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); };
 		const double T1 = FPlatformTime::Seconds();
 		// 1. inner walls: there must be walkable floor on both sides, the outer walls stay
 		struct FWall { FTransform T; TArray<UMaterialInterface*> Mats; };
 		TArray<FWall> Walls;
 		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		auto IsWall = [](const FString& N) { return N.StartsWith(TEXT("SM_Wall_Center")) || N.StartsWith(TEXT("SM_Door_Center")) || N.StartsWith(TEXT("SM_DoubleDoor_Center")); };
+		auto TakesWall = [&](const FTransform& T)
+		{
+			if (Walls.Num() >= 3) return false;
+			const FVector L = T.InverseTransformPosition(FVector(Floor.X, Floor.Y, T.GetLocation().Z));
+			if (FMath::Abs(L.X) > 256.f || FMath::Abs(L.Y) > R * 0.8f) return false;
+			for (const float Sd : { -1.f, 1.f })
+			{
+				FNavLocation NL;
+				if (!Nav || !Nav->ProjectPointToNavigation(T.TransformPosition(FVector(0.f, Sd * 170.f, 20.f)), NL, FVector(150.f, 150.f, 120.f))) return false;
+			}
+			return true;
+		};
 		for (UInstancedStaticMeshComponent* C : Comps)
 		{
-			const FString N = C->GetStaticMesh()->GetName();
-			if (!N.StartsWith(TEXT("SM_Wall_Center")) && !N.StartsWith(TEXT("SM_Door_Center")) && !N.StartsWith(TEXT("SM_DoubleDoor_Center"))) continue;
+			if (!IsWall(C->GetStaticMesh()->GetName())) continue;
 			TArray<int32> Gone;
 			for (int32 i : C->GetInstancesOverlappingSphere(Mid, R + 60.f, true))
 			{
 				FTransform T;
-				if (Walls.Num() >= 2 || !C->GetInstanceTransform(i, T, true)) continue;
-				const FVector L = T.InverseTransformPosition(FVector(Floor.X, Floor.Y, T.GetLocation().Z));
-				if (FMath::Abs(L.X) > 256.f || FMath::Abs(L.Y) > R * 0.8f) continue;
-				bool bInside = Nav != nullptr;
-				for (const float Sd : { -1.f, 1.f })
-				{
-					FNavLocation NL;
-					bInside = bInside && Nav->ProjectPointToNavigation(T.TransformPosition(FVector(0.f, Sd * 170.f, 20.f)), NL, FVector(150.f, 150.f, 120.f));
-				}
-				if (!bInside) continue;
+				if (!C->GetInstanceTransform(i, T, true) || !TakesWall(T)) continue;
 				Walls.Add({ T, C->GetMaterials() });
 				Gone.Add(i);
 			}
 			if (Gone.Num() > 0) C->RemoveInstances(Gone);
+		}
+		for (UStaticMeshComponent* C : Loose)
+		{
+			if (!IsWall(C->GetStaticMesh()->GetName()) || !TakesWall(C->GetComponentTransform())) continue;
+			Walls.Add({ C->GetComponentTransform(), C->GetMaterials() });
+			Drop(C);
 		}
 
 		const double T2 = FPlatformTime::Seconds();
@@ -1027,6 +1048,35 @@ namespace CBCollapse
 		struct FFall { UStaticMesh* M; FTransform T; TArray<UMaterialInterface*> Mats; };
 		TArray<FFall> Falls;
 		int32 NumGone = 0;
+		auto Stays = [](const FString& N)
+		{
+			return N == TEXT("Cube") || N.Contains(TEXT("Floor")) || N.Contains(TEXT("TileGroup")) || N.Contains(TEXT("Pillar")) || N.StartsWith(TEXT("SM_Wall_")) || N.StartsWith(TEXT("SM_Window")) || N.Contains(TEXT("Rock_Set"))
+				|| N.StartsWith(TEXT("SM_Door_Center")) || N.StartsWith(TEXT("SM_DoubleDoor_Center"));
+		};
+		auto Beside = [&HoleAt, &Floor](const FVector& Pillar)
+		{
+			if (FVector::Dist2D(Pillar, HoleAt) > 270.f) return; // the hole opens beside a pillar, not round it
+			FVector Aside = (HoleAt - Pillar).GetSafeNormal2D();
+			if (Aside.IsNearlyZero()) Aside = FVector::ForwardVector;
+			HoleAt = FVector(Pillar.X, Pillar.Y, Floor.Z) + Aside * 280.f;
+		};
+		// a piece goes when its middle hangs over the blast or when it was fixed to a broken wall
+		auto Goes = [&](UStaticMesh* M, const FTransform& T, const TArray<UMaterialInterface*>& Mats)
+		{
+			const FBox MB = M->GetBoundingBox();
+			const FVector Ce = T.TransformPosition(MB.GetCenter());
+			bool bOut = Ce.Z > Floor.Z + 285.f && FVector::Dist2D(Ce, Floor) < R + FMath::FRandRange(-45.f, 45.f);
+			for (const FWall& W : Walls)
+			{
+				const FVector L = W.T.InverseTransformPosition(Ce);
+				bOut = bOut || (FMath::Abs(L.X) < 256.f && FMath::Abs(L.Y) < 85.f && L.Z > 25.f);
+			}
+			if (!bOut) return false;
+			++NumGone;
+			const float Size = static_cast<float>((MB.GetSize() * T.GetScale3D().GetAbs()).GetMax());
+			if (Size > 30.f && Size < 330.f && FMath::FRand() < 0.55f) Falls.Add({ M, T, Mats });
+			return true;
+		};
 		for (UInstancedStaticMeshComponent* C : Comps)
 		{
 			UStaticMesh* M = C->GetStaticMesh();
@@ -1034,33 +1084,23 @@ namespace CBCollapse
 			if (N.Contains(TEXT("Pillar")))
 				for (int32 i : C->GetInstancesOverlappingSphere(Mid, 330.f, true))
 				{
-					FTransform T; // the hole opens beside a pillar, not round it
-					if (!C->GetInstanceTransform(i, T, true) || FVector::Dist2D(T.GetLocation(), HoleAt) > 270.f) continue;
-					FVector Aside = (HoleAt - T.GetLocation()).GetSafeNormal2D();
-					if (Aside.IsNearlyZero()) Aside = FVector::ForwardVector;
-					HoleAt = FVector(T.GetLocation().X, T.GetLocation().Y, Floor.Z) + Aside * 280.f;
+					FTransform T;
+					if (C->GetInstanceTransform(i, T, true)) Beside(T.GetLocation());
 				}
-			if (N == TEXT("Cube") || N.Contains(TEXT("Floor")) || N.Contains(TEXT("TileGroup")) || N.Contains(TEXT("Pillar")) || N.StartsWith(TEXT("SM_Wall_")) || N.StartsWith(TEXT("SM_Window")) || N.Contains(TEXT("Rock_Set"))) continue;
-			const FBox MB = M->GetBoundingBox();
+			if (Stays(N)) continue;
 			TArray<int32> Gone;
 			for (int32 i : C->GetInstancesOverlappingSphere(Mid, R + 260.f, true))
 			{
 				FTransform T;
-				if (!C->GetInstanceTransform(i, T, true)) continue;
-				const FVector Ce = T.TransformPosition(MB.GetCenter());
-				bool bOut = Ce.Z > Floor.Z + 285.f && FVector::Dist2D(Ce, Floor) < R + FMath::FRandRange(-45.f, 45.f);
-				for (const FWall& W : Walls)
-				{
-					const FVector L = W.T.InverseTransformPosition(Ce);
-					bOut = bOut || (FMath::Abs(L.X) < 256.f && FMath::Abs(L.Y) < 85.f && L.Z > 25.f);
-				}
-				if (!bOut) continue;
-				Gone.Add(i);
-				const float Size = static_cast<float>((MB.GetSize() * T.GetScale3D().GetAbs()).GetMax());
-				if (Size > 30.f && Size < 330.f && FMath::FRand() < 0.55f) Falls.Add({ M, T, C->GetMaterials() });
+				if (C->GetInstanceTransform(i, T, true) && Goes(M, T, C->GetMaterials())) Gone.Add(i);
 			}
-			NumGone += Gone.Num();
 			if (Gone.Num() > 0) C->RemoveInstances(Gone);
+		}
+		for (UStaticMeshComponent* C : Loose)
+		{
+			const FString N = C->GetStaticMesh()->GetName();
+			if (N.Contains(TEXT("Pillar"))) Beside(C->GetComponentLocation());
+			if (!Stays(N) && C->IsVisible() && Goes(C->GetStaticMesh(), C->GetComponentTransform(), C->GetMaterials())) Drop(C);
 		}
 		const double T3 = FPlatformTime::Seconds();
 		while (Falls.Num() > 22) Falls.RemoveAtSwap(FMath::RandRange(0, Falls.Num() - 1));
@@ -1098,8 +1138,8 @@ namespace CBCollapse
 		for (TActorIterator<ALight> It(World); It; ++It)
 			if (ULightComponent* L = It->GetLightComponent())
 				if (Cast<ULocalLightComponent>(L) && L->IsVisible() && FVector::Dist2D(L->GetComponentLocation(), Floor) < R + 90.f && L->GetComponentLocation().Z > Floor.Z + 200.f) { L->SetVisibility(false); ++Dead; }
-		UE_LOG(LogTemp, Log, TEXT("COOMBIE: collapse at %.0f %.0f: %d pieces, %d walls, %d lamps, %d falling; ms find %.1f walls %.1f hang %.1f heaps %.1f top %.1f, %d groups"), Floor.X, Floor.Y, NumGone, Walls.Num(), Dead, Falls.Num(),
-			(T1 - T0) * 1000.0, (T2 - T1) * 1000.0, (T3 - T2) * 1000.0, (T4 - T3) * 1000.0, (FPlatformTime::Seconds() - T4) * 1000.0, Comps.Num());
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: collapse at %.0f %.0f: %d pieces, %d walls, %d lamps, %d falling; ms find %.1f walls %.1f hang %.1f heaps %.1f top %.1f, %d groups, %d loose"), Floor.X, Floor.Y, NumGone, Walls.Num(), Dead, Falls.Num(),
+			(T1 - T0) * 1000.0, (T2 - T1) * 1000.0, (T3 - T2) * 1000.0, (T4 - T3) * 1000.0, (FPlatformTime::Seconds() - T4) * 1000.0, Comps.Num(), Loose.Num());
 	}
 
 	void Tick(UWorld* World, const APawn* Player, float Dt)
@@ -1154,5 +1194,210 @@ namespace CBCollapse
 	{
 		ACBCharacter* P = World ? Cast<ACBCharacter>(UGameplayStatics::GetPlayerPawn(World, 0)) : nullptr;
 		if (P && Args.Num() > 0) ACBSupport::Call(P, static_cast<ECBSupportKind>(FMath::Clamp(FCString::Atoi(*Args[0]), 0, 7)), P->GetActorLocation() + P->GetActorForwardVector().GetSafeNormal2D() * (Args.Num() > 1 ? FCString::Atof(*Args[1]) : 900.f));
+	}));
+}
+
+// ------------------------------------------------------------------ A41: nobody leaves the map
+namespace CBBounds
+{
+	static TAutoConsoleVariable<int32> CVarBounds(TEXT("cb.world.Bounds"), 1, TEXT("1 = players stay on the part of the map that can be walked to from the start (A41)"));
+
+	struct FArea
+	{
+		TWeakObjectPtr<UWorld> World;
+		TSet<uint64> Seen;            // polygons already looked at in this pass
+		TArray<uint64> Open;
+		TSet<FIntPoint> Cells;        // 1 m cells with walkable ground
+		TArray<uint8> Mask;           // 0 outside, 1 margin or closed-in ground, 2 walkable
+		FIntPoint Min = FIntPoint::ZeroValue, Size = FIntPoint::ZeroValue;
+		float LowZ = 1.0e9f;
+		float NextPass = 0.f, NextHint = 0.f;
+		int32 Passes = 0;
+		bool bRunning = false;
+		FVector Home = FVector::ZeroVector;
+		TMap<TWeakObjectPtr<AActor>, FVector> Good;
+	};
+	static FArea* GArea = nullptr; // made by hand: a guarded static stays unconstructed in a patched editor
+
+	static uint8 At(const FArea& A, const FVector& P)
+	{
+		const FIntPoint C(FMath::FloorToInt32(P.X / 100.0) - A.Min.X, FMath::FloorToInt32(P.Y / 100.0) - A.Min.Y);
+		return C.X >= 0 && C.Y >= 0 && C.X < A.Size.X && C.Y < A.Size.Y ? A.Mask[C.Y * A.Size.X + C.X] : 0;
+	}
+
+	static void Stamp(FArea& A, const TArray<FVector>& V)
+	{
+		FBox2D B(ForceInit);
+		for (const FVector& P : V) { B += FVector2D(P.X, P.Y); A.LowZ = FMath::Min(A.LowZ, static_cast<float>(P.Z)); }
+		// thin polygons: walk the edges; wide ones: test the cell middles
+		for (int32 i = 0; i < V.Num(); ++i)
+		{
+			const FVector P = V[i], Q = V[(i + 1) % V.Num()];
+			const int32 N = FMath::CeilToInt32(FVector::Dist2D(P, Q) / 60.0);
+			for (int32 k = 0; k <= N; ++k)
+			{
+				const FVector X = FMath::Lerp(P, Q, N > 0 ? double(k) / N : 0.0);
+				A.Cells.Add(FIntPoint(FMath::FloorToInt32(X.X / 100.0), FMath::FloorToInt32(X.Y / 100.0)));
+			}
+		}
+		for (int32 Y = FMath::FloorToInt32(B.Min.Y / 100.0); Y <= FMath::FloorToInt32(B.Max.Y / 100.0); ++Y)
+			for (int32 X = FMath::FloorToInt32(B.Min.X / 100.0); X <= FMath::FloorToInt32(B.Max.X / 100.0); ++X)
+			{
+				const FVector2D M(X * 100.0 + 50.0, Y * 100.0 + 50.0);
+				int32 Sign = 0;
+				bool bIn = true;
+				for (int32 i = 0; i < V.Num() && bIn; ++i)
+				{
+					const FVector P = V[i], Q = V[(i + 1) % V.Num()];
+					const double C = (Q.X - P.X) * (M.Y - P.Y) - (Q.Y - P.Y) * (M.X - P.X);
+					const int32 Sg = C > 0.0 ? 1 : C < 0.0 ? -1 : 0;
+					if (Sg != 0 && Sign != 0 && Sg != Sign) bIn = false;
+					if (Sg != 0) Sign = Sg;
+				}
+				if (bIn) A.Cells.Add(FIntPoint(X, Y));
+			}
+	}
+
+	/** steps from the nearest cell that Is() (3-4 chamfer, result in cells * 3) */
+	static void Distance(const FIntPoint& S, TArray<int32>& D)
+	{
+		auto Take = [&S, &D](int32 X, int32 Y, int32 DX, int32 DY, int32 Cost)
+		{
+			const int32 U = X + DX, W = Y + DY;
+			if (U < 0 || W < 0 || U >= S.X || W >= S.Y) return;
+			D[Y * S.X + X] = FMath::Min(D[Y * S.X + X], D[W * S.X + U] + Cost);
+		};
+		for (int32 Y = 0; Y < S.Y; ++Y) for (int32 X = 0; X < S.X; ++X) { Take(X, Y, -1, 0, 3); Take(X, Y, 0, -1, 3); Take(X, Y, -1, -1, 4); Take(X, Y, 1, -1, 4); }
+		for (int32 Y = S.Y - 1; Y >= 0; --Y) for (int32 X = S.X - 1; X >= 0; --X) { Take(X, Y, 1, 0, 3); Take(X, Y, 0, 1, 3); Take(X, Y, 1, 1, 4); Take(X, Y, -1, 1, 4); }
+	}
+
+	static void Finish(FArea& A)
+	{
+		if (A.Cells.Num() < 150) return;
+		const int32 Pad = 9, Grow = 5 * 3, Shrink = CBData::IsIndoor(A.World.Get()) ? 4 * 3 : 3 * 3;
+		FIntPoint Lo(MAX_int32, MAX_int32), Hi(MIN_int32, MIN_int32);
+		for (const FIntPoint& C : A.Cells) { Lo = Lo.ComponentMin(C); Hi = Hi.ComponentMax(C); }
+		A.Min = Lo - FIntPoint(Pad, Pad);
+		A.Size = Hi - Lo + FIntPoint(2 * Pad + 1, 2 * Pad + 1);
+		const int32 N = A.Size.X * A.Size.Y;
+		if (N > 6000000) return;
+		TArray<int32> D;
+		D.Init(100000, N);
+		for (const FIntPoint& C : A.Cells) D[(C.Y - A.Min.Y) * A.Size.X + C.X - A.Min.X] = 0;
+		Distance(A.Size, D);
+		// everything that can be reached from the rim without crossing the grown area is outside; roofs, lakes and rocks inside stay in
+		TArray<uint8> Out;
+		Out.SetNumZeroed(N);
+		TArray<int32> Stack;
+		Stack.Add(0);
+		Out[0] = 1;
+		while (Stack.Num() > 0)
+		{
+			const int32 I = Stack.Pop(EAllowShrinking::No), X = I % A.Size.X, Y = I / A.Size.X;
+			const int32 Next[4] = { X > 0 ? I - 1 : -1, X < A.Size.X - 1 ? I + 1 : -1, Y > 0 ? I - A.Size.X : -1, Y < A.Size.Y - 1 ? I + A.Size.X : -1 };
+			for (const int32 J : Next) if (J >= 0 && !Out[J] && D[J] > Grow) { Out[J] = 1; Stack.Add(J); }
+		}
+		TArray<int32> E;
+		E.Init(100000, N);
+		for (int32 I = 0; I < N; ++I) if (Out[I]) E[I] = 0;
+		Distance(A.Size, E);
+		A.Mask.SetNumZeroed(N);
+		int32 In = 0;
+		for (int32 I = 0; I < N; ++I) { A.Mask[I] = D[I] == 0 ? 2 : E[I] > Shrink ? 1 : 0; In += A.Mask[I] ? 1 : 0; }
+		UE_LOG(LogTemp, Log, TEXT("COOMBIE: map area %s: %d m2 walkable, %d m2 inside, %d x %d m, pass %d"), *A.World->GetMapName(), A.Cells.Num(), In, A.Size.X, A.Size.Y, A.Passes);
+	}
+
+	void Tick(UWorld* World)
+	{
+		if (!World || CVarBounds.GetValueOnGameThread() == 0) return;
+		if (!GArea) GArea = new FArea();
+		if (GArea->World.Get() != World)
+		{
+			*GArea = FArea();
+			GArea->World = World;
+			GArea->NextPass = World->GetTimeSeconds() + 1.5f;
+		}
+		FArea& A = *GArea;
+		const float Now = World->GetTimeSeconds();
+		const APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0);
+		if (!Pawn) return;
+		if (A.Home.IsZero()) A.Home = Pawn->GetActorLocation();
+
+		// 1. which ground can be walked to: spread over frames, repeated while the nav mesh is still growing
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		const ARecastNavMesh* Mesh = Nav ? Cast<ARecastNavMesh>(Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate)) : nullptr;
+		if (Mesh && !A.bRunning && Now >= A.NextPass && A.Passes < 12)
+		{
+			if (UNavigationSystemV1::IsNavigationBeingBuilt(World) && A.Passes == 0 && Now < 25.f) A.NextPass = Now + 1.f;
+			else
+			{
+				A.Seen.Reset();
+				A.Open.Reset();
+				for (const FVector& From : { A.Home, Pawn->GetActorLocation() })
+				{
+					if (A.Mask.Num() > 0 && !At(A, From)) continue;
+					const NavNodeRef First = Mesh->FindNearestPoly(From, FVector(400.f, 400.f, 400.f));
+					if (First != INVALID_NAVNODEREF && !A.Seen.Contains(First)) { A.Seen.Add(First); A.Open.Add(First); }
+				}
+				++A.Passes;
+				A.bRunning = A.Open.Num() > 0;
+				A.NextPass = Now + (A.Passes < 3 ? 6.f : 25.f);
+			}
+		}
+		if (Mesh && A.bRunning)
+		{
+			const double Until = FPlatformTime::Seconds() + 0.0015;
+			TArray<NavNodeRef> Near;
+			TArray<FVector> V;
+			while (A.Open.Num() > 0 && FPlatformTime::Seconds() < Until)
+			{
+				const uint64 Poly = A.Open.Pop(EAllowShrinking::No);
+				V.Reset();
+				if (Mesh->GetPolyVerts(Poly, V) && V.Num() >= 3) Stamp(A, V);
+				Near.Reset();
+				Mesh->GetPolyNeighbors(Poly, Near);
+				for (const NavNodeRef Q : Near) if (Q != INVALID_NAVNODEREF && !A.Seen.Contains(Q)) { A.Seen.Add(Q); A.Open.Add(Q); }
+			}
+			if (A.Open.Num() == 0) { A.bRunning = false; Finish(A); }
+		}
+
+		// 2. whoever steps out is put back on the last good spot, sliding along the edge
+		if (A.Mask.Num() == 0) return;
+		for (TActorIterator<ACBCharacter> It(World); It; ++It)
+		{
+			ACBCharacter* C = *It;
+			const FVector P = C->GetActorLocation();
+			FVector* G = A.Good.Find(C);
+			if (At(A, P) && P.Z > A.LowZ - 700.f) { A.Good.Add(C, P); continue; }
+			if (!G) continue; // never been inside: leave it alone
+			FVector To = *G;
+			if (P.Z > A.LowZ - 700.f && FVector::Dist2D(P, *G) < 400.f)
+			{
+				const FVector SlideX(P.X, G->Y, P.Z), SlideY(G->X, P.Y, P.Z);
+				To = At(A, SlideX) ? SlideX : At(A, SlideY) ? SlideY : FVector(G->X, G->Y, P.Z);
+			}
+			else To.Z += 20.f;
+			C->SetActorLocation(To, false, nullptr, ETeleportType::TeleportPhysics);
+			if (UCharacterMovementComponent* Mv = C->GetCharacterMovement()) { Mv->Velocity.X *= 0.2f; Mv->Velocity.Y *= 0.2f; }
+			if (Now >= A.NextHint)
+			{
+				A.NextHint = Now + 6.f;
+				if (ACBGameMode* GM = World->GetAuthGameMode<ACBGameMode>()) GM->Announce(TEXT("HAR\u0130TA SINIRI"), 1.6f);
+			}
+		}
+	}
+
+	/** Saved/cb_bounds_<map>.pgm: white = walkable, grey = inside, black = outside; one pixel per metre */
+	static FAutoConsoleCommandWithWorldAndArgs GDump(TEXT("cb.test.Bounds"), TEXT("writes the map area to Saved/cb_bounds_<map>.pgm"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+	{
+		if (!GArea || GArea->World.Get() != World || GArea->Mask.Num() == 0) { UE_LOG(LogTemp, Log, TEXT("COOMBIE: no map area yet")); return; }
+		const FArea& A = *GArea;
+		TArray<uint8> Bytes;
+		const FTCHARToUTF8 Head(*FString::Printf(TEXT("P5\n# min %d %d home %.0f %.0f\n%d %d\n255\n"), A.Min.X, A.Min.Y, A.Home.X, A.Home.Y, A.Size.X, A.Size.Y));
+		Bytes.Append(reinterpret_cast<const uint8*>(Head.Get()), Head.Length());
+		for (const uint8 M : A.Mask) Bytes.Add(M == 2 ? 255 : M == 1 ? 110 : 0);
+		FString Name = World->GetMapName();
+		Name.RemoveFromStart(World->StreamingLevelsPrefix);
+		FFileHelper::SaveArrayToFile(Bytes, *(FPaths::ProjectSavedDir() / FString::Printf(TEXT("cb_bounds_%s.pgm"), *Name)));
 	}));
 }
