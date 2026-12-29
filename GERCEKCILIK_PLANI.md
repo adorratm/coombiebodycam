@@ -399,6 +399,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
 | 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
+| 2026-12-29 | 38.1 | **Hastane ve Laboratuvar yenilendi** (`L_DerelictHospital` 77 x 61 m, `L_DerelictLab` 77 x 72 m): Derelict parçalarıyla kat planından kuruldu. Plan `make_wards.py` (girdi: `cb_level_dump.json`, `cb_prop_sizes.json`), kurucu `cb_build_scatter.py`. Lobideki `hospital` ve `lab` bunları açar. Oyunda görüldü, zombiler oyuncuya ulaşıyor, zombili 68 / 70 FPS (editör). Öteki modlar ve yetenekler denenmedi. 🧪 | Claude |
 | 2026-12-29 | 37.1 | **Yeni harita: Eski Maden** (`L_Mine`, ~120 x 110 m, kapalı alan): 7 mağara, 12 galeri (raylı kemerli, kütük kaplı, çıplak kaya). Kaya gövdesi `make_mine.py` ile üretildi, parçalar Scene_OldMine paketinden, kurucu `cb_build_mine.py`. Oyunda görüldü, zombiler oyuncuya ulaşıyor, zombili 78 FPS (editör). Öteki modlar ve yetenekler denenmedi. Kayıt: `Saved/Mine` (karolar git'te yok, betik yeniden üretir). 🧪 | Claude |
 | 2026-12-29 | 36.1 | Güneş her karede döndüğü için açık haritalarda bütün gölgeler her karede baştan çiziliyordu → güneş 0,5 derecelik adımlarla ilerliyor (`cb.sky.SunStep`). Ölçüldü (Sinematik, zombisiz, editör): Karlı Orman 27,0→20,7 ms, Köy 23,0→19,0 ms, Kale 17,7→15,3 ms. Güneşin adımı oynarken göze batıyor mu bakılacak. 🧪 | Claude |
 | 2026-12-27 | 32.4 | "Skeleton is missing bones … Soldier" uyarısı: Asker zombisine kendi iskeleti verildi (`Soldier_OwnSkeleton`, eskisiyle uyumlu). Hareketleri oyunda ayrıca görülecek. 🧪 | Claude |
@@ -426,7 +427,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (12-29):** Laboratuvar ve Hastane (Derelict parçalarıyla); Eski Maden’de öteki modlar ve yetenekler; Cadı’nın yüzüne düşen saç, Breaker’ın yakasındaki ten lekesi; bıçağın ağır vuruşu ve tabancada şarjör değiştirme yakından bakılacak.
+**Sıradaki (12-29):** Eski Maden, Hastane ve Laboratuvar’da öteki modlar ve yetenekler; Cadı’nın yüzüne düşen saç, Breaker’ın yakasındaki ten lekesi; bıçağın ağır vuruşu ve tabancada şarjör değiştirme yakından bakılacak.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.

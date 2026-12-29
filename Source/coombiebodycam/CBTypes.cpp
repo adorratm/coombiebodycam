@@ -365,7 +365,7 @@ namespace CBData
 			Add(TEXT("city"), TEXT("\u00D6l\u00FC \u015Eehir"), TEXT("Gece \u00B7 Ya\u011Fmur"));
 			if (FPackageName::DoesPackageExist(MapPath(TEXT("derelict")))) Add(TEXT("derelict"), TEXT("Terk Edilmi\u015F Koridor"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Foto-ger\u00E7ek\u00E7i"));
 			if (FPackageName::DoesPackageExist(MapPath(TEXT("mine")))) Add(TEXT("mine"), TEXT("Eski Maden"), TEXT("Yer alt\u0131 \u00B7 K\u00FCt\u00FCk t\u00FCneller"));
-			Add(TEXT("hospital"), TEXT("Karantina Hastanesi"), TEXT("Sis \u00B7 Hafif ya\u011Fmur"));
+			Add(TEXT("hospital"), TEXT("Karantina Hastanesi"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Ko\u011Fu\u015Flar"));
 			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Gece \u00B7 Projekt\u00F6rler"));
 			Add(TEXT("harbor"), TEXT("Liman"), TEXT("Ya\u011Fmur \u00B7 Konteynerler"));
 			Add(TEXT("forest"), TEXT("Orman"), TEXT("Sis \u00B7 \u00C7am a\u011Fa\u00E7lar\u0131"));
@@ -373,7 +373,7 @@ namespace CBData
 			Add(TEXT("industrial"), TEXT("Sanayi"), TEXT("Fabrikalar \u00B7 Borular"));
 			Add(TEXT("snow"), TEXT("Karl\u0131 Orman"), TEXT("400 m \u00B7 Donmu\u015F g\u00F6l"));
 			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("Toz \u00B7 S\u0131cak"));
-			Add(TEXT("lab"), TEXT("Laboratuvar"), TEXT("Kapal\u0131 tesis"));
+			Add(TEXT("lab"), TEXT("Laboratuvar"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Deney salonlar\u0131"));
 			Add(TEXT("village"), TEXT("K\u00F6y"), TEXT("Orta\u00E7a\u011F k\u00F6y\u00FC"));
 			Add(TEXT("mall"), TEXT("AVM"), TEXT("Otopark \u00B7 Ma\u011Fazalar"));
 			Add(TEXT("airport"), TEXT("Havaliman\u0131"), TEXT("Pist \u00B7 Hangarlar"));
