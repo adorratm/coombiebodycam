@@ -33,6 +33,17 @@ def finish(m):
         les.editor_request_end_play()
 
 
+def ways(w, pawn, tag):
+    """length of the walkable way from the player to 12 points round him: shorter afterwards = the hole in the wall can be walked"""
+    import math
+    a, r = pawn.get_actor_location(), []
+    for i in range(12):
+        b = unreal.Vector(a.x + 900 * math.cos(i * math.pi / 6), a.y + 900 * math.sin(i * math.pi / 6), a.z - 60)
+        q = unreal.NavigationSystemV1.find_path_to_location_synchronously(w, a, b)
+        r.append("%.0f%s" % (q.get_path_length(), "p" if q.is_partial() else "") if q and q.is_valid() else "-")
+    out("ways %s %s" % (tag, " ".join(r)))
+
+
 def go(p):
     S["phase"], S["mark"] = p, S["t"]
 
@@ -66,6 +77,7 @@ def tick(dt):
             elif S["phase"] == 3 and el > 2.5:
                 pc.set_control_rotation(unreal.Rotator(0, 4, p[3]))
                 if el > 3.0:
+                    ways(w, pawn, "before")
                     for one in c.split(";"):
                         cmd(w, one.strip())
                     S["worst"], S["n"], S["shot"] = 0.0, 0, 0
@@ -83,6 +95,7 @@ def tick(dt):
                     cmd(w, "HighResShot 1600x900")
                 elif S["shot"] == 1 and el > wait + 7:
                     S["shot"] = 2
+                    ways(w, pawn, "after")
                     out("frame ms " + " ".join(map(str, S.pop("ms", []))))
                     cmd(w, "HighResShot 1600x900")
                 elif el > wait + 9:
