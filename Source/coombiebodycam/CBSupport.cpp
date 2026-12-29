@@ -1332,12 +1332,10 @@ namespace CBBounds
 			{
 				A.Seen.Reset();
 				A.Open.Reset();
-				for (const FVector& From : { A.Home, Pawn->GetActorLocation() })
-				{
-					if (A.Mask.Num() > 0 && !At(A, From)) continue;
-					const NavNodeRef First = Mesh->FindNearestPoly(From, FVector(400.f, 400.f, 400.f));
-					if (First != INVALID_NAVNODEREF && !A.Seen.Contains(First)) { A.Seen.Add(First); A.Open.Add(First); }
-				}
+				// always from the start point: a player on the rim could stand next to ground outside
+				NavNodeRef First = Mesh->FindNearestPoly(A.Home, FVector(120.f, 120.f, 250.f));
+				if (First == INVALID_NAVNODEREF) First = Mesh->FindNearestPoly(A.Home, FVector(400.f, 400.f, 400.f));
+				if (First != INVALID_NAVNODEREF) { A.Seen.Add(First); A.Open.Add(First); }
 				++A.Passes;
 				A.bRunning = A.Open.Num() > 0;
 				A.NextPass = Now + (A.Passes < 3 ? 6.f : 25.f);
