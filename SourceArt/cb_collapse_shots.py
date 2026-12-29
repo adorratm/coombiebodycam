@@ -10,7 +10,7 @@ L = [x.strip() for x in open(os.path.join(PROJECT, "Saved", "cb_collapse.txt")) 
 MAP, JOBS = L[0], [(list(map(float, a.split("|")[0].split())), a.split("|")[1].strip()) for a in L[1:]]
 S = {"t": 0.0, "phase": 0, "i": 0, "log": [], "busy": False, "worst": 0.0}
 perf = unreal.get_default_object(unreal.load_class(None, "/Script/UnrealEd.EditorPerformanceSettings"))
-PROP = "throttle_cpu_when_not_foreground"
+PROP = "bThrottleCPUWhenNotForeground"
 old = perf.get_editor_property(PROP)
 perf.set_editor_property(PROP, False)
 
