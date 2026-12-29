@@ -60,6 +60,12 @@ def read():
         if cn not in ("StaticMeshActor", "DecalActor"):
             o, e = a.get_actor_bounds(False)
             places.append([cn, a.get_actor_label(), vec(a.get_actor_location()), vec(o), vec(e)])
+    own = os.path.join(MP, "Saved", "cb_mine_views.txt")  # x y z pitch yaw per line
+    if os.path.exists(own):
+        for line in open(own):
+            f = [float(q) for q in line.split()]
+            if len(f) == 5:
+                M["views"].append(("own", unreal.Vector(*f[:3]), unreal.Rotator(0, f[3], f[4])))
     json.dump({"meshes": meshes, "lights": lights, "actors": places, "kinds": dict(kinds)}, open(os.path.join(MP, "Saved", "cb_mine.json"), "w"), indent=0)
     mlog("%d actors %s" % (len(acts), dict(kinds)))
     mlog("%d meshes, %d placed, %d lights, %d cameras" % (len(meshes), sum(len(v["at"]) for v in meshes.values()), len(lights), len(M["views"])))
@@ -75,13 +81,13 @@ def mtick(dt):
     if now < M["next"]:
         return
     try:
-        if M["i"] >= min(12, len(M["views"])):
+        if M["i"] >= min(16, len(M["views"])):
             mdone("DONE")
             return
         n, l, r = M["views"][M["i"]]
         if not M["shot"]:
             mues.set_level_viewport_camera_info(l, r)
-            M["shot"], M["next"] = True, now + (90 if M["i"] == 0 else 7)  # the first picture waits for shaders and textures
+            M["shot"], M["next"] = True, now + (25 if M["i"] == 0 else 6)  # the first picture waits for shaders and textures
         else:
             unreal.AutomationLibrary.take_high_res_screenshot(1280, 720, "mine_%02d.png" % M["i"])
             mlog("picture %d %s %s" % (M["i"], n, vec(l)))
