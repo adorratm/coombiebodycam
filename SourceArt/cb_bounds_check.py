@@ -1,5 +1,5 @@
 """A41 check: every map's playable area and whether a player who gets out is brought back. Editor job: py:cb_bounds_check.py
-Saved/cb_bounds.txt = level paths, one per line -> Saved/cb_bounds_out.txt + Saved/cb_bounds_<map>.pgm"""
+Saved/cb_bounds.txt = level paths, one per line ("name explore" = first jump 14 times to the farthest known ground, so that the whole map is built) -> Saved/cb_bounds_out.txt + Saved/cb_bounds_<map>.pgm"""
 import math
 import os
 import unreal
@@ -7,7 +7,8 @@ import unreal
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
-MAPS = [x.strip() for x in open(os.path.join(PROJECT, "Saved", "cb_bounds.txt")) if x.strip()]
+ROWS = [x.split() for x in open(os.path.join(PROJECT, "Saved", "cb_bounds.txt")) if x.strip()]
+MAPS = [r[0] for r in ROWS]
 S = {"t": 0.0, "phase": 0, "i": 0, "log": [], "busy": False, "mark": 0.0}
 
 
@@ -64,6 +65,36 @@ def tick(dt):
                 if os.path.exists(f):
                     os.remove(f)
                 cmd(w, "cb.test.Bounds")
+                S.setdefault("been", [])
+                if len(ROWS[S["i"]]) > 1 and len(S["been"]) < 14:
+                    if os.path.exists(f):
+                        mx, my, W, H, px = load(name)
+                        S.setdefault("first", pawn.get_actor_location())
+                        done = S["been"] + [(S["first"].x / 100, S["first"].y / 100)]
+                        best, spot = 0, None
+                        for j in range(3, H - 3, 2):
+                            for i in range(3, W - 3, 2):
+                                if px[j * W + i] == 255 and px[j * W + i + 2] == 255 and px[(j + 2) * W + i] == 255 and px[j * W + i - 2] == 255 and px[(j - 2) * W + i] == 255:
+                                    d = min((i + mx - a) ** 2 + (j + my - b) ** 2 for a, b in done)
+                                    if d > best:
+                                        best, spot = d, (i + mx + 0.5, j + my + 0.5)
+                        if spot and best > 900:
+                            S["been"].append(spot)
+                            z = pawn.get_actor_location().z
+                            hit = unreal.SystemLibrary.line_trace_single(w, unreal.Vector(spot[0] * 100, spot[1] * 100, z + 4000), unreal.Vector(spot[0] * 100, spot[1] * 100, z - 6000), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)
+                            zz = hit.to_tuple()[4].z if hit else z
+                            pawn.set_actor_location(unreal.Vector(spot[0] * 100, spot[1] * 100, zz + 120), False, True)
+                            S["mark"] = S["t"] - 14 + 9
+                            S["busy"] = False
+                            return
+                    if S["been"] and S.get("first"):
+                        S["been"] = S["been"] + [None] * 14
+                        S["busy"] = False
+                        return
+                S["been"], S["first"] = [], S.get("first")
+                if S["first"]:
+                    pawn.set_actor_location(S["first"], False, True)
+                S["first"] = None
                 go(3)
             elif S["phase"] == 3 and el > 0.5:
                 # eight walks: from the start point straight outwards, 60 cm a frame through everything, high above the ground
