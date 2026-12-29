@@ -467,7 +467,7 @@ void ACBGameMode::Tick(float DeltaSeconds)
 	}
 
 	CBLampShadows::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0));
-	CBBounds::Tick(GetWorld());
+	if (CBBounds::Tick(GetWorld())) Announce(TEXT("HAR\u0130TA SINIRI"), 1.6f);
 	CBCollapse::Tick(GetWorld(), UGameplayStatics::GetPlayerPawn(this, 0), DeltaSeconds);
 	SimTime += DeltaSeconds;
 	TickDirector(DeltaSeconds);

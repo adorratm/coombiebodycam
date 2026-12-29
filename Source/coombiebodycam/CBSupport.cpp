@@ -3,7 +3,6 @@
 #include "CBAbilityComponent.h"
 #include "CBAudio.h"
 #include "CBCharacter.h"
-#include "CBGameMode.h"
 #include "CBPickup.h"
 #include "CBPropActor.h"
 #include "CBVfx.h"
@@ -1307,9 +1306,9 @@ namespace CBBounds
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE: map area %s: %d m2 walkable, %d m2 inside, %d x %d m, pass %d"), *A.World->GetMapName(), A.Cells.Num(), In, A.Size.X, A.Size.Y, A.Passes);
 	}
 
-	void Tick(UWorld* World)
+	bool Tick(UWorld* World)
 	{
-		if (!World || CVarBounds.GetValueOnGameThread() == 0) return;
+		if (!World || CVarBounds.GetValueOnGameThread() == 0) return false;
 		if (!GArea) GArea = new FArea();
 		if (GArea->World.Get() != World)
 		{
@@ -1320,7 +1319,7 @@ namespace CBBounds
 		FArea& A = *GArea;
 		const float Now = World->GetTimeSeconds();
 		const APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0);
-		if (!Pawn) return;
+		if (!Pawn) return false;
 		if (A.Home.IsZero()) A.Home = Pawn->GetActorLocation();
 
 		// 1. which ground can be walked to: spread over frames, repeated while the nav mesh is still growing
@@ -1362,7 +1361,8 @@ namespace CBBounds
 		}
 
 		// 2. whoever steps out is put back on the last good spot, sliding along the edge
-		if (A.Mask.Num() == 0) return;
+		if (A.Mask.Num() == 0) return false;
+		bool bHint = false;
 		for (TActorIterator<ACBCharacter> It(World); It; ++It)
 		{
 			ACBCharacter* C = *It;
@@ -1382,9 +1382,10 @@ namespace CBBounds
 			if (Now >= A.NextHint)
 			{
 				A.NextHint = Now + 6.f;
-				if (ACBGameMode* GM = World->GetAuthGameMode<ACBGameMode>()) GM->Announce(TEXT("HAR\u0130TA SINIRI"), 1.6f);
+				bHint = true;
 			}
 		}
+		return bHint;
 	}
 
 	/** Saved/cb_bounds_<map>.pgm: white = walkable, grey = inside, black = outside; one pixel per metre */
