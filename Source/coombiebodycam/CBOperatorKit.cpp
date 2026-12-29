@@ -201,6 +201,7 @@ static TAutoConsoleVariable<int32> CVarMetaHead(TEXT("cb.op.Head"), 1, TEXT("1 =
 
 static TAutoConsoleVariable<float> CVarChest(TEXT("cb.op.Chest"), 0.82f, TEXT("size of the MetaHuman's own shoulders and chest under the shirt"));
 static TAutoConsoleVariable<float> CVarSlim(TEXT("cb.op.Slim"), 1.f, TEXT("women in the soldier's clothes: 1 = narrower shoulders, arms and waist, 0 = the man's body as it is"));
+static TAutoConsoleVariable<float> CVarNeck(TEXT("cb.op.Neck"), 0.88f, TEXT("thick necks (Breaker, Havoc): width of the neck inside the collar (A40)"));
 static TAutoConsoleVariable<float> CVarChestDrop(TEXT("cb.op.ChestDrop"), 1.5f, TEXT("cm the MetaHuman's own shoulders are lowered under the shirt"));
 static TAutoConsoleVariable<int32> CVarOwnBody(TEXT("cb.op.Own"), 0, TEXT("1 = the generated operator bodies of 2026-12-27 (rejected: pale faces, broken shoulders), 0 = soldier / old models"));
 
@@ -519,17 +520,22 @@ namespace CBSoldier
 			{
 				const FString B = R.GetBoneName(i).ToString();
 				Map[i] = BodyRef.FindBoneIndex(R.GetBoneName(i));
-				if (B.Contains(TEXT("clavicle")) || B.Contains(TEXT("upperarm")) || B.Contains(TEXT("latissimus")) || B.StartsWith(TEXT("spine_0"))) Map[i] += 100000;
+				if (B.Contains(TEXT("neck")) && !B.Contains(TEXT("clavicle"))) Map[i] += 200000;
+				else if (B.Contains(TEXT("clavicle")) || B.Contains(TEXT("upperarm")) || B.Contains(TEXT("latissimus")) || B.StartsWith(TEXT("spine_0"))) Map[i] += 100000;
 			}
 		}
 		const TArray<FTransform>& Ref = R.GetRefBonePose();
 		TArray<FTransform> Plain, Final;
+		const FString FaceName = Pose->GetSkinnedAsset()->GetName();
+		const double NeckK = FaceName.Contains(TEXT("breaker")) || FaceName.Contains(TEXT("havoc")) ? FMath::Clamp(CVarNeck.GetValueOnGameThread(), 0.6f, 1.f) : 1.0;
+		const int32 Neck1Body = BodyRef.FindBoneIndex(TEXT("neck_01")), Neck2Body = BodyRef.FindBoneIndex(TEXT("neck_02")) != INDEX_NONE ? BodyRef.FindBoneIndex(TEXT("neck_02")) : BodyRef.FindBoneIndex(TEXT("head"));
 		Plain.SetNumUninitialized(N);
 		Final.SetNumUninitialized(N);
 		for (int32 i = 0; i < N; ++i)
 		{
-			const bool bChest = Map[i] >= 99999;
-			const int32 B = bChest ? Map[i] - 100000 : Map[i];
+			const bool bNeck = Map[i] >= 199999;
+			const bool bChest = !bNeck && Map[i] >= 99999;
+			const int32 B = bNeck ? Map[i] - 200000 : bChest ? Map[i] - 100000 : Map[i];
 			const int32 Par = R.GetParentIndex(i);
 			Plain[i] = BodyCS.IsValidIndex(B) ? BodyCS[B] : Par != INDEX_NONE ? Ref[i] * Plain[Par] : Ref[i];
 			Plain[i].SetScale3D(FVector::OneVector); // the body's own slimming (women) is not for the head
@@ -538,6 +544,16 @@ namespace CBSoldier
 			{
 				Final[i].SetScale3D(FVector(Squeeze));
 				Final[i].AddToTranslation(FVector(0.f, 0.f, -Drop));
+			}
+			else if (bNeck && NeckK < 0.999 && BodyCS.IsValidIndex(Neck1Body) && BodyCS.IsValidIndex(Neck2Body))
+			{
+				// full squeeze at the collar, none from the throat upwards
+				const FVector Base = BodyCS[Neck1Body].GetLocation(), Up = (BodyCS[Neck2Body].GetLocation() - Base).GetSafeNormal();
+				const FVector Off = Plain[i].GetLocation() - Base;
+				const double H = Off | Up;
+				const double K = FMath::Lerp(NeckK, 1.0, FMath::Clamp((H - 1.0) / 6.0, 0.0, 1.0));
+				Final[i].SetLocation(Base + Up * H + (Off - Up * H) * K);
+				Final[i].SetScale3D(FVector(K));
 			}
 			Pose->BoneSpaceTransforms[i] = Par != INDEX_NONE ? Final[i].GetRelativeTransform(Final[Par]) : Final[i];
 		}
@@ -549,6 +565,8 @@ namespace CBSoldier
 	static void PutHead(UPoseableMeshComponent* Body, UBlueprintGeneratedClass* Class, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Parts)
 	{
 		if (!Class || !Class->SimpleConstructionScript) return;
+		// A40: simulated hair flew over the face on every quick turn (and cost GPU time): it follows the head instead
+		if (IConsoleVariable* Sim = IConsoleManager::Get().FindConsoleVariable(TEXT("r.HairStrands.Simulation"))) if (Sim->GetInt() != 0) Sim->Set(0, ECVF_SetByGameSetting);
 		const TArray<USCS_Node*>& Nodes = Class->SimpleConstructionScript->GetAllNodes();
 		USkeletalMeshComponent* Face = nullptr;
 		auto Common = [Body](UPrimitiveComponent* C, USceneComponent* Parent)
