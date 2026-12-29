@@ -155,7 +155,7 @@ static float CBConvoyWay(UWorld* W, const FVector& From, const FVector& To, FVec
 	if (!bGot) Ahead = Way->PathPoints.Last();
 	return Len;
 }
-static float CBConvoyLen = 0.f, CBConvoyLeft = 0.f, CBConvoyNext = 0.f;
+static float CBConvoyMoved = 0.f, CBConvoyLeft = 0.f, CBConvoyNext = 0.f;
 static FVector CBConvoyAhead = FVector::ZeroVector;
 
 /** A27: the realistic soldier (Quantum sample, UE5 skeleton) with a rifle; Lyra clip. False = pack not imported on this machine */
@@ -384,7 +384,7 @@ void ACBGameMode::SetupMode()
 			UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 			if (Nav && Nav->ProjectPointToNavigation(HomeLocation + FVector(180.f, 0.f, -90.f), NL, FVector(300.f, 300.f, 200.f))) From = NL.Location;
 		}
-		CBConvoyLen = CBConvoyLeft = CBConvoyNext = 0.f;
+		CBConvoyMoved = CBConvoyLeft = CBConvoyNext = 0.f;
 		CBConvoyAhead = From;
 		FCBObjective& Truck = AddObjective(CBObj::Escort, From, 800.f, bCart ? TEXT("Malzeme arabas\u0131") : TEXT("Z\u0131rhl\u0131 kamyon"), ColDefend);
 		Truck.MaxHp = Truck.Hp = 100.f;
@@ -773,7 +773,7 @@ void ACBGameMode::TickMode(float Dt)
 	{
 		FCBObjective& Truck = Objectives[0];
 		FCBObjective& Goal = Objectives[1];
-		if (Truck.Hp <= 0.f) { Lose(TEXT("KAMYON YOK OLDU")); break; }
+		if (Truck.Hp <= 0.f) { Lose(CBData::IsIndoor(GetWorld()) ? TEXT("ARABA YOK OLDU") : TEXT("KAMYON YOK OLDU")); break; }
 		const FVector ToGoal = (Goal.Location - Truck.Location) * FVector(1.f, 1.f, 0.f);
 		const float Total = FMath::Max(1.f, FVector::Dist2D(Goal.Location, HomeLocation));
 		const bool bCart = CBData::IsIndoor(GetWorld());
@@ -781,16 +781,16 @@ void ACBGameMode::TickMode(float Dt)
 		{
 			CBConvoyNext = GetWorld()->GetTimeSeconds() + 0.35f;
 			const float Len = CBConvoyWay(GetWorld(), Truck.Location, Goal.Location, CBConvoyAhead);
-			if (Len > 0.f) { CBConvoyLeft = Len; CBConvoyLen = FMath::Max(CBConvoyLen, Len); }
+			if (Len > 0.f) CBConvoyLeft = Len;
 		}
-		const float Done = bCart ? (CBConvoyLen > 1.f ? 1.f - FMath::Clamp(CBConvoyLeft / CBConvoyLen, 0.f, 1.f) : 0.f) : 1.f - FMath::Clamp(ToGoal.Size() / Total, 0.f, 1.f);
+		const float Done = bCart ? CBConvoyMoved / FMath::Max(1.f, CBConvoyMoved + CBConvoyLeft) : 1.f - FMath::Clamp(ToGoal.Size() / Total, 0.f, 1.f);
 		const bool bEscort = AnyPlayerWithin(Truck.Location, Truck.Radius);
 		const float NextCheck = float(Stage + 1) / float(StageCount + 1);
 		if (StageTimer < 0.f)
 		{
 			// holding a checkpoint
 			StageTimer += Dt;
-			ObjectiveText = TEXT("KONTROL NOKTASI: KAMYONU KORU");
+			ObjectiveText = bCart ? TEXT("KONTROL NOKTASI: ARABAYI KORU") : TEXT("KONTROL NOKTASI: KAMYONU KORU");
 			ObjectiveSub = FString::Printf(TEXT("%d sn"), FMath::CeilToInt(-StageTimer));
 			if (StageTimer >= 0.f) { ++Stage; StageTimer = ConvoyAmbushSeconds; Announce(TEXT("KONVOY DEVAM ED\u0130YOR"), 2.f); }
 		}
@@ -804,6 +804,7 @@ void ACBGameMode::TickMode(float Dt)
 				FHitResult Hit;
 				FCollisionQueryParams Params(SCENE_QUERY_STAT(CBConvoy), false, Truck.Prop.Get());
 				if (GetWorld()->LineTraceSingleByChannel(Hit, NewLoc + FVector(0.f, 0.f, bCart ? 60.f : 600.f), NewLoc - FVector(0.f, 0.f, 1500.f), ECC_Visibility, Params)) NewLoc.Z = Hit.ImpactPoint.Z;
+				CBConvoyMoved += static_cast<float>(FVector::Dist2D(Truck.Location, NewLoc));
 				Truck.Location = NewLoc;
 				if (Truck.Prop)
 				{
@@ -825,7 +826,7 @@ void ACBGameMode::TickMode(float Dt)
 				for (int32 i = 0; i < 8; ++i) TrySpawnZombie(CBData::RollZombieKind(Wave, true), &Truck.Location);
 			}
 			ObjectiveText = TEXT("KONVOYA E\u015EL\u0130K ET");
-			ObjectiveSub = bEscort ? FString::Printf(TEXT("kamyon %%%d"), FMath::RoundToInt(Truck.Hp)) : FString(TEXT("kamyon sadece yan\u0131nda biri varken ilerler"));
+			ObjectiveSub = bEscort ? FString::Printf(TEXT("%s %%%d"), bCart ? TEXT("araba") : TEXT("kamyon"), FMath::RoundToInt(Truck.Hp)) : FString(bCart ? TEXT("araba sadece yan\u0131nda biri varken ilerler") : TEXT("kamyon sadece yan\u0131nda biri varken ilerler"));
 		}
 		ObjectiveBar = Done;
 		if (ToGoal.Size() <= 250.f) Win(TEXT("KONVOY ULA\u015ETI"));
