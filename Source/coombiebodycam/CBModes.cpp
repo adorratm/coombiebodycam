@@ -349,7 +349,14 @@ void ACBGameMode::SetupMode()
 		for (int32 i = 0; i < N; ++i)
 		{
 			FVector P;
-			FindObjectivePoint(P, N == 1 ? 500.f : 900.f, N == 1 ? 1200.f : 2600.f);
+			// A42: three generators stand apart, not side by side
+			for (int32 Try = 0; Try < 14; ++Try)
+			{
+				FindObjectivePoint(P, N == 1 ? 500.f : 900.f, N == 1 ? 1200.f : 2600.f);
+				bool bApart = true;
+				for (const FCBObjective& Other : Objectives) bApart = bApart && FVector::Dist2D(Other.Location, P) > 1100.f - Try * 40.f;
+				if (bApart) break;
+			}
 			FCBObjective& O = AddObjective(CBObj::Defend, P, 320.f, TEXT("Jenerat\u00F6r"), ColDefend);
 			O.MaxHp = O.Hp = Mode == ECBMode::Defense ? 900.f : 600.f;
 			O.Prop = CBDressObjective(SpawnProp(P, FVector(170.f, 130.f, 160.f), FLinearColor(0.15f, 0.25f, 0.12f), true), TEXT("portable_generator"), P, 190.f);
