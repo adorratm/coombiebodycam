@@ -69,7 +69,8 @@ def tick(dt):
                 if len(ROWS[S["i"]]) > 1 and len(S["been"]) < 14:
                     if os.path.exists(f):
                         mx, my, W, H, px = load(name)
-                        S.setdefault("first", pawn.get_actor_location())
+                        if not S.get("first"):
+                            S["first"] = pawn.get_actor_location()
                         done = S["been"] + [(S["first"].x / 100, S["first"].y / 100)]
                         best, spot = 0, None
                         for j in range(3, H - 3, 2):

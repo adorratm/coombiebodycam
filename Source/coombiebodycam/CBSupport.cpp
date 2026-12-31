@@ -9,9 +9,11 @@
 #include "CBZombie.h"
 
 #include "Camera/CameraComponent.h"
+#include "Components/BrushComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LocalLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/BlockingVolume.h"
 #include "Engine/Light.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -1307,6 +1309,23 @@ namespace CBBounds
 		UE_LOG(LogTemp, Log, TEXT("COOMBIE: map area %s: %d m2 walkable, %d m2 inside, %d x %d m, pass %d"), *A.World->GetMapName(), A.Cells.Num(), In, A.Size.X, A.Size.Y, A.Passes);
 	}
 
+	/** the village sample keeps its walker on one road with invisible walls and brings a scarecrow scene of its own: both go, CBBounds holds the edge */
+	static void OpenVillage(UWorld* World)
+	{
+		int32 Walls = 0;
+		for (TActorIterator<ABlockingVolume> It(World); It; ++It)
+			if (It->GetActorEnableCollision())
+			{
+				if (UBrushComponent* B = It->GetBrushComponent()) { B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCanEverAffectNavigation(false); }
+				It->SetActorEnableCollision(false);
+				++Walls;
+			}
+		TArray<AActor*> Gone;
+		for (TActorIterator<AActor> It(World); It; ++It) if (It->GetClass()->GetName().Contains(TEXT("Scarecrow"))) Gone.Add(*It);
+		for (AActor* X : Gone) X->Destroy();
+		if (Walls + Gone.Num() > 0) UE_LOG(LogTemp, Log, TEXT("COOMBIE: village opened, %d invisible walls and %d scarecrow actors removed"), Walls, Gone.Num());
+	}
+
 	bool Tick(UWorld* World)
 	{
 		if (!World || CVarBounds.GetValueOnGameThread() == 0) return false;
@@ -1315,7 +1334,9 @@ namespace CBBounds
 		{
 			*GArea = FArea();
 			GArea->World = World;
-			GArea->NextPass = World->GetTimeSeconds() + 1.5f;
+			const bool bVillage = World->GetMapName().Contains(TEXT("MedievalVillage"));
+			if (bVillage) OpenVillage(World);
+			GArea->NextPass = World->GetTimeSeconds() + (bVillage ? 6.f : 1.5f); // there the ground is built anew first
 		}
 		FArea& A = *GArea;
 		const float Now = World->GetTimeSeconds();
