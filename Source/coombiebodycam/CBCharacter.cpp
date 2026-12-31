@@ -2578,10 +2578,11 @@ void ACBCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (CVarTestReload.GetValueOnGameThread() == 1 && Weapon.bMelee)
+	if (CVarTestReload.GetValueOnGameThread() > 0 && Weapon.bMelee)
 	{
+		const bool bHeavy = CVarTestReload.GetValueOnGameThread() == 2;
 		CVarTestReload->Set(0, ECVF_SetByConsole);
-		MeleeAttack(Weapon, false);
+		MeleeAttack(Weapon, bHeavy);
 	}
 	if (CVarTestReload.GetValueOnGameThread() == 1 && Ammo.IsValidIndex(Slot) && Reserve.IsValidIndex(Slot))
 	{

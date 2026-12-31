@@ -101,7 +101,7 @@ def tick(dt):
             elif S["phase"] == 3 and el > 1.5:
                 r = ROWS[S["i"]]
                 cmd(w, "CBWeapon " + r[0])
-                for c in (" ".join(r[1:]).split(";") if len(r) > 1 else []):
+                for c in (" ".join(r[1:]).split(";") if len(r) > 1 and "heavy" not in r else []):
                     cmd(w, c)
                 S["phase"], S["mark"] = 4, S["t"]
             elif S["phase"] == 4 and el > 3.2:
@@ -118,7 +118,7 @@ def tick(dt):
                     S["phase"], S["mark"] = (3 if S["i"] < len(ROWS) else 5), S["t"]
             elif S["phase"] == 6:
                 if S["n"] < 0 and el > 0.6:
-                    cmd(w, "cb.test.Reload 1")
+                    cmd(w, "cb.test.Reload 2" if any("heavy" in x for x in ROWS[S["i"]]) else "cb.test.Reload 1")
                     S["n"], S["mark"] = 0, S["t"]
                 elif 0 <= S["n"] < len(RELOAD) and el > RELOAD[S["n"]]:
                     cmd(w, "HighResShot 1920x1080")
