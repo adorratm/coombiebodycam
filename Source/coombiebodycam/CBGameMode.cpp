@@ -38,6 +38,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "HAL/IConsoleManager.h"
 #include "NavigationSystem.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -601,12 +602,46 @@ bool ACBGameMode::FindSpawnPoint(FVector& OutLocation, const FVector* Near) cons
 	return false;
 }
 
+/** A42: tall foliage (trees) whose trunk stands within Radius of P */
+static int32 CBTreesAt(UWorld* World, const FVector& P, float Radius)
+{
+	int32 N = 0;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (!It->GetClass()->GetName().Contains(TEXT("InstancedFoliageActor"))) continue; // by name: no module dependency
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Comps(*It);
+		for (const UInstancedStaticMeshComponent* C : Comps)
+		{
+			const UStaticMesh* M = C->GetStaticMesh();
+			if (!M || M->GetBoundingBox().GetSize().Z < 300.0 || !C->Bounds.GetBox().ExpandBy(Radius).IsInsideXY(P)) continue;
+			for (const int32 i : C->GetInstancesOverlappingSphere(P, Radius, true))
+			{
+				FTransform T;
+				if (C->GetInstanceTransform(i, T, true) && FVector::Dist2D(T.GetLocation(), P) < Radius) ++N;
+			}
+		}
+	}
+	return N;
+}
+
 bool ACBGameMode::FindObjectivePoint(FVector& Out, float MinDist, float MaxDist, const FVector* From) const
 {
 	const FVector Origin = From ? *From : HomeLocation;
 	if (CBData::IsAuthored(GetWorld()))
 	{
-		if (CBIndoorPoint(GetWorld(), Origin, MinDist * 0.75f, FMath::Max(1500.f, MaxDist), nullptr, Out)) return true;
+		// A42: not in a thicket (the opened village is half forest)
+		const bool bWoods = GetWorld()->GetMapName().Contains(TEXT("MedievalVillage"));
+		int32 Fewest = MAX_int32;
+		FVector Clear = FVector::ZeroVector;
+		for (int32 Try = 0; Try < (bWoods ? 24 : 1); ++Try)
+		{
+			if (!CBIndoorPoint(GetWorld(), Origin, MinDist * 0.75f, FMath::Max(1500.f, MaxDist) * (Try > 10 ? 1.6f : 1.f), nullptr, Out)) continue;
+			if (!bWoods) return true;
+			const int32 Trees = CBTreesAt(GetWorld(), Out, 480.f);
+			if (Trees < Fewest) { Fewest = Trees; Clear = Out; }
+			if (Fewest == 0) break;
+		}
+		if (Fewest < MAX_int32) { Out = Clear; return true; }
 		// A29: the nav mesh is still being built when a run starts; "Out = Origin" put the generator on top of the player.
 		// Free ground in plain view of the origin instead.
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(CBObjView), false);
