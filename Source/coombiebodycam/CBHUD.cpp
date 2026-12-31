@@ -179,7 +179,7 @@ void ACBHUD::DrawHUD()
 			OY += 14.f * UI;
 		}
 		const int32 T = FMath::FloorToInt(GM->GetSimTime());
-		DrawShadowed(FString::Printf(TEXT("%s  //  %s  //  %02d:%02d  //  DALGA %d%s"), *GM->GetModeDef().Name.ToUpper(), *GM->GetDifficultyDef().Name.ToUpper(), T / 60, T % 60, GM->GetWave(), GM->IsHordeNow() ? TEXT("  S\u00DCR\u00DC") : TEXT("")), Pad, OY + 4.f * UI, Dim, Small, UI);
+		DrawShadowed(FString::Printf(TEXT("%s  //  %s  //  %02d:%02d  //  DALGA %d%s"), *CBData::Upper(GM->GetModeDef().Name), *CBData::Upper(GM->GetDifficultyDef().Name), T / 60, T % 60, GM->GetWave(), GM->IsHordeNow() ? TEXT("  S\u00DCR\u00DC") : TEXT("")), Pad, OY + 4.f * UI, Dim, Small, UI);
 
 		DrawMarkers(Player, GM, UI);
 	}
@@ -305,7 +305,7 @@ void ACBHUD::DrawHUD()
 		if (Player->Abilities->IsAiming())
 		{
 			const FCBAbilityDef& AD = Player->Abilities->GetDef(Player->Abilities->GetAimSlot());
-			DrawCentered(AD.Name.ToUpper(), SX * 0.5f, SY * 0.5f + 62.f * UI, FLinearColor(AD.Color.R, AD.Color.G, AD.Color.B, 1.f), Medium, 1.f * UI);
+			DrawCentered(CBData::Upper(AD.Name), SX * 0.5f, SY * 0.5f + 62.f * UI, FLinearColor(AD.Color.R, AD.Color.G, AD.Color.B, 1.f), Medium, 1.f * UI);
 			DrawCentered(AD.Desc, SX * 0.5f, SY * 0.5f + 86.f * UI, FLinearColor(1.f, 1.f, 1.f, 0.85f), Small, 1.05f * UI);
 			DrawCentered(TEXT("hedefi fareyle se\u00E7  //  BIRAK ya da SOL TIK: at  //  SA\u011E TIK: iptal"), SX * 0.5f, SY * 0.5f + 40.f * UI, FLinearColor(1.f, 1.f, 1.f, 0.75f), Small, 1.1f * UI);
 		}

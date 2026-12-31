@@ -262,7 +262,7 @@ void ACBGameMode::StartPlay()
 		GetWorldTimerManager().SetTimer(Later, FTimerDelegate::CreateWeakLambda(this, [this]() { SpawnInteractables(); }), 6.f, false);
 	}
 	else SpawnInteractables();
-	Announce(FString::Printf(TEXT("BODYCAM AKT\u0130F  //  %s  //  %s"), *ModeDef.Name.ToUpper(), *Diff.Name.ToUpper()), 4.5f);
+	Announce(FString::Printf(TEXT("BODYCAM AKT\u0130F  //  %s  //  %s"), *CBData::Upper(ModeDef.Name), *CBData::Upper(Diff.Name)), 4.5f);
 }
 
 void ACBGameMode::EnsureAtmosphere()

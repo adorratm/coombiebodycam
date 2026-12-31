@@ -195,6 +195,20 @@ struct FCBMapInfo
 
 namespace CBData
 {
+	/** capitals the Turkish way: FString::ToUpper leaves \u015F, \u00F6, \u00FC ... small and makes I out of i */
+	inline FString Upper(const FString& In)
+	{
+		static const TCHAR* Small = TEXT("i\u0131\u015F\u00F6\u00FC\u00E7\u011F");
+		static const TCHAR* Big = TEXT("\u0130I\u015E\u00D6\u00DC\u00C7\u011E");
+		FString Out = In;
+		for (TCHAR& Ch : Out)
+		{
+			const TCHAR* At = FCString::Strchr(Small, Ch);
+			Ch = Ch != 0 && At ? Big[At - Small] : FChar::ToUpper(Ch);
+		}
+		return Out;
+	}
+
 	/** A28: level package of a map id ("city" -> /Game/CB/Maps/L_City; the scanned corridor lives in its own pack) */
 	COOMBIEBODYCAM_API FString MapPath(const FString& MapId);
 	/** A28: a map that is one closed building with its own authored lighting: no sun / weather, spawns come from the nav mesh */

@@ -356,7 +356,7 @@ void ACBInteractable::Use(ACBCharacter* By)
 		{
 			const FCBWeaponStats Pick = Options[FMath::RandRange(0, Options.Num() - 1)];
 			By->GiveWeapon(0, Pick);
-			if (GM) GM->NotePickup(Pick.Name.ToUpper(), FString::Printf(TEXT("T%d silah"), Pick.Tier));
+			if (GM) GM->NotePickup(CBData::Upper(Pick.Name), FString::Printf(TEXT("T%d silah"), Pick.Tier));
 		}
 		UCBAudio::Play2D(this, TEXT("weapons/switch"), 0.9f, 0.8f);
 		break;

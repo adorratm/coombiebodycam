@@ -3079,11 +3079,11 @@ void ACBCharacter::UpdateBodycam(float Dt)
 			: FVector(-5.f, 7.f, -8.f);
 		WLoc += FVector(-12.f, 2.f, -9.f) * WallAlpha * (1.f - AimAlpha * 0.5f);
 		WRot.Pitch -= 38.f * WallAlpha * (1.f - AimAlpha * 0.5f);
-		WLoc += SprintOff * SprintAlpha + FVector(2.f, -4.f, -3.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
+		WLoc += SprintOff * SprintAlpha + (Grips.bPistol ? FVector(3.f, -5.f, 7.f) * Rl + FVector(0.f, 0.f, 2.f) * Mag : FVector(2.f, -4.f, -3.f) * Rl + FVector(0.f, 0.f, -2.5f) * Mag) + FVector(-8.f, 0.f, -18.f) * SwitchAlpha;
 
 		WRot.Pitch += LagDelta.Pitch * (bFreeAim ? 1.f - AimAlpha : -(0.35f + HoldWeight * 0.35f)) + WeaponKick * KickMul
 			- SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 8.f : 16.f)
-			+ Rl * 6.f + Mag * 3.f;
+			+ (Grips.bPistol && !Weapon.bMelee ? Rl * 20.f + Mag * 6.f : Rl * 6.f + Mag * 3.f); // A42: a pistol comes up in front of the eyes, else the magazine is changed below the picture
 		WRot.Yaw += LagDelta.Yaw * (bFreeAim ? 1.f - AimAlpha : -(0.35f + HoldWeight * 0.3f))
 			+ SprintAlpha * (Weapon.Archetype == ECBWeaponArchetype::Pistol ? 18.f : 30.f)
 			+ Rl * 3.f;

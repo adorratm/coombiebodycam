@@ -315,7 +315,7 @@ void ACBGameMode::DamageObjectivesFromZombies(float Dt)
 			{
 				ACBFx::Spawn(GetWorld(), ECBFxShape::Sphere, O.Location + FVector(0.f, 0.f, 100.f), 50.f, 500.f, 0.f, ColDanger, 0.6f, 600.f);
 				UCBAudio::Play(this, TEXT("support/explosion"), O.Location, 1.f);
-				Announce(FString::Printf(TEXT("%s YOK ED\u0130LD\u0130"), *O.Label.ToUpper()), 3.f);
+				Announce(FString::Printf(TEXT("%s YOK ED\u0130LD\u0130"), *CBData::Upper(O.Label)), 3.f);
 				ClearObjective(O);
 			}
 		}
@@ -963,7 +963,7 @@ void ACBGameMode::TickMode(float Dt)
 		break;
 	}
 
-	if (ObjectiveText.IsEmpty()) ObjectiveText = ModeDef.Name.ToUpper();
+	if (ObjectiveText.IsEmpty()) ObjectiveText = CBData::Upper(ModeDef.Name);
 }
 
 void ACBGameMode::ApplyDarkness(float Dt)

@@ -157,7 +157,7 @@ namespace
 
 	TSharedRef<SWidget> H3(const FString& S)
 	{
-		return SNew(SBox).Padding(FMargin(0.f, 14.f, 0.f, 8.f))[T(S.ToUpper(), Disp(13.f), CDim)];
+		return SNew(SBox).Padding(FMargin(0.f, 14.f, 0.f, 8.f))[T(CBData::Upper(S), Disp(13.f), CDim)];
 	}
 
 	TSharedRef<SWidget> StatBar(const FString& Label, const FString& Value, float Frac, const FLinearColor& Col = CGreen)
