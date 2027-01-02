@@ -258,6 +258,8 @@ class Land:
                 wear = np.clip(1 - step(-1.5, 2.2, d + 1.2 * noise(X, Y, 2.6, self.seed + 9)), 0, 1)
                 if self.kind in YARD:
                     wear = 1 - step(-0.35, 0.35, d + 0.5 * noise(X, Y, 2.2, self.seed + 9) * (self.kind != "harbor"))
+                    if self.kind == "military":                              # slabs broken up, earth between
+                        wear *= np.clip(0.95 + 1.5 * noise(X, Y, 13, self.seed + 30) + 0.6 * noise(X, Y, 3.5, self.seed + 31), 0, 1)
                 if self.kind == "highway":
                     wear = 1 - step(7.9, 8.5, self.lane(X, Y) + 0.35 * noise(X, Y, 2.6, self.seed + 9))
                 if self.kind in ("forest", "river"):                          # trodden in the middle, green creeping in from the edge
@@ -924,7 +926,7 @@ def hut(L, x, y, w, d, yaw, mat="iron", h=2.7, beds=True):
     box(L, mat, rows)
     lean = np.degrees(np.arctan2(1.45, d / 2))
     sl = np.hypot(1.45, d / 2) + 0.5
-    box(L, "roof", [(*f(0, -sg * (d / 4 + 0.16)), h + 0.66, w + 0.7, sl, 0.10, yaw, 0, sg * lean) for sg in (1, -1)])
+    box(L, "roof", [(*f(0, -sg * (d / 4 + 0.16)), h + 0.66, w + 0.7, sl, 0.10, yaw, 0, -sg * lean) for sg in (1, -1)])
     box(L, "stone", [(x, y, 0.03, w, d, 0.10, yaw, 0, 0)])
     if beds:
         for k in range(int(w / 2.6)):
@@ -954,7 +956,7 @@ def fence(L, x0, y0, x1, y1, gaps=()):
     """chain link along a straight line; gaps = (from, to) in metres along it"""
     D = np.hypot(x1 - x0, y1 - y0)
     n, yaw = int(D / 1.92), np.degrees(np.arctan2(y1 - y0, x1 - x0))
-    rows, posts = [], []
+    rows, posts, bars = [], [], []
     for k in range(n + 1):
         t = k * D / n
         px, py = x0 + (x1 - x0) * t / D, y0 + (y1 - y0) * t / D
@@ -963,8 +965,10 @@ def fence(L, x0, y0, x1, y1, gaps=()):
         m = t + D / n / 2
         if k < n and not any(a < m < b for a, b in gaps) and L.rng.uniform() > 0.03:
             px, py = x0 + (x1 - x0) * m / D, y0 + (y1 - y0) * m / D
-            rows.append((0, px, py, float(L.height(px, py)[0]) + 0.04, 0, yaw, L.rng.uniform(-1.5, 1.5), 2.37))
-    put(L, "fence", ["PROP:modular_chainlink_fence:modular_chainlink_fence_double"], rows)
+            z = float(L.height(px, py)[0])
+            rows.append((px, py, z + 1.22, D / n, 0.012, 2.34, yaw, 0, L.rng.uniform(-1.2, 1.2)))
+            bars += [(px, py, z + q, D / n, 0.045, 0.045, yaw, 0, 0) for q in (0.06, 2.40)]
+    box(L, "wire", rows), box(L, "steel", bars)
     put(L, "fencepost", ["PROP:modular_chainlink_fence:modular_chainlink_fence_post"], posts)
 
 
@@ -1006,7 +1010,7 @@ def crates(L, x, y, n=5, spread=2.0):
 def military(out):
     clear = [(0, 0, 12), (-46, 40, 9), (48, 42, 9), (-46, -42, 9), (46, -40, 9), (0, -92, 12), (110, 20, 12), (-112, 30, 12), (10, 112, 12)]
     L = Land("military", 2310, clear, [(0, 1)], [], 290.0, 168.0, 1.0, (1.5, 2.0), 0.1)
-    L.paved = [(-74, -60, 74, 62), (-5, -170, 5, -58)]
+    L.paved = [(-74, -60, 74, 62), (-5, -165, 5, -58)]
     R, n, s = L.rng, noise, L.seed
     free = lambda x, y, m: (L.way(x, y) > m + 1)
     L.drop("bushes", [PL + "DeadBroomBush/SM_DeadBroomBush_V%d" % k for k in range(1, 10)], 12000, 182, lambda x, y, d, p, q: (q < 34) * (d > 1) * np.clip(0.1 + 0.8 * n(x, y, 15, s + 27), 0.02, 1) * 0.5, (0.5, 1.5), "max", 0.02, 6, gap=1.5, align=0.8, cull=11000)
@@ -1036,6 +1040,16 @@ def military(out):
         L.thing(v, x, y, yaw + R.uniform(-4, 4))
     for x, y in ((-55, -20), (45, 20), (-14, 38), (14, 40), (-36, -36), (60, -24), (25, -8), (-30, 8)):
         crates(L, x, y)
+    for x, yaw, m in ((-34, 0, "boxgreen"), (-8, 0, "iron"), (34, 0, "boxsand")):
+        hut(L, x, 34, 12, 6.6, yaw, m)
+    for x, y, yaw, z in ((-30, -18, 0, 0), (-30, -21, 0, 0), (-29.6, -18.2, 0, 2.6), (16, -14, 90, 0), (34, 20, 0, 0), (34, 23, 0, 0), (-10, 18, 90, 0), (-66, 50, 90, 0), (-63, 50, 90, 0), (12, -56, 0, 0), (-46, -30, 0, 0)):
+        container(L, x, y, yaw, z, ["green", "sand"][int(R.integers(2))])
+    for v, x, y, yaw in (("sf_mrap", 18, -29, 92), ("sf_technical", 24, -28, 86), ("sf_mrap", -20, -28, 90), ("sf_bucket_truck", -52, -12, 20), ("sf_huey", 30, -6, 200), ("covered_car", 14, 58, 8), ("covered_car", -14, 58, 176), ("sf_minibus", 66, 20, 88)):
+        L.thing(v, x, y, yaw + R.uniform(-4, 4))
+    for x, y, k, yaw in ((-34, 26, 7, 0), (26, 26, 6, 0), (-12, -16, 6, 90), (22, 10, 6, 0), (40, -28, 6, 90), (-62, 12, 5, 90), (-20, 10, 5, 0), (0, 20, 6, 0)):
+        hesco(L, x, y, k, yaw, 1)
+    for k in range(14):
+        L.thing("barrel_03", *[(-24, -33), (36, -36), (-56, 24), (20, 46), (60, -46)][k % 5] + R.uniform(-1.6, 1.6, 2), R.uniform(0, 360))
     for x, y, yaw in ((-16, -12, 40), (18, 14, 220), (-60, 30, 0), (58, -14, 140)):
         L.thing("flood_lights", x, y, yaw, part="flood_lights_standing_single_stand"), L.thing("portable_generator", x + 1.8, y + 1, yaw)
         L.lights.append([x * 100, y * 100, 260, 20.0, 1800, [1.0, 0.95, 0.85]])
@@ -1049,19 +1063,19 @@ def military(out):
 def airport(out):
     clear = [(0, 0, 10), (-60, 30, 8), (60, 30, 8), (-60, -30, 8), (60, -30, 8), (0, 62, 8), (-110, 96, 12), (116, 100, 12), (0, -118, 12)]
     L = Land("airport", 3411, clear, [(0, 1)], [], 300.0, 172.0, 1.0, (1.5, 2.0), 0.1)
-    L.paved = [(-290, -62, 290, -34), (-92, -2, 92, 74), (-76, -35, -62, 0), (62, -35, 76, 0), (-7, -35, 7, 0), (-5, 72, 5, 200)]
+    L.paved = [(-172, -62, 172, -34), (-92, -2, 92, 74), (-76, -35, -62, 0), (62, -35, 76, 0), (-7, -35, 7, 0), (-5, 72, 5, 166)]
     R, n, s = L.rng, noise, L.seed
-    strip = lambda x, y: (np.abs(y + 48) < 46) * (np.abs(x) < 300)
+    strip = lambda x, y: (np.abs(y + 48) < 46) * (np.abs(x) < 180)
     free = lambda x, y, m: (L.way(x, y) > 9 + m) * (1 - strip(x, y))
     spruces(L, free, 3.0, 0.35)
     weeds(L, lambda x, y, m: 1.0)
-    dashes(L, -240, -48, 240, -48, 0.9, 18, 14, 0.95)
+    dashes(L, -146, -48, 146, -48, 0.9, 18, 14, 0.95)
     for y in (-61, -35):
-        dashes(L, -240, y, 240, y, 0.45, 7.9, 0.1, 0.9)
+        dashes(L, -170, y, 170, y, 0.45, 7.9, 0.1, 0.9)
     for sx in (-1, 1):                                                       # threshold bars, aiming points
         for k in range(8):
             y = -48 + (k - 3.5) * 2.9 + (0.9 if k > 3 else -0.9)
-            dashes(L, sx * 150, y, sx * 150 + 22, y, 1.5, 21, 9, 1.0)
+            dashes(L, sx * 158 - 11, y, sx * 158 + 11, y, 1.5, 21, 9, 1.0)
         for q in (-5.5, 5.5):
             dashes(L, sx * 95 - 11, -48 + q, sx * 95 + 11, -48 + q, 3.2, 21, 9, 1.0)
     dashes(L, -84, 12, 84, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, 69, -34, 69, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, -69, -34, -69, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, 0, -34, 0, 12, 0.18, 5.9, 0.1, 0.85)
@@ -1094,7 +1108,7 @@ def airport(out):
 def harbor(out):
     clear = [(0, 0, 10), (-50, 50, 8), (20, 60, 8), (-50, -50, 8), (20, -60, 8), (-104, 84, 12), (-108, -80, 12), (-120, 0, 12)]
     L = Land("harbor", 4512, clear, [(0, 1)], [], 300.0, 172.0, 1.0, (1.5, 2.0), 0.1)
-    L.paved, L.sea, L.level = [(-82, -130, 46, 118), (-200, -5, -80, 5)], 46.0, -1.45
+    L.paved, L.sea, L.level = [(-82, -130, 46, 118), (-166, -5, -80, 5)], 46.0, -1.45
     R, n, s = L.rng, noise, L.seed
     free = lambda x, y, m: (L.way(x, y) > 6 + m) * (x < 20)
     spruces(L, free, 3.0, 0.35)

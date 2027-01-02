@@ -45,9 +45,9 @@ LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0
         "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (MUD, 1.2, (0.36, 0.34, 0.30)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "highway": [(FOREST, 1.4, (0.55, 0.55, 0.50)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (cb("asphalt_02"), 0.9, (0.62, 0.63, 0.64)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), ((MS + "Cobblestone/T_Cobblestone_A", MS + "Cobblestone/T_Cobblestone_N", MS + "Cobblestone/T_Cobblestone_R", "R"), 1.3, (0.52, 0.52, 0.50)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "military": [(cb("dry_ground_rocks"), 0.9, (0.62, 0.58, 0.50)), (SAND, 0.8, (0.66, 0.58, 0.46)), (cb("cracked_concrete"), 0.7, (0.78, 0.75, 0.69)), (ROCK, 420, (0.95, 0.88, 0.78))],
+        "military": [(cb("dry_ground_rocks"), 0.9, (0.62, 0.58, 0.50)), (SAND, 0.8, (0.66, 0.58, 0.46)), (cb("cracked_concrete"), 0.7, (0.56, 0.60, 0.66)), (ROCK, 420, (0.95, 0.88, 0.78))],
         "airport": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (cb("asphalt_02"), 0.9, (0.60, 0.61, 0.62)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "harbor": [(MOSS, 1.3, (0.46, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (cb("cracked_concrete"), 0.7, (0.66, 0.67, 0.66)), (cb("concrete_wall_006"), 400, (0.80, 0.80, 0.77))],
+        "harbor": [(MOSS, 1.3, (0.46, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (cb("cracked_concrete"), 0.7, (0.46, 0.51, 0.58)), (cb("concrete_wall_006"), 400, (0.80, 0.80, 0.77))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -209,7 +209,31 @@ BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (c
          "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
 
 
+def wire():
+    """chain link: cut-out, both sides, laid along x + y (the fences run straight)"""
+    src = OURS + "/T_CBChainlink"
+    if not EAL.does_asset_exist(src):
+        t = unreal.AssetImportTask()
+        for k, v in (("filename", os.path.join(P, "SourceArt", "chainlink.png")), ("destination_path", OURS), ("destination_name", "T_CBChainlink"), ("automated", True), ("save", True), ("replace_existing", True)):
+            t.set_editor_property(k, v)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+    n = Nodes("M_CBWildBox_wire")
+    n.m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    n.m.set_editor_property("two_sided", True)
+    n.m.set_editor_property("opacity_mask_clip_value", 0.28)
+    n.m.set_editor_property("used_with_instanced_static_meshes", True)
+    wp = n.e("WorldPosition")
+    a = n.e("AppendVector")
+    n.link(n.add(n.mask(wp, "r"), n.mask(wp, "g")), a, "A")
+    n.link(n.mask(wp, "b"), a, "B")
+    t = n.tex(src, n.mul(a, 1.0 / 24.0))
+    MEL.connect_material_property(t, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    return n.done(n.mul(t, (0.55, 0.56, 0.55)), None, n.c(0.5), None, 0.5)
+
+
 def boxmat(name):
+    if name == "wire":
+        return wire()
     n = Nodes("M_CBWildBox_" + name)
     tset, size, tint, _ = BOXES[name]
     wp, nv = n.e("WorldPosition"), n.op("Abs", n.e("VertexNormalWS"))
@@ -226,7 +250,7 @@ def boxmat(name):
         q.append((n.tex(tset[0], uv), n.tex(tset[1], uv), n.tex(tset[2], uv)))
     pick = lambda i, o=None: n.lerp(n.lerp((q[1][i], o) if o else q[1][i], (q[0][i], o) if o else q[0][i], k), (q[2][i], o) if o else q[2][i], top)
     dirt = n.e("Noise", scale=0.006, levels=4, output_min=0.0, output_max=1.0, quality=1)
-    col = n.mul(n.mul(pick(0), tint), n.lerp(0.80 if name == "concrete" else 0.55, 1.10, dirt))
+    col = n.mul(n.mul(pick(0), tint), n.lerp(0.80 if name == "concrete" else (0.55 if name in ("brick", "stone", "steel") else 0.90), 1.10 if name in ("brick", "stone", "steel", "concrete") else 1.04, dirt))
     if name in ("brick", "stone"):                                    # green where it stays wet
         low = n.sat(n.sub(1.0, n.mul(n.mask(wp, "b"), 1.0 / 150.0)))
         g = n.sat(n.mul(n.sub(n.add(dirt, n.mul(low, 0.45)), 0.62), 3.5))
