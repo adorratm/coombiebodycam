@@ -42,7 +42,7 @@ MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMu
 LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
         "desert": [(SAND, 1.0, (0.92, 0.74, 0.52)), (SAND, 0.45, (1.02, 0.84, 0.60)), (ASPHALT, 0.75, (0.62, 0.56, 0.50)), (ROCK, 420, (1.20, 0.90, 0.66))],
-        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GROAD, 1.0, (0.50, 0.46, 0.41)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GROAD, 1.0, (0.27, 0.35, 0.40)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -156,6 +156,7 @@ def bands(n, col, wp, kind):
 
 def ground(kind):
     n = Nodes("M_CBWild_" + kind)
+    n.m.set_editor_property("used_with_nanite", True)
     L = LOOK[kind]
     vc = n.e("VertexColor")
     fine = n.e("Noise", scale=0.012, levels=3, output_min=0.0, output_max=1.0, quality=1)

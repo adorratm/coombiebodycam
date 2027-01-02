@@ -454,7 +454,7 @@ def volcano(out):
     save(L, out, {"dst": "/Game/CB/Maps/L_WildVolcano", "ground": "volcano", "fog": {"density": 0.011, "falloff": 0.07, "color": [0.42, 0.25, 0.18]}})
 
 
-BOARD = M + "OldWoodenBoards/SM_WoodenBoard_05_INSIDE_Plank"
+BOARD = M + "OldWoodenBoards/Variations/SM_WoodenBoard_05_INSIDE_Plank"
 
 
 def put(L, fam, models, rows, by="max", block=True):
@@ -586,7 +586,7 @@ def river(out):
     for b in L.bridges:
         bridge(L, b)
     camp(L, c[0], R), L.thing("covered_car", c[0][0] + 7, c[0][1] + 6, 200), L.thing("wooden_crate_02", c[0][0] - 6, c[0][1] + 5, 30)
-    L.thing("sf_harvester", c[1][0], c[1][1], 130)
+    L.thing("sf_firetruck", c[1][0], c[1][1], 130)
     for k in range(7):                                                                                       # field wall
         L.thing(M + "MossyStoneWallB/SM_MossyStoneWallB", c[1][0] - 14 + 4.1 * k, c[1][1] - 12 + 0.6 * (k % 2), 4 * (k % 3) - 4, None)
     ruin(L, c[2][0] - 3, c[2][1] + 2, 12.4, 8.4, 20), L.thing(M + "WoodenWheelbarrow/SM_WoodenWheelbarrow", c[2][0] + 6, c[2][1] - 5, 40)
