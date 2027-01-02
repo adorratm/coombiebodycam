@@ -147,9 +147,9 @@ namespace CBData
 		if (Id.IsEmpty()) Id = TEXT("city");
 		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
 		if (Id == TEXT("village") && FPackageName::DoesPackageExist(TEXT("/Game/Maps/MedievalVillage_P_WP"))) return TEXT("/Game/Maps/MedievalVillage_P_WP");
-		static const TCHAR* Better[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
+		static const TCHAR* BetterMaps[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
 			{ TEXT("forest"), TEXT("WildForest") }, { TEXT("canyon"), TEXT("WildCanyon") }, { TEXT("volcano"), TEXT("WildVolcano") }, { TEXT("mall"), TEXT("DerelictMall") } }; // A43
-		for (const auto& B : Better)
+		for (const auto& B : BetterMaps)
 		{
 			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
 			if (Id == B[0] && FPackageName::DoesPackageExist(Path)) return Path;
