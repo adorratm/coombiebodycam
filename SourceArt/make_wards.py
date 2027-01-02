@@ -470,3 +470,89 @@ for i, j, on in [(1, 0, 1), (4, 0, 1), (7, 0, 0), (9, 0, 1), (13, 0, 1), (0, 3, 
 for i, j in ((8.5, 5.2), (0.5, 12.5), (14.5, 0.5), (12.5, 9.5)):
     M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.6, "attenuation_radius": 750.0, "cast_shadows": True}, RED])
 M.save([8.5 * G, 7.6 * G, 120], -90)
+
+# ================================================================== shopping centre (A43)
+Ma = ["AAABBBsCCCCsDDDEE"] * 3 + ["hhhhhhhhhhhhhhhhh"] * 6 + ["FFFFGGGtKKKtMMMNN"] * 3 + ["ccccccccccccccccc"]
+M = Map("Mall", Ma, dict({k: ("yellow", "yellow") for k in "ADFKN"}, **{k: ("blue", "blue") for k in "BCEGM"}, h=("green", "blue"), s=("green", "green"), t=("green", "green"), c=("green", "green")), 777)
+dd = doors_of(Ma, [("A", "h", 0, 2), ("A", "h", 2, 2), ("B", "h", 3, 2), ("B", "h", 5, 2), ("C", "h", 7, 2), ("C", "h", 8, 2), ("C", "h", 10, 2), ("D", "h", 12, 2), ("D", "h", 14, 2), ("E", "h", 15, 2), ("s", "h", 6, 2), ("s", "h", 11, 2),
+                   ("F", "h", 0, 8), ("F", "h", 2, 8), ("F", "h", 3, 8), ("G", "h", 4, 8), ("G", "h", 6, 8), ("t", "h", 7, 8), ("t", "h", 11, 8), ("K", "h", 8, 8), ("K", "h", 10, 8), ("M", "h", 12, 8), ("M", "h", 14, 8), ("N", "h", 16, 8),
+                   ("t", "c", 7, 11), ("t", "c", 11, 11), ("F", "c", 1, 11), ("N", "c", 15, 11)])
+ss = doors_of(Ma, [("A", "B", 2, 1), ("B", "s", 5, 0), ("s", "C", 6, 1), ("C", "s", 10, 0), ("s", "D", 11, 1), ("D", "E", 14, 1), ("F", "G", 3, 10), ("G", "t", 6, 10), ("K", "t", 10, 10), ("M", "t", 12, 10), ("M", "N", 14, 10), ("K", "c", 9, 11), ("M", "c", 13, 11)])
+win = {}
+for j in (3, 5, 7):
+    win[(-1, j, "E")] = "wide2"
+    win[(16, j, "E")] = "wide2"
+for i in (1, 4, 8, 13, 15):
+    win[(i, -1, "S")] = "wide"
+shell(M, dd, ss, win, None, None, 0.62)
+reach(M, dd | ss, (8, 5))
+R = M.rnd
+cells = collections.defaultdict(list)
+for j in range(M.ny):
+    for i in range(M.nx):
+        cells[M.room(i, j)].append(((i + 0.5) * G, (j + 0.5) * G))
+CHAIR = find("SM_Res_Furn_Chair_Metal_Armless_01")
+for i in range(1, 17, 2):                                        # two rows of pillars carry the hall, seats between them
+    for j in (5, 7):
+        M.give(PIL, [PAINTS["green"]], [i * G, j * G, 0, 0, 0, 0, 1.9, 1.9, 1], True, True)
+        k = R.random()
+        if k < 0.45:
+            for s_ in (-1, 1):
+                M.prop("painted_wooden_bench", i * G + R.uniform(-8, 8), j * G + s_ * 75, 1, 0 if s_ > 0 else 180)
+        elif k < 0.75:
+            M.prop("metal_trash_can", i * G + 62, j * G + R.uniform(-20, 20), 1, R.uniform(0, 360))
+            M.prop("trashbag", i * G + 70, j * G + 70, 1, R.uniform(0, 360), solid=False)
+for q in range(4):                                               # stands in the middle of the hall: counters round a stack of goods
+    x, y = (2.0 + q * 4.3) * G, 6 * G
+    for a, b, yw in ((0, -105, 0), (0, 105, 180), (-150, 0, 90), (150, 0, 270)):
+        if R.random() < 0.85:
+            M.prop("metal_office_desk", x + a, y + b, 1, yw + R.uniform(-4, 4))
+    for _ in range(4):
+        M.prop(R.choice(["cardboard_box_01", "plastic_crate_02", "plastic_crate_01"]), x + R.uniform(-60, 60), y + R.uniform(-45, 45), 1, R.uniform(0, 360), solid=False)
+    M.prop(R.choice(["vintage_radio_transceiver", "long_life_food"]), x, y - 105, 80, R.uniform(0, 360), solid=False)
+for x, y in [(1.1, 4.0), (1.1, 6.2), (1.1, 8.1), (2.7, 4.3)]:    # food court at the west end
+    M.prop("wooden_picnic_table", x * G, y * G, 1, R.uniform(0, 180))
+for _ in range(46):
+    x, y = R.choice(cells["h"])
+    M.give(CHAIR, None, [x + R.uniform(-220, 220), y + R.uniform(-220, 220), 1 if R.random() < 0.6 else 22, 0, R.uniform(0, 360), 0 if R.random() < 0.6 else 90, 1, 1, 1], True, False)
+for k, r in enumerate("ABCDEFGKMN"):                             # shops: rows of racks across the room, counter by the door, goods on the floor
+    cs = cells[r]
+    xs, ys = sorted({c[0] for c in cs}), sorted({c[1] for c in cs})
+    kind = ["worn_metal_rack", "steel_frame_shelves_02", "drawer_cabinet"][k % 3]
+    for y in (ys[0] + 60, ys[1] + 60):
+        x = xs[0] - 90
+        while x < xs[-1] + 110:
+            if R.random() < 0.78 and not any(abs(x - c) < 75 for c in ((xs[0] + xs[-1]) / 2,)):
+                M.prop(kind, x, y + R.uniform(-6, 6), 1, R.choice([0, 180]) + R.uniform(-4, 4))
+                if R.random() < 0.3:
+                    M.prop(kind, x, y + 62, 1, 180)
+            x += R.uniform(112, 150)
+    fy = ys[-1] + (40 if ys[0] < 6 * G else -40)
+    M.prop("metal_office_desk", xs[-1] - 60, fy if ys[0] < 6 * G else ys[0] - 130, 1, R.choice([0, 180]))
+    for _ in range(9):
+        x, y = R.choice(cs)
+        M.prop(R.choice(["cardboard_box_01", "cardboard_box_01", "plastic_crate_02", "plastic_crate_01", "trashbag"]), x + R.uniform(-220, 220), y + R.uniform(-220, 220), 1, R.uniform(0, 360), solid=False)
+for w in [q for q in M.free if q[3] == "h" and not q[4]]:        # along the hall walls: shutters, phones, machines
+    k = R.random()
+    x, y = spot(w, 100, R.uniform(-100, 100))
+    if k < 0.34:
+        M.prop("rollershutter_window_01", *spot(w, 24, 0), 60, w[2] + 180, part="rollershutter_window_01" if R.random() < 0.5 else "rollershutter_window_01_graffiti", solid=False)
+    elif k < 0.55:
+        M.prop("utility_box_02", x, y, 1, w[2] + 180)
+    elif k < 0.75:
+        M.prop("painted_wooden_bench", x, y, 1, w[2] + 180)
+for w in [q for q in M.free if q[3] in "stc" and not q[4]]:
+    if R.random() < 0.55:
+        x, y = spot(w, 110, R.uniform(-90, 90))
+        M.prop(R.choice(["industrial_storage_cart", "tool_cart", "worn_metal_rack", "hand_truck", "metal_trash_can"]), x, y, 1, w[2] + 180)
+for i, j in ((8.4, 4.1), (13.2, 7.4), (5.2, 7.9)):
+    M.prop("WetFloorSign_01", i * G, j * G, 1, R.uniform(0, 360))
+    M.prop("industrial_storage_cart", i * G + 190, j * G + 40, 1, R.uniform(0, 360))
+for i in range(0, 17, 2):
+    for j in (3.6, 5.5, 7.5):
+        M.ceiling_lamp((i + 0.5) * G, j * G, 0, 9.5 + R.uniform(-0.5, 0.3), COLD, R.random() < 0.8)
+for i, j, on in [(1, 1, 1), (4, 1, 1), (6, 1, 1), (8, 1, 1), (10, 1, 1), (11, 1, 0), (13, 1, 1), (15.5, 1, 1), (1, 10, 1), (3, 10, 0), (5, 10, 1), (7, 10, 1), (9, 10, 1), (11, 10, 1), (13, 10, 1), (15.5, 10, 1), (2, 12, 1), (6, 12, 1), (10, 12, 1), (14, 12, 1)]:
+    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if M.room(int(i), int(j)) in "st" else 0, 9.3 + R.uniform(-0.5, 0.3), WARM if M.room(int(i), int(j)) in "ADFKN" else COLD, bool(on))
+for i, j in ((0.3, 12.5), (16.7, 12.5), (6.5, 0.4), (16.6, 6)):
+    M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.4, "attenuation_radius": 800.0, "cast_shadows": True}, RED])
+M.save([8.5 * G, 6.9 * G, 120], -90)

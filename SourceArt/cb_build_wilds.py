@@ -33,7 +33,7 @@ FOREST = (MS + "ForestGround/T_ForestGround_A", MS + "ForestGround/T_ForestGroun
 MOSS = (MS + "MossyGround/T_MossyGround_A", MS + "MossyGround/T_MossyGround_N", None, 0.92)
 MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMud/T_HeavyMud_R", "R")
 # base, second ground in patches, trodden way, rock: texture set, tiling (1 = 3 m), tint
-LOOK = {"forest": [(FOREST, 1.4, (1, 1, 1)), (MOSS, 1.3, (0.9, 0.95, 0.8)), (MUD, 1.2, (1.0, 0.92, 0.84)), (ROCK, 300, (0.62, 0.66, 0.60))],
+LOOK = {"forest": [(FOREST, 1.4, (0.72, 0.70, 0.66)), (MOSS, 1.3, (0.55, 0.62, 0.46)), (MUD, 1.2, (0.42, 0.37, 0.32)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (1.20, 0.80, 0.56)), (GRAVEL, 0.55, (1.38, 0.96, 0.68)), (GRAVEL, 1.6, (1.42, 1.02, 0.74)), (ROCK, 420, (2.10, 1.10, 0.66))],
         "volcano": [(STONES, 1.1, (0.62, 0.58, 0.56)), (COAL, 1.0, (0.70, 0.64, 0.60)), (GRAVEL, 1.4, (0.40, 0.36, 0.34)), (ROCK, 380, (0.42, 0.38, 0.37))]}
 

@@ -12,6 +12,7 @@ perf = unreal.get_default_object(unreal.load_class(None, "/Script/UnrealEd.Edito
 perf.set_editor_property("bThrottleCPUWhenNotForeground", False)
 L = [l.strip() for l in open(os.path.join(PROJECT, "Saved", "cb_shots.txt")) if l.strip()]
 LEVEL, ROWS = L[0], [l.split(None, 3) for l in L[1:]]
+INSIDE = "Derelict" in LEVEL or "L_Mine" in LEVEL
 S = {"phase": 0, "mark": time.perf_counter(), "t0": time.perf_counter(), "i": 0, "log": [], "busy": False, "ft": [], "last": time.perf_counter()}
 
 
@@ -64,6 +65,7 @@ def tick(_):
             for z in zombies(w)[:12]:
                 q = z.get_actor_location()
                 out("  zombie %.0f %.0f %.0f, %.0f m away, speed %.0f" % (q.x, q.y, q.z, z.get_distance_to(p) / 100, z.get_velocity().length()))
+            cmd(w, "cb.world.Bounds 0")                          # jumps about: the map edge would bring the player back
             cmd(w, "HighResShot 1920x1080")
             go(3)
         elif S["phase"] == 3 and w and el > 1.5:
@@ -71,7 +73,7 @@ def tick(_):
                 z.destroy_actor()
             r = ROWS[S["i"]]
             x, y, yaw = [float(q) for q in r[:3]]
-            h = unreal.SystemLibrary.line_trace_single(w, unreal.Vector(x, y, 220), unreal.Vector(x, y, -300), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)
+            h = unreal.SystemLibrary.line_trace_single(w, unreal.Vector(x, y, 220 if INSIDE else 9000), unreal.Vector(x, y, -300 if INSIDE else -6000), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], unreal.DrawDebugTrace.NONE, True)
             t = h.to_tuple() if h else None
             GS.get_player_pawn(w, 0).set_actor_location(unreal.Vector(x, y, (t[5].z if t and t[0] else 0) + 95), False, True)
             GS.get_player_controller(w, 0).set_control_rotation(unreal.Rotator(0, -2, yaw))
@@ -91,6 +93,7 @@ def tick(_):
                 S["i"] += 1
                 go(3 if S["i"] < len(ROWS) else 5)
         elif S["phase"] == 5 and el > 3:
+            cmd(w, "cb.world.Bounds 1")
             finish("DONE")
     except Exception as ex:  # noqa
         finish("FAILED %s" % ex)
