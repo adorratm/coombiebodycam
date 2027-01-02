@@ -32,7 +32,9 @@ def tick(dt):
             S["k"], S["t"], S["n"] = 3, 0.0, 0
         elif S["k"] == 3 and w and S["t"] > S["n"]:
             p = unreal.GameplayStatics.get_player_pawn(w, 0)
-            S["log"].append("%.1f s health %s z %.0f" % (S["t"], p.get_editor_property("health") if p else None, p.get_actor_location().z if p else 0))
+            S["log"].append("%.1f s z %.0f, lava at %.0f" % (S["t"], p.get_actor_location().z if p else 0, POOL[2]))
+            if S["n"] in (0, 2):                                      # the health stands bottom left in the picture
+                unreal.SystemLibrary.execute_console_command(w, "HighResShot 1920x1080")
             S["n"] += 1
             if S["n"] > 6:
                 unreal.SystemLibrary.execute_console_command(w, "cb.world.Bounds 1")
