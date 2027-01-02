@@ -550,9 +550,9 @@ for i, j in ((8.4, 4.1), (13.2, 7.4), (5.2, 7.9)):
     M.prop("industrial_storage_cart", i * G + 190, j * G + 40, 1, R.uniform(0, 360))
 for i in range(0, 17, 2):
     for j in (3.6, 5.5, 7.5):
-        M.ceiling_lamp((i + 0.5) * G, j * G, 0, 9.5 + R.uniform(-0.5, 0.3), COLD, R.random() < 0.8)
+        M.ceiling_lamp((i + 0.5) * G, j * G, 0, 10.7 + R.uniform(-0.5, 0.3), COLD, R.random() < 0.9)
 for i, j, on in [(1, 1, 1), (4, 1, 1), (6, 1, 1), (8, 1, 1), (10, 1, 1), (11, 1, 0), (13, 1, 1), (15.5, 1, 1), (1, 10, 1), (3, 10, 0), (5, 10, 1), (7, 10, 1), (9, 10, 1), (11, 10, 1), (13, 10, 1), (15.5, 10, 1), (2, 12, 1), (6, 12, 1), (10, 12, 1), (14, 12, 1)]:
-    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if M.room(int(i), int(j)) in "st" else 0, 9.3 + R.uniform(-0.5, 0.3), WARM if M.room(int(i), int(j)) in "ADFKN" else COLD, bool(on))
+    M.ceiling_lamp((i + 0.5) * G, (j + 0.5) * G, 90 if M.room(int(i), int(j)) in "st" else 0, 10.2 + R.uniform(-0.5, 0.3), WARM if M.room(int(i), int(j)) in "ADFKN" else COLD, bool(on))
 for i, j in ((0.3, 12.5), (16.7, 12.5), (6.5, 0.4), (16.6, 6)):
     M.lights.append(["PointLightComponent", [i * G, j * G, 300, 0, 0, 0, 1, 1, 1], {"intensity": 6.4, "attenuation_radius": 800.0, "cast_shadows": True}, RED])
 M.save([8.5 * G, 6.9 * G, 120], -90)
