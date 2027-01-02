@@ -346,6 +346,9 @@ def save(L, out, extra):
     if L.stream is not None:
         d["water"] = [[0, 0, (L.level - 0.07) * 100, 2 * L.half * 100, 2 * L.half * 100, 0]]
     d.update(extra)
+    if "begin" in extra:                                                     # where the player appears, when the first clearing has something standing in it
+        bx, by = extra["begin"]
+        d["start"] = [bx * 100, by * 100, float(L.height(bx, by)[0]) * 100]
     json.dump(d, open(os.path.join(out, "scatter.json"), "w"))
     ok, area, seen = L.reach()
     print(L.kind, "clearings reached", ok, "walkable %.0f m2" % area, {k: len(v["rows"]) for k, v in L.S.items()}, "things", len(L.things))
@@ -761,7 +764,7 @@ def highway(out):
         L.thing(["old_military_crate", "wooden_military_crate", "medical_box", "ammo_box", "metal_jerrycan_green"][k], c[7][0] + 5 + R.uniform(-2, 2), c[7][1] - 6 + R.uniform(-2, 2), R.uniform(0, 360), block=k < 2)
     camp(L, c[6], R), L.thing("sf_technical", c[8][0], c[8][1], 130), L.thing("portable_generator", c[8][0] - 5, c[8][1] + 3, 20)
     L.thing("covered_car", c[9][0], c[9][1], 80), L.thing("sf_ambulance", c[10][0], c[10][1], 20)
-    save(L, out, {"dst": "/Game/CB/Maps/L_WildHighway", "ground": "highway", "fog": {"density": 0.016, "falloff": 0.08, "color": [0.55, 0.60, 0.64]}})
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildHighway", "begin": (5.5, -7.0), "ground": "highway", "fog": {"density": 0.016, "falloff": 0.08, "color": [0.55, 0.60, 0.64]}})
 
 
 def maze(out):
@@ -862,7 +865,7 @@ def maze(out):
         L.thing(["covered_car", "sf_ambulance", "sf_technical", "covered_car"][k], q[0] + 2, q[1] + 2, R.uniform(0, 360))
         lamp(q[0] - 4, q[1] - 4, 0)
     L.P, L.W = np.array([at(i, j) for i in range(N) for j in range(0, N, 3)]), np.zeros(N * 7)
-    save(L, out, {"dst": "/Game/CB/Maps/L_WildMaze", "ground": "maze", "fog": {"density": 0.035, "falloff": 0.12, "color": [0.45, 0.52, 0.55]}})
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildMaze", "begin": (0.0, 4.0), "ground": "maze", "fog": {"density": 0.035, "falloff": 0.12, "color": [0.45, 0.52, 0.55]}})
 
 
 def local(x, y, yaw):
@@ -1040,7 +1043,7 @@ def military(out):
         L.thing("concrete_road_barrier", -4.5 + k * 3.1, -79 + (k % 2) * 3.4, 4 * k - 6)
     camp(L, clear[6], R), L.thing("sf_huey", *clear[7][:2], 120, dz=-0.35, pitch=7, roll=11), crates(L, clear[7][0] + 6, clear[7][1] - 6), camp(L, clear[8], R)
     spots(L)
-    save(L, out, {"dst": "/Game/CB/Maps/L_WildMilitary", "ground": "military", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.70, 0.64, 0.52]}})
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildMilitary", "begin": (9.0, -12.0), "ground": "military", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.70, 0.64, 0.52]}})
 
 
 def airport(out):
@@ -1085,7 +1088,7 @@ def airport(out):
     fence(L, -94, 76, 94, 76, [(88, 100)]), fence(L, -94, -4, -94, 76, [(30, 36)]), fence(L, 94, 76, 94, -4, [(40, 46)])
     camp(L, clear[6], R), L.thing("sf_huey", *clear[7][:2], 30, dz=-0.35, pitch=6, roll=-12), crates(L, clear[7][0] - 6, clear[7][1] + 5), camp(L, clear[8], R)
     spots(L)
-    save(L, out, {"dst": "/Game/CB/Maps/L_WildAirport", "ground": "airport", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.60, 0.65, 0.70]}})
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildAirport", "begin": (-6.0, 12.0), "ground": "airport", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.60, 0.65, 0.70]}})
 
 
 def harbor(out):
