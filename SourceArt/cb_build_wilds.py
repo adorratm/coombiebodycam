@@ -43,6 +43,8 @@ LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
         "desert": [(SAND, 1.0, (0.92, 0.74, 0.52)), (SAND, 0.45, (1.02, 0.84, 0.60)), (ASPHALT, 0.75, (0.62, 0.56, 0.50)), (ROCK, 420, (1.20, 0.90, 0.66))],
         "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GROAD, 1.0, (0.27, 0.35, 0.40)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "highway": [(FOREST, 1.4, (0.55, 0.55, 0.50)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (ASPHALT, 0.75, (0.62, 0.64, 0.66)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (GROAD, 1.0, (0.30, 0.34, 0.36)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -182,7 +184,7 @@ def ground(kind):
     emi, sp = None, n.mul((vc, "B"), flat)
     if kind in ("forest", "river"):                                   # wet bed; the water itself is its own surface
         sp = n.sat((vc, "B"))
-        col, rou = n.mul(col, n.lerp(1.0, (0.42, 0.38, 0.32), sp)), n.lerp(rou, 0.45, sp)
+        col, rou = n.mul(col, n.lerp(1.0, (0.62, 0.57, 0.50), sp)), n.lerp(rou, 0.45, sp)
     elif kind == "volcano":                                           # black crust with glowing cracks
         uv = n.e("TextureCoordinate", u_tiling=0.34, v_tiling=0.34)
         pan = n.e("Panner", speed_x=0.0022, speed_y=0.0009)
@@ -194,6 +196,38 @@ def ground(kind):
         emi = n.mul(n.mul(glow, sp), 1.7)
         col, rou = n.lerp(col, (0.015, 0.013, 0.012), sp), n.lerp(rou, 0.8, sp)
     return n.done(col, nor, rou, emi)
+
+
+# what the plain boxes are made of: texture set, size in cm, tint, metal
+BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (cb("concrete_wall_008"), 200, (0.50, 0.52, 0.47), 0), "concrete": (cb("concrete_wall_006"), 320, (0.72, 0.71, 0.68), 0),
+         "steel": (cb("rust_coarse_01"), 160, (0.62, 0.62, 0.62), 0), "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
+
+
+def boxmat(name):
+    n = Nodes("M_CBWildBox_" + name)
+    tset, size, tint, _ = BOXES[name]
+    wp, nv = n.e("WorldPosition"), n.op("Abs", n.e("VertexNormalWS"))
+    k = n.sat(n.mul(n.sub(n.mask(nv, "r"), n.mask(nv, "g")), 50.0))
+    top = n.sat(n.mul(n.sub(n.mask(nv, "b"), 0.7), 50.0))
+    q = []
+    for pin, flip in (("gb", True), ("rb", True), ("rg", False)):
+        uv = n.mul(n.mask(wp, pin), (1.0 / size))
+        if flip:                                                      # the picture's up is the world's up
+            a = n.e("AppendVector")
+            n.link(n.mask(uv, "r"), a, "A")
+            n.link(n.mul(n.mask(uv, "g"), -1.0), a, "B")
+            uv = a
+        q.append((n.tex(tset[0], uv), n.tex(tset[1], uv), n.tex(tset[2], uv)))
+    pick = lambda i, o=None: n.lerp(n.lerp((q[1][i], o) if o else q[1][i], (q[0][i], o) if o else q[0][i], k), (q[2][i], o) if o else q[2][i], top)
+    dirt = n.e("Noise", scale=0.006, levels=4, output_min=0.0, output_max=1.0, quality=1)
+    col = n.mul(n.mul(pick(0), tint), n.lerp(0.55, 1.15, dirt))
+    if name in ("brick", "stone"):                                    # green where it stays wet
+        low = n.sat(n.sub(1.0, n.mul(n.mask(wp, "b"), 1.0 / 150.0)))
+        g = n.sat(n.mul(n.sub(n.add(dirt, n.mul(low, 0.45)), 0.62), 3.5))
+        col = n.lerp(col, n.mul(col, (0.42, 0.56, 0.26)), g)
+    n.m.set_editor_property("used_with_instanced_static_meshes", True)
+    n.m.set_editor_property("used_with_nanite", True)
+    return n.done(col, pick(1), pick(2, tset[3]))
 
 
 def water(flow):
@@ -223,7 +257,7 @@ def water(flow):
     n.link(n.mul(s, 0.22 if flow else 0.07), app, "A")
     n.link(n.c(1.0), app, "B")
     o = n.e("SingleLayerWaterMaterialOutput")
-    for v, pin in (((0.00035, 0.00048, 0.00036), "ScatteringCoefficients"), ((0.0125, 0.0066, 0.0082), "AbsorptionCoefficients"), (0.1, "PhaseG")):
+    for v, pin in (((0.00035, 0.00048, 0.00036), "ScatteringCoefficients"), ((0.0085, 0.0042, 0.0052), "AbsorptionCoefficients"), (0.1, "PhaseG")):
         n.link(n.c(v), o, pin)
     return n.done(n.c((0.0, 0.0, 0.0)), n.op("Normalize", app), n.c(0.07 if flow else 0.04), None, 0.255)
 
@@ -274,7 +308,7 @@ def tiles(kind, F, J, mat):
             if isinstance(m, unreal.StaticMesh):
                 m.set_material(0, mat)
                 m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
-                if kind not in ("forest", "river"):
+                if kind not in ("forest", "river", "highway", "maze"):
                     ns = sme.get_nanite_settings(m)
                     ns.enabled = True
                     sme.set_nanite_settings(m, ns, True)
@@ -395,6 +429,14 @@ def build(kind):
         raise RuntimeError("ground does not fit")
     cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
     for fam, S in J["scatter"].items():
+        if S.get("box"):
+            bm, cube = boxmat(S["box"]), unreal.load_asset("/Engine/BasicShapes/Cube")
+            groups = {}
+            for x, y, z, sx, sy, sz, ya, pi, ro in S["rows"]:
+                groups.setdefault((int(x // 60), int(y // 60)), []).append(T(V(x * 100, y * 100, z * 100), R(ro, pi, ya), V(sx, sy, sz)))
+            for ts in groups.values():
+                ism(fam, cube, ts, S["block"], S["shadow"], 0, [bm])
+            continue
         ms = []
         for q in S["models"]:
             m = (parts(q[5:]) or [None])[0] if q.startswith("PROP:") else unreal.load_asset(q)
@@ -439,6 +481,8 @@ def build(kind):
         if not name.startswith("/") and -45 < low < 8:
             low = 0
         rot = R(ro, pi, ya)
+        if abs(pi) > 45:                                              # laid on its side: the lowest corner after turning
+            low = min(unreal.MathLibrary.greater_greater_vector_rotator(V(a * s, b * s, c * s), rot).z for a in (lo[0], hi[0]) for b in (lo[1], hi[1]) for c in (lo[2], hi[2]))
         mid = unreal.MathLibrary.greater_greater_vector_rotator(V((lo[0] + hi[0]) / 2 * s, (lo[1] + hi[1]) / 2 * s, 0), rot)
         for k, m in enumerate(ms):
             a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x - mid.x, y - mid.y, z - low), rot)
@@ -450,6 +494,14 @@ def build(kind):
             a.set_actor_label("%s_%d" % (name.split("/")[-1], k))
             a.set_folder_path("Things")
     w("things %d, missing %s" % (len(J["things"]), bad))
+    for x, y, z, cd, rad, rgb in J.get("lights", []):
+        a = eas.spawn_actor_from_class(unreal.PointLight, V(x, y, z), R(0, 0, 0))
+        a.set_actor_label("Lamp")
+        a.set_folder_path("Lights")
+        c = a.get_component_by_class(unreal.PointLightComponent)
+        for k, v in (("mobility", unreal.ComponentMobility.MOVABLE), ("intensity_units", unreal.LightUnits.CANDELAS), ("intensity", cd), ("attenuation_radius", float(rad)), ("source_radius", 12.0), ("cast_shadows", True), ("volumetric_scattering_intensity", 2.0), ("max_draw_distance", 7000.0), ("max_distance_fade_range", 1500.0)):
+            c.set_editor_property(k, v)
+        c.set_light_color(unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1.0))
     if kind == "volcano":
         for x, y, z, rx, ry, yaw in J["pools"]:
             a = eas.spawn_actor_from_class(unreal.PointLight, V(x, y, z + 230), R(0, 0, 0))

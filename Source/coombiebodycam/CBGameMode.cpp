@@ -321,7 +321,7 @@ FString ACBGameMode::InferMapWeather() const
 		Id.RemoveFromStart(TEXT("l_"));
 	}
 	if (Id.Contains(TEXT("snow"))) return TEXT("snow");
-	if (Id.Contains(TEXT("desert")) || Id.Contains(TEXT("village")) || Id.Contains(TEXT("highway")) || Id.Contains(TEXT("canyon"))) return TEXT("dust");
+	if (Id.Contains(TEXT("desert")) || Id.Contains(TEXT("village")) || Id.Contains(TEXT("canyon"))) return TEXT("dust");
 	if (Id.Contains(TEXT("volcano")) || Id.Contains(TEXT("industrial")) || Id.Contains(TEXT("military"))) return TEXT("ash");
 	if (Id.Contains(TEXT("hospital")) || Id.Contains(TEXT("harbor")) || Id.Contains(TEXT("river")) || Id.Contains(TEXT("city"))) return TEXT("rain");
 	return TEXT("none");

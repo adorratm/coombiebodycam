@@ -1,5 +1,5 @@
 """A43: new open-air maps in the place of the old generated ones: forest, canyon, volcano. Terrain tiles (glb) + what stands where (json).
-python3 SourceArt/make_wilds.py [forest canyon volcano desert river] [--png folder]  -> Saved/Wilds/<kind>/tile_*.glb, scatter.json   then the editor job cb_build_wilds.py
+python3 SourceArt/make_wilds.py [forest canyon volcano desert river highway maze] [--png folder]  -> Saved/Wilds/<kind>/tile_*.glb, scatter.json   then the editor job cb_build_wilds.py
 Units metres, x / y as in Unreal. Pieces are written with a wanted SIZE (metres): the builder reads the model's own bounds and scales it."""
 import json
 import os
@@ -12,7 +12,7 @@ args = [a for a in sys.argv[1:] if not a.startswith("--")]
 PNG = sys.argv[sys.argv.index("--png") + 1] if "--png" in sys.argv else None
 if PNG in args:
     args.remove(PNG)
-KINDS = args or ["forest", "canyon", "volcano", "desert", "river"]
+KINDS = args or ["forest", "canyon", "volcano", "desert", "river", "highway", "maze"]
 M, PN = "/Game/Megascans/3D_Assets/", "/Game/ThirdParty/PN_interactiveSpruceForest/Meshes/"
 PL, MINE, PROP = "/Game/Megascans/3D_Plants/", "/Game/Scene_OldMine/Assets/Megascans/3D_Assets/", "/Game/CB/Env/Props/"
 
@@ -70,11 +70,18 @@ class Land:
             ws.append(np.full(len(t), self.rng.uniform(*width)))
         self.P, self.W = np.concatenate(ps), np.concatenate(ws)
         self.S, self.things, self.cache = {}, [], {}
-        self.stream, self.wide, self.level, self.bridges, self.mesas = None, 7.0, 0.0, [], []
+        self.stream, self.wide, self.level, self.bridges, self.mesas, self.walls, self.lights, self.road = None, 7.0, 0.0, [], [], None, [], None
 
     def way(self, x, y):
         """metres from the edge of the nearest path / clearing, negative inside"""
         x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))
+        if self.walls is not None:                                           # negative = on the gravel between the walls, positive = the garden outside
+            best = np.full(x.shape, 1e9)
+            for i in range(0, len(self.walls), 32):
+                q = self.walls[i:i + 32]
+                best = np.minimum(best, np.min(np.hypot(np.maximum(np.maximum(q[:, 0] - x[..., None], x[..., None] - q[:, 2]), 0), np.maximum(np.maximum(q[:, 1] - y[..., None], y[..., None] - q[:, 3]), 0)), -1))
+            out = np.maximum(np.abs(x), np.abs(y)) - self.maze
+            return np.where(out > 0, out - 5.5, 0.55 - best)
         best = np.full(x.shape, 1e9)
         for i in range(0, len(self.P), 32):
             q, w = self.P[i:i + 32], self.W[i:i + 32]
@@ -104,6 +111,13 @@ class Land:
             best = np.minimum(best, np.min(np.hypot(x[..., None] - q[:, 0], y[..., None] - q[:, 1]), -1))
         return best
 
+    def lane(self, x, y):
+        """metres from the middle of the motorway"""
+        keep, self.stream = self.stream, self.road
+        d = self.bank(x, y)
+        self.stream = keep
+        return d
+
     def mesa(self, x, y):
         """desert: metres inside the foot of the nearest table mountain"""
         x, y = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float))
@@ -120,6 +134,17 @@ class Land:
 
     def base(self, x, y):
         n, s = noise, self.seed
+        if self.kind == "maze":
+            r = self.rim(x, y) + 7 * n(x, y, 45, s + 4)
+            out = np.maximum(np.abs(x), np.abs(y)) - self.maze
+            h = 0.10 * n(x, y, 17, s + 1) + step(4, 40, out) * (1.5 + 3.5 * n(x, y, 60, s + 2) + 1.4 * n(x, y, 24, s + 3))
+            return h + 44 * np.clip((r - self.play - 2) / 70, 0, 1) ** 1.3 * (1 + 0.25 * n(x, y, 28, s + 8))
+        if self.kind == "highway":                                           # the road on its bank, woods falling and rising beside it
+            d = self.lane(x, y)
+            low = 2.2 * n(x, y, 130, s + 1)
+            h = low + step(8.5, 15, d) * (-1.1) + step(16, 60, d) * (1.6 + 5.0 * n(x, y, 70, s + 2) + 1.8 * n(x, y, 28, s + 3)) + 0.25 * step(10, 14, d) * n(x, y, 9, s + 9)
+            r = self.rim(x, y) + 9 * n(x, y, 45, s + 4)
+            return h + 46 * np.clip((r - self.play - 4) / 75, 0, 1) ** 1.3 * (1 + 0.25 * n(x, y, 28, s + 8)) * np.maximum(step(14, 45, d), step(40, 80, r - self.play))
         if self.kind == "forest":
             h = 6.5 * n(x, y, 80, s + 1) + 2.6 * n(x, y, 31, s + 2) + 0.8 * n(x, y, 12, s + 3)
             r = self.rim(x, y) + 9 * n(x, y, 45, s + 4)
@@ -171,7 +196,7 @@ class Land:
             m = self.mesa(x, y)
             h = h + 3.0 * step(-4.0, 1.0, m) + 11 * step(0.6, 3.6, m) + 1.5 * step(3.6, 6, m) + 9 * step(6.0, 8.6, m) + 2 * step(9, 20, m) + 0.04 * noise(x, y, 1.9, self.seed + 7)
         else:
-            h = h + self.wall(x, y) + 0.07 * noise(x, y, 1.9, self.seed + 7)
+            h = h + (self.wall(x, y) if self.kind in ("canyon", "volcano") else 0) + 0.02 * noise(x, y, 1.9, self.seed + 7) if self.kind in ("maze", "highway") else h + self.wall(x, y) + 0.07 * noise(x, y, 1.9, self.seed + 7)
         p = self.pool(x, y)
         if self.pools:
             lev = np.zeros(x.shape)
@@ -209,9 +234,11 @@ class Land:
                 nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
                 d, p = self.way(X, Y), self.pool(X, Y)
                 wear = np.clip(1 - step(-1.5, 2.2, d + 1.2 * noise(X, Y, 2.6, self.seed + 9)), 0, 1)
+                if self.kind == "highway":
+                    wear = 1 - step(7.9, 8.5, self.lane(X, Y) + 0.35 * noise(X, Y, 2.6, self.seed + 9))
                 if self.kind in ("forest", "river"):                          # trodden in the middle, green creeping in from the edge
                     wear *= np.clip(0.55 + 0.9 * noise(X, Y, 6.5, self.seed + 30) + 0.25 * noise(X, Y, 2.2, self.seed + 31), 0, 1)
-                rock = np.clip(((0.80 if self.kind in ("forest", "river") else 0.84) - nn[..., 2]) / 0.14, 0, 1)
+                rock = np.clip(((0.80 if self.kind in ("forest", "river", "highway", "maze") else 0.84) - nn[..., 2]) / 0.14, 0, 1)
                 if self.kind == "desert":
                     rock *= np.clip((self.mesa(X, Y) + 2.5) / 2, 0, 1)
                     wear *= np.clip(0.75 + 1.1 * noise(X, Y, 7, self.seed + 30) + 0.4 * noise(X, Y, 2.4, self.seed + 31), 0, 1)   # sand blown over the road
@@ -268,6 +295,8 @@ class Land:
         X, Y = np.meshgrid(g, g, indexing="ij")
         gx, gy = np.gradient(self.height(X, Y), cell)
         ok = (np.degrees(np.arctan(np.hypot(gx, gy))) < limit) & ((self.pool(X, Y) > 1.0) | (self.kind in ("forest", "river")))
+        if self.walls is not None:
+            ok &= ~((self.way(X, Y) > 0.1) & (np.maximum(np.abs(X), np.abs(Y)) < self.maze + 0.5))
         at = lambda c: (int((c[0] - g[0]) / cell), int((c[1] - g[0]) / cell))
         seen, todo = np.zeros(ok.shape, bool), [at(self.clear[0])]
         seen[todo[0]] = True
@@ -285,7 +314,7 @@ def save(L, out, extra):
     c0 = L.clear[0]
     d = {"kind": L.kind, "tiles": rows, "scatter": L.S, "things": L.things, "start": [c0[0] * 100, c0[1] * 100, float(L.height(c0[0], c0[1])[0]) * 100],
          "pools": [[p[0] * 100, p[1] * 100, float(L.height(p[0], p[1])[0]) * 100, p[2] * 100, p[3] * 100, float(np.degrees(p[4]))] for p in L.pools],
-         "probe": [[round(float(x) * 100, 1), round(float(y) * 100, 1), round(float(L.height(x, y)[0]) * 100, 1)] for x, y in L.P[:: max(1, len(L.P) // 60)]], "nav": L.play + 8}
+         "probe": [[round(float(x) * 100, 1), round(float(y) * 100, 1), round(float(L.height(x, y)[0]) * 100, 1)] for x, y in L.P[:: max(1, len(L.P) // 60)]], "nav": L.play + 8, "lights": L.lights}
     if L.kind == "forest":
         d["water"] = [[p[0] * 100, p[1] * 100, (float(L.base(np.array([float(p[0])]), np.array([float(p[1])]))[0]) - 1.57) * 100, p[2] * 290, p[3] * 290, float(np.degrees(p[4]))] for p in L.pools]
     if L.stream is not None:
@@ -464,6 +493,12 @@ def put(L, fam, models, rows, by="max", block=True):
         f["rows"].append([k, round(x * 100, 1), round(y * 100, 1), round(z * 100, 1), pi, round(ya, 2), ro, round(size * 100, 1)])
 
 
+def box(L, mat, rows, block=True):
+    """cubes: x, y, z of the middle, sx, sy, sz, yaw, pitch, roll (metres, degrees)"""
+    f = L.S.setdefault("box_" + mat + ("" if block else "_thin"), {"box": mat, "block": block, "models": [], "cull": 0, "shadow": block, "trunk": 0, "mat": None, "rows": []})
+    f["rows"] += [[round(float(v), 3) for v in q] for q in rows]
+
+
 def bridge(L, b):
     """wooden road bridge: poles along, planks across, posts and rails"""
     bx, by, dx, dy, half, z = b
@@ -600,6 +635,208 @@ def river(out):
     L.thing("sf_ambulance", c[7][0], c[7][1], 150), L.thing("covered_car", c[9][0], c[9][1], 80)
     L.thing("sf_mrap", c[10][0], c[10][1], 20), L.thing("old_military_crate", c[10][0] + 6, c[10][1] + 4, 60), L.thing("barrel_03", c[10][0] + 7, c[10][1] + 3, 0)
     save(L, out, {"dst": "/Game/CB/Maps/L_WildRiver", "ground": "river", "fog": {"density": 0.014, "falloff": 0.08, "color": [0.55, 0.62, 0.66]}})
+
+
+def spruces(L, free, lo=3.0, thick=0.55):
+    """the woods round the later maps"""
+    n, s = noise, L.seed
+    wood = lambda x, y: np.clip(thick + 0.75 * n(x, y, 26, s + 21), 0.05, 1)
+    off = lambda x, y: np.maximum(np.abs(x), np.abs(y)) > 182
+    tall = [PN + "full/high/spruce_full_0%d" % k for k in (1, 2, 3)]
+    half = [PN + "half/high/spruce_half_0%d" % k for k in (1, 2, 3, 4)]
+    L.drop("spruce", tall + half[:2], 19000, 192, lambda x, y, d, p, q: free(x, y, lo) * (q < 38) * wood(x, y), (14, 26), "z", 0.012, 1.5, gap=4.7, trunk=0.22)
+    L.drop("spruce_far", tall, 20000, 292, lambda x, y, d, p, q: 1.0 * off(x, y) * free(x, y, lo), (17, 29), "z", 0.015, 1.5, gap=5.4)
+    L.drop("spruce_young", [PN + "small/spruce_small_06", PN + "small/spruce_small_07"] + half[2:], 8000, 185, lambda x, y, d, p, q: free(x, y, 1.0) * wood(x, y) * 0.5, (1.2, 5.5), "z", 0.01, 3, gap=2.2, cull=16000)
+    L.drop("ferns", [PL + "FernB/SM_FernB_0%d" % k for k in range(5)], 36000, 178, lambda x, y, d, p, q: free(x, y, 0.5) * np.clip(0.30 + 1.1 * n(x, y, 12, s + 22), 0, 1), (0.6, 1.3), "max", 0.02, 6, align=0.9, cull=8500)
+    L.drop("rocks", [M + k for k in ("MossyRock/SM_MossyRock", "MossyRocksA/SM_MossyRocksA", "MossyRocksB/SM_MossyRocksB", "IcelandicMossyRock/SM_IcelandicMossyRock")], 2000, 185, lambda x, y, d, p, q: free(x, y, 1.5) * np.clip(0.2 + n(x, y, 19, s + 24), 0.03, 1), (0.8, 3.2), "max", 0.16, 6, gap=5, align=0.7, block=True)
+    L.drop("fallen", [M + k for k in ("FallenPineTree/SM_FallenPineTree", "FallenFirTree/SM_FallenFirTree", "MossyLog/SM_MossyLog", "TreeLog/SM_TreeLog")], 700, 180, lambda x, y, d, p, q: free(x, y, 3.0) * (q < 22) * 0.35, (3.5, 8), "max", 0.03, 2, gap=13, align=0.9, block=True)
+
+
+GRASS = [PL + "ThatchingGrass/SM_ThatchingGrass00_V%d" % k for k in (2, 6, 10, 13, 18)]
+HERBS = [PL + k for k in ("GroundCoverA/SM_GroundCover_02", "GroundCoverA/SM_GroundCover_04", "GroundCoverA/SM_GroundCover_06", "KidneyWeed/SM_KidneyWeed_V4", "LeafyDandelions/SM_LeafyDandelions_01", "MattedPratia/SM_MattedPratia_03")]
+
+
+def highway(out):
+    yy = np.linspace(-330, 330, 420)
+    road = np.stack([24 * np.sin(yy / 105 + 0.3) - 6, yy], 1)
+    at = lambda y: (float(np.interp(y, road[:, 1], road[:, 0])), float(y))
+    clear = [(*at(0), 9), (*at(70), 8), (*at(140), 8), (*at(-70), 8), (*at(-145), 8), (78, 42, 15), (-84, 66, 15), (-88, -62, 15), (82, -78, 15), (128, -10, 12), (-136, 6, 12)]
+    links = [(0, 1), (1, 2), (0, 3), (3, 4), (1, 5), (5, 9), (9, 8), (8, 3), (0, 6), (6, 10), (10, 7), (7, 3), (2, 6), (4, 8)]
+    L = Land("highway", 9106, clear, links, [], 300.0, 172.0, 1.0, (1.2, 2.0), 0.10)
+    L.road = road
+    R, n, s, c = L.rng, noise, L.seed, clear
+    free = lambda x, y, m: (L.lane(x, y) > 11 + m) * (L.way(x, y) > m)
+    spruces(L, free)
+    L.drop("grass", GRASS, 110000, 178, lambda x, y, d, p, q: (L.lane(x, y) > 9.2) * np.clip(0.28 + 0.6 * (L.lane(x, y) < 18) + 0.7 * n(x, y, 8, s + 25), 0, 1) * np.where(d < 0, 0.3, 1), (0.35, 0.9), "max", 0.02, 5, align=0.9, cull=5000, shadow=False)
+    L.drop("cracks", GRASS + HERBS, 30000, 176, lambda x, y, d, p, q: (L.lane(x, y) < 8.6) * np.clip(-0.25 + 0.9 * n(x, y, 5, s + 26) + 0.25 * step(6.6, 8.2, L.lane(x, y)), 0, 1), (0.18, 0.5), "max", 0.02, 5, align=1, cull=4200, shadow=False)
+    L.drop("herbs", HERBS, 60000, 176, lambda x, y, d, p, q: (L.lane(x, y) > 9) * np.clip(0.3 + n(x, y, 8, s + 23), 0.05, 1), (0.3, 0.75), "max", 0.02, 5, align=1, cull=4200, shadow=False)
+    L.drop("twigs", [PL + "DeadBranches/SM_DeadBranches_0%d" % k for k in range(6)], 9000, 178, lambda x, y, d, p, q: 0.25 + 0 * x, (0.5, 1.5), "max", 0.0, 4, align=1, cull=6000)
+
+    def along(y, side):                                                      # a spot on the road: metres right of the middle line, heading
+        a, b = np.array(at(y - 1)), np.array(at(y + 1))
+        t = (b - a) / np.hypot(*(b - a))
+        m = np.array(at(y))
+        return float(m[0] + t[1] * side), float(m[1] - t[0] * side), float(np.degrees(np.arctan2(t[1], t[0])))
+    paint, rail, rpost = [], [], []
+    gone = lambda y: 24 < y < 47                                             # under the overpass
+    for y in np.arange(-238, 238, 12.0):                                     # lane dashes, worn
+        for side in (-4.1, 4.1):
+            for k in range(3):
+                if R.uniform() < 0.72:
+                    x, v, a = along(y + k * 1.4, side)
+                    paint.append((x, v, float(L.height(x, v)[0]) + 0.012, 1.25, 0.14, 0.02, a, 0, 0))
+    for y in np.arange(-238, 238, 3.0):
+        for side in (-7.55, 7.55, -0.75, 0.75):
+            if R.uniform() < 0.80:
+                x, v, a = along(y, side)
+                gx, gy = L.slope(x, v)
+                paint.append((x, v, float(L.height(x, v)[0]) + 0.012, 2.9, 0.13, 0.02, a, float(np.degrees(np.arctan(gx[0] * np.cos(np.radians(a)) + gy[0] * np.sin(np.radians(a))))), 0))
+    box(L, "paint", paint, False)
+    for y in np.arange(-236, 236, 4.0):                                      # steel guard rail, torn open here and there
+        for side in (-9.3, 9.3):
+            x, v, a = along(y, side)
+            if min(np.hypot(L.P[:, 0] - x, L.P[:, 1] - v)) < 5 or R.uniform() < 0.10:
+                continue
+            z = float(L.height(x, v)[0])
+            lean = R.uniform(-2, 2) if R.uniform() < 0.85 else R.uniform(-14, 14)
+            rail.append((x, v, z + 0.62, 4.02, 0.05, 0.30, a, 0, lean)), rpost.append((x, v, z + 0.30, 0.09, 0.14, 1.0, a, 0, lean))
+    box(L, "steel", rail + rpost)
+    for y in np.arange(-234, 234, 1.62):                                     # the median
+        if gone(y) or R.uniform() < 0.06 or min(abs(y - q) for q in (-104, -36, 2, 88, 160)) < 4:
+            continue
+        x, v, a = along(y, 0)
+        L.thing("concrete_road_barrier" if R.uniform() < 0.8 else "concrete_road_barrier_02", x, v, a + R.uniform(-1.5, 1.5) + (R.uniform(-30, 30) if R.uniform() < 0.05 else 0), flat=False)
+    jam = [(-196, 2.4, 0), (-187, 5.9, 4), (-180, 2.2, -3), (-171, 5.7, 12), (-160, 2.6, 2), (-150, -2.5, 180), (-128, 5.9, -24), (-120, 2.3, 3), (-92, -5.7, 176), (-84, 2.2, 0), (-77, 5.8, 8), (-61, 2.5, -2), (-54, -2.4, 205), (-45, 5.9, 0), (-28, 2.3, 30), (-14, -5.8, 182), (18, 5.7, 3), (56, 2.3, -14), (64, 5.9, 0), (73, 2.2, 5), (84, -2.4, 178), (97, 5.8, -6), (106, 2.4, 2), (116, 5.8, 0), (131, 2.3, 55), (148, -5.7, 183), (160, 5.8, 0), (172, 2.3, -4), (186, 5.9, 2)]
+    big = {5: "sf_minibus", 6: "sf_firetruck", 12: "sf_ambulance", 14: "sf_minibus", 17: "sf_mrap", 20: "sf_bucket_truck", 24: "sf_technical", 25: "sf_minibus"}
+    for k, (y, side, turn) in enumerate(jam):
+        x, v, a = along(y, side)
+        L.thing(big.get(k, "covered_car"), x, v, a + turn + R.uniform(-3, 3))
+    # the overpass: two spans, the one over our lanes has come down
+    x0, y0, a0 = along(36, 0)
+    u = np.array([np.sin(np.radians(a0)), -np.cos(np.radians(a0))])          # across the road
+    t = np.array([np.cos(np.radians(a0)), np.sin(np.radians(a0))])
+    zr = float(L.height(x0, y0)[0])
+    ya = a0 - 90
+    con = []
+    P = lambda side, along_, z: (x0 + u[0] * side + t[0] * along_, y0 + u[1] * side + t[1] * along_, z)
+    for side in (-14.5, 0, 14.5):
+        for al in (-3.4, 0, 3.4):
+            con.append((*P(side, al, zr + 2.2), 0.95, 0.95, 8.4, ya, 0, 0))
+        con.append((*P(side, 0, zr + 6.35), 1.3, 9.6, 1.1, ya, 0, 0))
+    con += [(*P(7.25, 0, zr + 7.35), 14.4, 9.4, 0.9, ya, 0, 0), (*P(7.25, 4.55, zr + 8.25), 14.4, 0.25, 0.9, ya, 0, 0), (*P(7.25, -4.55, zr + 8.25), 14.4, 0.25, 0.9, ya, 0, 0)]
+    drop = float(np.degrees(np.arcsin(6.9 / 14.3)))                           # one end still on the middle pier, the other on the road
+    con += [(*P(-7.0, 0, zr + 3.7), 14.0, 9.2, 0.8, ya, drop, 0), (*P(-12.4, 3.6, zr + 0.5), 2.6, 1.9, 0.8, ya + 24, 9, 14), (*P(-15.5, -2.8, zr + 0.1), 1.9, 1.4, 0.6, ya - 30, -12, 6), (*P(-10.5, -5.8, zr + 0.3), 1.5, 1.2, 0.7, ya + 60, 18, 0)]
+    for sg in (1, -1):                                                        # earth ramps are left out: the ends stop at the abutments
+        con.append((*P(sg * 17.2, 0, zr + 3.2), 4.4, 9.6, 8.6, ya, 0, 0))
+    box(L, "concrete", con)
+    camp(L, c[5], R), L.thing("covered_car", c[5][0] - 6, c[5][1] + 5, 35)
+    L.thing("sf_huey", c[7][0], c[7][1], 205, dz=-0.35, pitch=7, roll=11)
+    for k in range(5):
+        L.thing(["old_military_crate", "wooden_military_crate", "medical_box", "ammo_box", "metal_jerrycan_green"][k], c[7][0] + 5 + R.uniform(-2, 2), c[7][1] - 6 + R.uniform(-2, 2), R.uniform(0, 360), block=k < 2)
+    camp(L, c[6], R), L.thing("sf_technical", c[8][0], c[8][1], 130), L.thing("portable_generator", c[8][0] - 5, c[8][1] + 3, 20)
+    L.thing("covered_car", c[9][0], c[9][1], 80), L.thing("sf_ambulance", c[10][0], c[10][1], 20)
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildHighway", "ground": "highway", "fog": {"density": 0.016, "falloff": 0.08, "color": [0.55, 0.60, 0.64]}})
+
+
+def maze(out):
+    N, C, W = 21, 5.6, 0.5                                                   # cells, metres, wall
+    H = N * C / 2
+    rooms = [(8, 8, 5, 5), (1, 1, 3, 3), (17, 1, 3, 3), (1, 17, 3, 3), (17, 17, 3, 3), (9, 1, 3, 2), (9, 18, 3, 2), (1, 9, 2, 3), (18, 9, 2, 3)]
+    at = lambda i, j: (-H + (i + 0.5) * C, -H + (j + 0.5) * C)
+    clear = [(*at(a + (w - 1) / 2, b + (h - 1) / 2), min(w, h) * C / 2 - 1) for a, b, w, h in rooms] + [(0, H + 24, 11), (H + 24, 0, 11), (0, -H - 24, 11), (-H - 24, 0, 11)]
+    L = Land("maze", 1207, clear, [(0, 1)], [], 260.0, 118.0, 1.0, (1.5, 2.0), 0.0)
+    L.maze = H
+    R, n, s = L.rng, noise, L.seed
+    right, up = np.ones((N + 1, N), bool), np.ones((N, N + 1), bool)          # wall left of cell i / below cell j
+    seen, todo = np.zeros((N, N), bool), [(10, 10)]
+    seen[10, 10] = True
+    while todo:
+        i, j = todo[-1]
+        nb = [(a, b) for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)) if 0 <= a < N and 0 <= b < N and not seen[a, b]]
+        if not nb:
+            todo.pop()
+            continue
+        a, b = nb[R.integers(len(nb))]
+        if a != i:
+            right[max(a, i), j] = False
+        else:
+            up[i, max(b, j)] = False
+        seen[a, b] = True
+        todo.append((a, b))
+    right[1:N][R.uniform(size=(N - 1, N)) < 0.20] = False                     # more than one way, so nobody is trapped
+    up[:, 1:N][R.uniform(size=(N, N - 1)) < 0.20] = False
+    for a, b, w, h in rooms:
+        right[a + 1:a + w, b:b + h] = False
+        up[a:a + w, b + 1:b + h] = False
+    for j in (10,):
+        right[0, j] = right[N, j] = False
+        up[j, 0] = up[j, N] = False
+    runs = []                                                                # x0, y0, x1, y1 of every straight wall
+    for i in range(N + 1):
+        j = 0
+        while j < N:
+            k = j
+            while k < N and right[i, k]:
+                k += 1
+            if k > j:
+                runs.append((-H + i * C - W / 2, -H + j * C - W / 2, -H + i * C + W / 2, -H + k * C + W / 2))
+            j = max(k, j + 1)
+    for j in range(N + 1):
+        i = 0
+        while i < N:
+            k = i
+            while k < N and up[k, j]:
+                k += 1
+            if k > i:
+                runs.append((-H + i * C - W / 2, -H + j * C - W / 2, -H + k * C + W / 2, -H + j * C + W / 2))
+            i = max(k, i + 1)
+    L.walls = np.array(runs)
+    tall, body, cap, ivy, hang = 3.1, [], [], [], []
+    for q, (a, b, c, d) in enumerate(runs):
+        x, y, sx, sy = (a + c) / 2, (b + d) / 2, c - a, d - b
+        dz = 0.004 * (q % 5)
+        body.append((x, y, tall / 2 - 0.2, sx - 0.003 * (q % 3), sy - 0.003 * (q % 3), tall + 0.4 + dz, 0, 0, 0))
+        cap.append((x, y, tall + 0.06 + dz, sx + 0.16, sy + 0.16, 0.14, 0, 0, 0))
+        lng = max(sx, sy)
+        for sg in (1, -1):
+            for u in np.arange(0.5, lng - 0.3, 0.72):
+                dens = 0.60 + 0.9 * float(n(np.array([x + (u if sx > sy else 0)]), np.array([y + (0 if sx > sy else u)]), 11, s + 40)[0])
+                for z in (0.05, 0.95, 1.85):
+                    if R.uniform() < dens + 0.12 * (z > 1.5):
+                        uu, off = -lng / 2 + u + R.uniform(-0.25, 0.25), sg * (W / 2 + 0.03)
+                        px, py, yaw = (x + uu, y + off, 0 if sg > 0 else 180) if sx > sy else (x + off, y + uu, -90 if sg > 0 else 90)
+                        ivy.append((int(R.integers(5)), px, py, z + R.uniform(-0.15, 0.25), 0, yaw + R.uniform(-5, 5), 0, R.uniform(1.15, 1.7)))
+    box(L, "brick", body), box(L, "stone", cap)
+    put(L, "ivy", [PL + "EnglishIvy/SM_EnglishIvy_%s" % k for k in ("01", "02", "04", "06", "08")], ivy, block=False)
+    L.S["ivy"]["cull"] = 9000
+    free = lambda x, y, m: (np.maximum(np.abs(x), np.abs(y)) > H + 9 + m) * np.all([np.hypot(x - q[0], y - q[1]) > q[2] + m for q in clear[9:]], 0)
+    spruces(L, free, 2.0, 0.7)
+    L.drop("grass", GRASS, 120000, 150, lambda x, y, d, p, q: np.where(np.maximum(np.abs(x), np.abs(y)) > H + 1, 0.5, np.clip(step(-0.9, 0.3, d) + 0.35 * n(x, y, 6, s + 25), 0, 1)) * (d < 0.3 + 99 * (np.maximum(np.abs(x), np.abs(y)) > H + 1)) * 0.8, (0.25, 0.7), "max", 0.02, 5, align=0.9, cull=4500, shadow=False)
+    L.drop("herbs", HERBS, 90000, 150, lambda x, y, d, p, q: np.where(np.maximum(np.abs(x), np.abs(y)) > H + 1, 0.4, np.clip(step(-1.1, 0.2, d) * 0.8 + 0.3 * n(x, y, 5, s + 23), 0, 1)) * (d < 0.3 + 99 * (np.maximum(np.abs(x), np.abs(y)) > H + 1)), (0.25, 0.6), "max", 0.02, 5, align=1, cull=4200, shadow=False)
+
+    def lamp(x, y, yaw, warm=True):
+        L.thing("street_lamp_01", x, y, yaw)
+        L.lights.append([x * 100, y * 100, 330, 14.0 if warm else 9.0, 1500, [1.0, 0.70, 0.40]])
+    c = clear
+    for a, b in ((9, 9), (-9, 9), (9, -9), (-9, -9)):
+        lamp(a, b, 0)
+    for a in range(4):
+        L.thing("painted_wooden_bench", 7 * np.cos(a * np.pi / 2), 7 * np.sin(a * np.pi / 2), a * 90 + 90)
+    L.thing("stone_fire_pit", 0, 0, 0)
+    for k, q in enumerate(c[1:9]):
+        lamp(q[0] + 2.2, q[1] + 2.2, 0)
+        if k < 4:
+            for g in range(4):
+                L.thing(M + ("GraveA/SM_GraveA_0%d" % (g % 2) if g % 3 else "GraveB/SM_GraveB"), q[0] - 4 + 2.4 * g, q[1] + (-3.6 if k % 2 else 3.6), 90 + R.uniform(-9, 9)) if k % 2 == 0 else None
+            if k % 2:
+                camp(L, (q[0] - 1, q[1] - 1), R)
+        else:
+            L.thing(["old_military_crate", "wooden_crate_02", "painted_wooden_bench", "barrel_03"][k - 4], q[0] - 2, q[1] - 1.5, R.uniform(0, 360))
+    for k, q in enumerate(c[9:]):
+        L.thing(["covered_car", "sf_ambulance", "sf_technical", "covered_car"][k], q[0] + 2, q[1] + 2, R.uniform(0, 360))
+        lamp(q[0] - 4, q[1] - 4, 0)
+    L.P, L.W = np.array([at(i, j) for i in range(N) for j in range(0, N, 3)]), np.zeros(N * 7)
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildMaze", "ground": "maze", "fog": {"density": 0.035, "falloff": 0.12, "color": [0.45, 0.52, 0.55]}})
 
 
 def rocky(L, dark):

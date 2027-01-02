@@ -147,10 +147,10 @@ namespace CBData
 		if (Id.IsEmpty()) Id = TEXT("city");
 		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
 		if (Id == TEXT("village") && FPackageName::DoesPackageExist(TEXT("/Game/Maps/MedievalVillage_P_WP"))) return TEXT("/Game/Maps/MedievalVillage_P_WP");
-		static const TCHAR* WildMaps[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
+		static const TCHAR* WildLevels[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
 			{ TEXT("forest"), TEXT("WildForest") }, { TEXT("canyon"), TEXT("WildCanyon") }, { TEXT("volcano"), TEXT("WildVolcano") }, { TEXT("mall"), TEXT("DerelictMall") },
-			{ TEXT("desert"), TEXT("WildDesert") }, { TEXT("river"), TEXT("WildRiver") } }; // A43
-		for (const auto& B : WildMaps)
+			{ TEXT("desert"), TEXT("WildDesert") }, { TEXT("river"), TEXT("WildRiver") }, { TEXT("highway"), TEXT("WildHighway") }, { TEXT("maze"), TEXT("WildMaze") } }; // A43
+		for (const auto& B : WildLevels)
 		{
 			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
 			if (Id == B[0] && FPackageName::DoesPackageExist(Path)) return Path;
@@ -371,7 +371,7 @@ namespace CBData
 			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Gece \u00B7 Projekt\u00F6rler"));
 			Add(TEXT("harbor"), TEXT("Liman"), TEXT("Ya\u011Fmur \u00B7 Konteynerler"));
 			Add(TEXT("forest"), TEXT("Orman"), TEXT("350 m \u00B7 Ladin orman\u0131"));
-			Add(TEXT("highway"), TEXT("Otoyol"), TEXT("Terk edilmi\u015F trafik"));
+			Add(TEXT("highway"), TEXT("Otoyol"), TEXT("350 m \u00B7 Terk edilmi\u015F trafik"));
 			Add(TEXT("industrial"), TEXT("Sanayi"), TEXT("Fabrikalar \u00B7 Borular"));
 			Add(TEXT("snow"), TEXT("Karl\u0131 Orman"), TEXT("400 m \u00B7 Donmu\u015F g\u00F6l"));
 			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("350 m \u00B7 Kumullar"));
@@ -384,7 +384,7 @@ namespace CBData
 			Add(TEXT("canyon"), TEXT("Kanyon"), TEXT("350 m \u00B7 K\u0131z\u0131l kaya"));
 			Add(TEXT("fortress"), TEXT("Kale"), TEXT("Orta\u00E7a\u011F surlar\u0131"));
 			Add(TEXT("volcano"), TEXT("Volkan"), TEXT("Lav \u00B7 K\u00FCl"));
-			Add(TEXT("maze"), TEXT("Labirent"), TEXT("\u00C7it labirenti"));
+			Add(TEXT("maze"), TEXT("Labirent"), TEXT("Ta\u015F duvarl\u0131 bah\u00E7e"));
 			Add(TEXT("lunapark"), TEXT("Terk Edilmi\u015F Lunapark"), TEXT("Gece \u00B7 Renkli ampuller"));
 			MapRows = new TArray<FCBMapInfo>(MoveTemp(R));
 		}
