@@ -266,9 +266,6 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## Değişiklik günlüğü
 | Tarih | Aşama | Ne yapıldı / atlandı |
 |---|---|---|
-| 2027-01-02 | A43.3 | Salt okunur Fab dosyaları: kaya, kütük ve köprü tahtası modellerinin çarpışma ayarı kaydedilemiyordu (editör yeniden açılınca içinden geçilirdi); 29 dosya kaydedildi (`cb_save_list.py`), `cb_build_wilds.py` artık kendisi açıyor. Sınır denemesi 12 yeni haritada 8/8; lav 2 sn’de 95 → 24 can; Liman, Labirent ve Nehir’de görev nesneleri resimle bakıldı (modlar baştan sona oynanmadı) 🧪 | Claude |
-| 2027-01-02 | A43.2 | Yenilenen haritalar 2: Çöl, Nehir (gerçek su, üç ahşap köprü, suda yavaşlama ve su sesi), Otoyol (çökmüş üst geçit), Labirent (sarmaşıklı 3 m duvarlar), Askeri Üs, Havalimanı, Liman. Kaynak `SourceArt/make_wilds.py` → `cb_build_wilds.py`; zombisiz 12–17 ms; lobi resimleri ve yazıları yeni 🧪 | Claude |
-| 2027-01-02 | A43.1 | Yenilenen haritalar 1: Orman, Kanyon, Volkan (can yakan lav, akşam ışığı) ve AVM (Derelict parçalarıyla, `make_wards.py`). Eski `L_*` haritalar duruyor, oyun yenisi varsa onu açar (`CBTypes.cpp` MapPath) 🧪 | Claude |
 | 2026-12-10 | 0 | Plan oluşturuldu, kod incelemesiyle T1–T10 tespitleri çıkarıldı |
 | 2026-12-10 | 1 | Tabanca tutuşu aşağı, duvar engeli (silah duvara girmez) |
 | 2026-12-10 | 3 | 18 silahta şarjör ayrıldı (`Parts/`), gerçek şarjör çıkar/düşer/takılır, taktik reload |
@@ -402,6 +399,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 | 2026-12-27 | 33.3 | FPS: el yapımı haritalarda donanımlı ışın izleme kapalı (`cb.gfx.AuthoredHRT 0`). Zombisiz, Sinematik, tek tek ölçüm (`cb_map_cost.py`): Karlı Orman 26→40, Kale 44→64, Koridor 34→45, Köy ~38-42 (fark yok). Kod derlendi, normal oyunda ölçülmedi. 🧪 | Claude |
 | 2026-12-27 | 33.2 | MetaHuman omuzları gömleğin içine çekildi (`TuckChest`, `cb.op.Chest`). Lobide görüldü. 🧪 | Claude |
 | 2026-12-27 | 33.1 | Altı erkeğin hepsi MetaHuman (Ironclad, Breaker, Warden, Havoc, Reis, Kasap), lobide görüldü. 🧪 | Claude |
+| 2027-01-02 | 43.3 | Salt okunur Fab dosyaları: kaya, kütük ve köprü tahtası modellerinin çarpışma ayarı kaydedilemiyordu (editör yeniden açılınca içinden geçilirdi); 29 dosya kaydedildi (`cb_save_list.py`), `cb_build_wilds.py` artık kendisi açıyor. Sınır denemesi 11 yeni haritada 8/8; lav 2 sn’de 95 → 24 can; Liman, Labirent ve Nehir’de görev nesneleri resimle bakıldı (modlar baştan sona oynanmadı) 🧪 | Claude |
+| 2027-01-02 | 43.2 | Yenilenen haritalar 2: Çöl, Nehir (gerçek su, üç ahşap köprü, suda yavaşlama ve su sesi), Otoyol (çökmüş üst geçit), Labirent (sarmaşıklı 3 m duvarlar), Askeri Üs, Havalimanı, Liman. Kaynak `SourceArt/make_wilds.py` → `cb_build_wilds.py`; zombisiz 12–17 ms; lobi resimleri ve yazıları yeni 🧪 | Claude |
+| 2027-01-02 | 43.1 | Yenilenen haritalar 1: Orman, Kanyon, Volkan (can yakan lav, akşam ışığı) ve AVM (Derelict parçalarıyla, `make_wards.py`). Eski `L_*` haritalar duruyor, oyun yenisi varsa onu açar (`CBTypes.cpp` MapPath) 🧪 | Claude |
 | 2026-12-31 | 42.1 | Yerdeki zırh plakası kendi modelimiz (`make_armor_plate.py`, `py:cb_import_props.py`); tabanca şarjör değiştirirken göz önüne kalkıyor; Türkçe büyük harfler (`CBData::Upper`: KUŞATMA, BÖLGE); bıçağın ağır vuruşuna bakıldı, tutuş düzgün. Oyunda görüldü. 🧪 | Claude |
 | 2026-12-31 | 41.2 | **Terk Edilmiş Koridor’da yıkılma:** delik sınırı 8 → 36, vuruş başına 3 duvar, tekil parçalar da kırılır. İki jet ve bir bombayla denendi, tavan ve iç duvarlar açıldı. 🧪 | Claude |
 | 2026-12-31 | 41.1 | **Harita dışına çıkılmaz** (`CBBounds`, CBSupport.cpp; `cb.world.Bounds`): sınır, başlangıçtan yürünebilen alandır ve oyuncuyla büyür. Koridor, Hastane, Laboratuvar, Maden, Köy, Şehir, Karlı Orman, Kale, Nehir, Kanyon’da 8’er yönde itilen oyuncu hep geri alındı (`py:cb_bounds_check.py`). Öteki açık haritalar yalnız ilk sürümle denendi. **Köy:** paketin 197 görünmez duvarı ve korkuluk sahnesi kalktı, yürünen alan ilk 60 m’de 1.050 → 13.460 m², harita ~300 x 300 m. 🧪 | Claude |
@@ -436,7 +436,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (01-02):** eski tarzda kalan son dört harita: Şehir, Sanayi, Kampüs, Lunapark (binalı; `make_wilds.py` içindeki kutu/baraka/hangar parçaları üstüne kurulabilir); yeni 12 haritada modların baştan sona oynanması ve kalabalık dalgada FPS; Köy’ün yeni açılan yerlerinde FPS; açık haritalarda bina hasarı.
+**Sıradaki (01-02):** eski tarzda kalan son dört harita: Şehir, Sanayi, Kampüs, Lunapark (binalı; `make_wilds.py` içindeki kutu/baraka/hangar parçaları üstüne kurulabilir); yeni 11 haritada modların baştan sona oynanması ve kalabalık dalgada FPS; Köy’ün yeni açılan yerlerinde FPS; açık haritalarda bina hasarı.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
