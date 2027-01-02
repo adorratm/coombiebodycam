@@ -2,6 +2,7 @@
 Saved/cb_wilds.txt = kinds, one per line ("forest ground" = only the materials). Editor job: py:cb_build_wilds.py -> Saved/cb_build_wilds.txt"""
 import json
 import os
+import stat
 import time
 import traceback
 import unreal
@@ -400,6 +401,9 @@ def solid(m):
         b = m.get_editor_property("body_setup")
         if b and b.get_editor_property("collision_trace_flag") != unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE:
             b.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            f = os.path.join(P, "Content", *m.get_path_name().split(".")[0].split("/")[2:]) + ".uasset"
+            if os.path.exists(f):
+                os.chmod(f, stat.S_IWRITE | stat.S_IREAD)             # the Fab files come read only: the setting was lost at the next start
             EAL.save_loaded_asset(m, False)
 
 
