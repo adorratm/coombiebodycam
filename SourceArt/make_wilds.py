@@ -159,8 +159,10 @@ class Land:
                 nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
                 d, p = self.way(X, Y), self.pool(X, Y)
                 wear = np.clip(1 - step(-1.5, 2.2, d + 1.2 * noise(X, Y, 2.6, self.seed + 9)), 0, 1)
+                if self.kind == "forest":                                    # trodden in the middle, green creeping in from the edge
+                    wear *= np.clip(0.55 + 0.9 * noise(X, Y, 6.5, self.seed + 30) + 0.25 * noise(X, Y, 2.2, self.seed + 31), 0, 1)
                 rock = np.clip(((0.80 if self.kind == "forest" else 0.84) - nn[..., 2]) / 0.14, 0, 1)
-                special = np.clip((1.03 - p) / 0.06, 0, 1)
+                special = np.clip((1.03 - p) / 0.06, 0, 1) * np.clip((nn[..., 2] - 0.90) / 0.06, 0, 1)
                 big = np.clip(0.5 + 0.9 * noise(X, Y, 23, self.seed + 10), 0, 1)
                 col = np.stack([wear, rock, special, big], -1).reshape(-1, 4)
                 i, j = np.meshgrid(np.arange(m), np.arange(m), indexing="ij")
@@ -298,11 +300,12 @@ def forest(out):
     L.drop("rocks", [M + k for k in ("MossyRock/SM_MossyRock", "MossyRocksA/SM_MossyRocksA", "MossyRocksB/SM_MossyRocksB", "IcelandicMossyRock/SM_IcelandicMossyRock", "MossyEmbankmentB/SM_MossyEmbankmentB", "MossyEmbankmentD/SM_MossyEmbankmentD")], 2600, 185,
            lambda x, y, d, p, q: (d > 1.6) * (p > 1.03) * np.clip(0.3 + n(x, y, 19, s + 24), 0.05, 1), (0.9, 4.2), "max", 0.16, 6, gap=5, align=0.7, block=True)
     L.drop("pebbles", [M + "MossyStonesPack/SM_MossyStonesPack_0%d" % k for k in range(4)], 5000, 175, lambda x, y, d, p, q: (p > 1.0) * (0.12 + 0.5 * (p < 1.5)), (0.25, 0.8), "max", 0.12, 8, gap=1.0, align=1, cull=7000, shadow=False)
-    L.drop("ferns", [PL + "FernB/SM_FernB_0%d" % k for k in range(5)], 42000, 178, lambda x, y, d, p, q: (d > 0.8) * (p > 1.15) * np.clip(0.35 + 1.1 * n(x, y, 12, s + 22), 0, 1), (0.6, 1.25), "max", 0.02, 6, align=0.9, cull=8500)
-    L.drop("herbs", [PL + k for k in ("GroundCoverA/SM_GroundCover_02", "GroundCoverA/SM_GroundCover_04", "GroundCoverA/SM_GroundCover_06", "KidneyWeed/SM_KidneyWeed_V4", "LeafyDandelions/SM_LeafyDandelions_01", "MattedPratia/SM_MattedPratia_03", "Crownbeard/SM_Crownbeard_01")], 60000, 176,
-           lambda x, y, d, p, q: (d > 0.2) * (p > 1.08) * np.clip(0.30 + n(x, y, 8, s + 23), 0, 1), (0.25, 0.6), "max", 0.02, 5, align=1, cull=4200, shadow=False)
-    L.drop("grass", [PL + k for k in ("WheatGrassB/SM_WheatGrass01_V1", "WheatGrassB/SM_WheatGrass01_V3", "WheatGrassB/SM_WheatGrass01_V5", "ThatchingGrass/SM_ThatchingGrass00_V2", "DryPlantSetA/SM_DryPlantSet_V2")], 70000, 176,
-           lambda x, y, d, p, q: ((d > 0.1) + (d <= 0.1) * 0.05) * (p > 1.05) * np.clip(0.15 + 0.9 * (1 - wood(x, y)) + 0.6 * n(x, y, 7, s + 25), 0, 1), (0.35, 0.9), "z", 0.02, 5, align=0.9, cull=4500, shadow=False)
+    open_ = lambda d, k: np.where(d > 0.8, 1.0, np.where(d > -11, k, k * 0.4))                                # thinner where people walk, never bare
+    L.drop("ferns", [PL + "FernB/SM_FernB_0%d" % k for k in range(5)], 52000, 178, lambda x, y, d, p, q: open_(d, 0.10) * (p > 1.15) * np.clip(0.40 + 1.1 * n(x, y, 12, s + 22), 0, 1), (0.6, 1.3), "max", 0.02, 6, align=0.9, cull=8500)
+    L.drop("herbs", [PL + k for k in ("GroundCoverA/SM_GroundCover_02", "GroundCoverA/SM_GroundCover_04", "GroundCoverA/SM_GroundCover_06", "KidneyWeed/SM_KidneyWeed_V4", "KidneyWeed/SM_KidneyWeed_V5", "LeafyDandelions/SM_LeafyDandelions_01", "MattedPratia/SM_MattedPratia_03", "MattedPratia/SM_MattedPratia_06")], 105000, 176,
+           lambda x, y, d, p, q: open_(d, 0.45) * (p > 1.08) * np.clip(0.38 + n(x, y, 8, s + 23), 0.05, 1), (0.3, 0.75), "max", 0.02, 5, align=1, cull=4200, shadow=False)
+    L.drop("grass", [PL + "ThatchingGrass/SM_ThatchingGrass00_V%d" % k for k in (2, 6, 10, 13, 18)], 90000, 176,
+           lambda x, y, d, p, q: open_(d, 0.5) * (p > 1.05) * np.clip(0.18 + 0.7 * (1 - wood(x, y)) + 0.7 * n(x, y, 7, s + 25), 0, 1), (0.35, 0.85), "max", 0.02, 5, align=0.9, cull=4500, shadow=False)
     L.drop("twigs", [PL + "DeadBranches/SM_DeadBranches_0%d" % k for k in range(6)] + [M + "WoodBranchA/SM_WoodBranchA", M + "WoodBranchB/SM_WoodBranchB"], 12000, 178, lambda x, y, d, p, q: (p > 1.1) * wood(x, y) * 0.45, (0.5, 1.7), "max", 0.0, 4, align=1, cull=6000)
     c = clear
     camp(L, c[1], R)
@@ -406,8 +409,8 @@ def rocky(L, dark):
            lambda x, y, d, p, q: (q < 40) * (d < 4) * (p > 1.1) * np.clip(0.18 + 0.5 * step(-4, 0, d) + 0.5 * n(x, y, 9, s + 26), 0, 1) * 0.5, (0.10, 0.45), "max", 0.15, 25, align=1, cull=6000, shadow=False, mat="rock")
     if not dark:
         L.drop("bushes", [PL + "DeadBroomBush/SM_DeadBroomBush_V%d" % k for k in range(1, 10)], 7000, 182, lambda x, y, d, p, q: (q < 34) * (d > -3.5) * (d < 30) * np.clip(0.2 + 0.8 * n(x, y, 15, s + 27), 0.02, 1) * 0.6, (0.5, 1.5), "max", 0.02, 6, gap=1.5, align=0.8, cull=11000)
-        L.drop("grass", [PL + "ThatchingGrass/SM_ThatchingGrass00_V%d" % k for k in (2, 6, 10, 13, 18)] + [PL + "DryPlant/SM_DryPlant00_V%d" % k for k in range(1, 7)], 60000, 182,
-               lambda x, y, d, p, q: (q < 36) * (d < 26) * np.clip(-0.05 + 0.25 * step(-5, 0, d) + 0.7 * n(x, y, 8, s + 28), 0, 1) * 0.55, (0.25, 0.75), "z", 0.02, 7, align=0.9, cull=5000, shadow=False)
+        L.drop("grass", [PL + "ThatchingGrass/SM_ThatchingGrass00_V%d" % k for k in (2, 6, 10, 13, 18)] + [PL + "DeadBroomBush/SM_DeadBroomBush_V%d" % k for k in (3, 6, 8)], 60000, 182,
+               lambda x, y, d, p, q: (q < 36) * (d < 26) * np.clip(-0.05 + 0.25 * step(-5, 0, d) + 0.7 * n(x, y, 8, s + 28), 0, 1) * 0.55, (0.3, 0.8), "max", 0.02, 7, align=0.9, cull=5000, shadow=False)
         L.drop("stems", ["PROP:dead_quiver_trunk", "PROP:dead_tree_trunk_02"], 500, 180, lambda x, y, d, p, q: (q < 22) * (d > -2) * (d < 1.5) * 0.6, (1.6, 3.4), "max", 0.03, 5, gap=17, align=0.7, block=True)
     else:
         L.drop("stems", ["PROP:dead_quiver_trunk", "PROP:dead_tree_trunk_02"], 900, 180, lambda x, y, d, p, q: (q < 24) * (d > -3) * (d < 2) * (p > 1.3) * 0.6, (1.6, 4.2), "max", 0.03, 7, gap=12, align=0.7, block=True, mat="rock")

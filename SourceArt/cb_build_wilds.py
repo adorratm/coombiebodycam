@@ -33,9 +33,9 @@ FOREST = (MS + "ForestGround/T_ForestGround_A", MS + "ForestGround/T_ForestGroun
 MOSS = (MS + "MossyGround/T_MossyGround_A", MS + "MossyGround/T_MossyGround_N", None, 0.92)
 MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMud/T_HeavyMud_R", "R")
 # base, second ground in patches, trodden way, rock: texture set, tiling (1 = 3 m), tint
-LOOK = {"forest": [(FOREST, 1.4, (0.72, 0.70, 0.66)), (MOSS, 1.3, (0.55, 0.62, 0.46)), (MUD, 1.2, (0.42, 0.37, 0.32)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "canyon": [(GRAVEL, 1.2, (1.20, 0.80, 0.56)), (GRAVEL, 0.55, (1.38, 0.96, 0.68)), (GRAVEL, 1.6, (1.42, 1.02, 0.74)), (ROCK, 420, (2.10, 1.10, 0.66))],
-        "volcano": [(STONES, 1.1, (0.62, 0.58, 0.56)), (COAL, 1.0, (0.70, 0.64, 0.60)), (GRAVEL, 1.4, (0.40, 0.36, 0.34)), (ROCK, 380, (0.42, 0.38, 0.37))]}
+LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
+        "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (GRAVEL, 1.4, (0.115, 0.135, 0.155)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
 class Nodes:
@@ -178,9 +178,9 @@ def ground(kind):
         n.link(uv, pan, "Coordinate")
         vor = n.tex("/Game/Frostscape/Textures/T_VariationVoronoi", pan)
         slow = n.e("Noise", scale=0.0045, levels=3, output_min=0.0, output_max=1.0, quality=1)
-        hot = n.sat(n.mul(n.sub(n.add(n.mul((vor, "R"), 0.55), n.mul(slow, 1.0)), 0.52), 3.2))
+        hot = n.sat(n.mul(n.sub(n.add(n.mul((vor, "R"), 0.55), n.mul(slow, 1.0)), 0.66), 3.4))
         glow = n.mul(n.lerp((0.55, 0.030, 0.002), (3.0, 0.62, 0.06), hot), n.add(n.mul(hot, hot), 0.05))
-        emi = n.mul(n.mul(glow, sp), 7.0)
+        emi = n.mul(n.mul(glow, sp), 2.6)
         col, rou = n.lerp(col, (0.015, 0.013, 0.012), sp), n.lerp(rou, 0.8, sp)
     return n.done(col, nor, rou, emi)
 
@@ -299,6 +299,8 @@ def build(kind):
     eas.destroy_actors([a for a in eas.get_all_level_actors() if not isinstance(a, KEEP) and a.get_class().get_name() != "Brush"])
     w("left %s" % sorted({a.get_class().get_name() for a in eas.get_all_level_actors()}))
     for a in eas.get_all_level_actors():
+        if isinstance(a, unreal.PostProcessVolume):                  # the snow map's grade is not ours
+            a.set_editor_property("settings", unreal.PostProcessSettings())
         if isinstance(a, unreal.ExponentialHeightFog):
             c = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
             w("fog was %.4f %.4f" % (c.get_editor_property("fog_density"), c.get_editor_property("fog_height_falloff")))
@@ -375,10 +377,13 @@ def build(kind):
         lo = [min(getattr(b.min, k) for b in bs) for k in "xyz"]
         hi = [max(getattr(b.max, k) for b in bs) for k in "xyz"]
         s = size * 100.0 / max(h - l for h, l in zip(hi, lo)) if size else 1.0
+        low = lo[2] * s                                              # our props stand on their own zero; a few hang high above it or far below
+        if not name.startswith("/") and -45 < low < 8:
+            low = 0
         rot = R(ro, pi, ya)
         mid = unreal.MathLibrary.greater_greater_vector_rotator(V((lo[0] + hi[0]) / 2 * s, (lo[1] + hi[1]) / 2 * s, 0), rot)
         for k, m in enumerate(ms):
-            a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x - mid.x, y - mid.y, z - lo[2] * s), rot)
+            a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x - mid.x, y - mid.y, z - low), rot)
             a.static_mesh_component.set_static_mesh(m)
             a.set_actor_scale3d(V(s, s, s))
             if block:
