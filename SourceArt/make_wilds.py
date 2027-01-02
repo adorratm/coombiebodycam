@@ -394,7 +394,7 @@ def volcano(out):
     camp(L, c[7], R)
     L.thing("covered_car", c[8][0], c[8][1], 10), L.thing("old_military_compressor", c[9][0], c[9][1], 40)
     L.thing("portable_generator", 7, 5, 60), L.thing("old_military_crate", -7, -6, 15), L.thing("wooden_crate_02", -8, -4.6, 75)
-    save(L, out, {"dst": "/Game/CB/Maps/L_WildVolcano", "ground": "volcano", "fog": {"density": 0.030, "falloff": 0.07, "color": [0.42, 0.25, 0.18]}})
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildVolcano", "ground": "volcano", "fog": {"density": 0.011, "falloff": 0.07, "color": [0.42, 0.25, 0.18]}})
 
 
 def rocky(L, dark):

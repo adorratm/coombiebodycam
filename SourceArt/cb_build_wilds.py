@@ -35,7 +35,7 @@ MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMu
 # base, second ground in patches, trodden way, rock: texture set, tiling (1 = 3 m), tint
 LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
-        "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (GRAVEL, 1.4, (0.115, 0.135, 0.155)), (ROCK, 380, (0.26, 0.245, 0.245))]}
+        "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
 class Nodes:
@@ -424,6 +424,16 @@ try:
         w("--- " + row)
         if "ground" in q[1:]:
             ground(q[0]), rock(q[0])
+        elif "air" in q[1:]:                                          # materials and fog only
+            ground(q[0]), rock(q[0])
+            J = json.load(open(os.path.join(P, "Saved", "Wilds", q[0], "scatter.json")))
+            les.load_level(J["dst"])
+            for a in eas.get_all_level_actors():
+                if isinstance(a, unreal.ExponentialHeightFog):
+                    c = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
+                    c.set_editor_property("fog_density", float(q[2]))
+                    c.set_editor_property("fog_height_falloff", float(q[3]))
+            les.save_current_level()
         else:
             build(q[0])
     w("DONE")

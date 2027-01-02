@@ -301,7 +301,7 @@ void ACBGameMode::EnsureAtmosphere()
 	if (!Atmosphere) return;
 
 	Atmosphere->SetPreferredWeather(Pref);
-	Atmosphere->TimeOfDay = 9.5f; // A27: a run starts in the morning
+	Atmosphere->TimeOfDay = World->GetMapName().Contains(TEXT("WildVolcano")) ? 17.3f : 9.5f; // A27: a run starts in the morning; A43: the lava map towards evening
 	Atmosphere->DayLengthSeconds = 840.f; // 10.5 min of day, 3.5 min of night (CBAtmosphere)
 	Atmosphere->bAdvanceTime = true;
 	Atmosphere->SetWeather(StartWeather, true);
