@@ -266,6 +266,9 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 ## Değişiklik günlüğü
 | Tarih | Aşama | Ne yapıldı / atlandı |
 |---|---|---|
+| 2027-01-02 | A43.3 | Salt okunur Fab dosyaları: kaya, kütük ve köprü tahtası modellerinin çarpışma ayarı kaydedilemiyordu (editör yeniden açılınca içinden geçilirdi); 29 dosya kaydedildi (`cb_save_list.py`), `cb_build_wilds.py` artık kendisi açıyor. Sınır denemesi 12 yeni haritada 8/8; lav 2 sn’de 95 → 24 can; Liman, Labirent ve Nehir’de görev nesneleri resimle bakıldı (modlar baştan sona oynanmadı) 🧪 | Claude |
+| 2027-01-02 | A43.2 | Yenilenen haritalar 2: Çöl, Nehir (gerçek su, üç ahşap köprü, suda yavaşlama ve su sesi), Otoyol (çökmüş üst geçit), Labirent (sarmaşıklı 3 m duvarlar), Askeri Üs, Havalimanı, Liman. Kaynak `SourceArt/make_wilds.py` → `cb_build_wilds.py`; zombisiz 12–17 ms; lobi resimleri ve yazıları yeni 🧪 | Claude |
+| 2027-01-02 | A43.1 | Yenilenen haritalar 1: Orman, Kanyon, Volkan (can yakan lav, akşam ışığı) ve AVM (Derelict parçalarıyla, `make_wards.py`). Eski `L_*` haritalar duruyor, oyun yenisi varsa onu açar (`CBTypes.cpp` MapPath) 🧪 | Claude |
 | 2026-12-10 | 0 | Plan oluşturuldu, kod incelemesiyle T1–T10 tespitleri çıkarıldı |
 | 2026-12-10 | 1 | Tabanca tutuşu aşağı, duvar engeli (silah duvara girmez) |
 | 2026-12-10 | 3 | 18 silahta şarjör ayrıldı (`Parts/`), gerçek şarjör çıkar/düşer/takılır, taktik reload |
@@ -433,7 +436,7 @@ Kural (GDD ile aynı): **her yetenek görünür, gerçek bir nesne + ses + okunu
 
 ## ▶ KALINAN YER (2026-12-23)
 
-**Sıradaki (12-31):** Köy’ün yeni açılan yerlerinde FPS ve hedef noktaları; kalan açık haritalarda sınır denemesi; modların baştan sona oynanması; açık haritalarda bina hasarı.
+**Sıradaki (01-02):** eski tarzda kalan son dört harita: Şehir, Sanayi, Kampüs, Lunapark (binalı; `make_wilds.py` içindeki kutu/baraka/hangar parçaları üstüne kurulabilir); yeni 12 haritada modların baştan sona oynanması ve kalabalık dalgada FPS; Köy’ün yeni açılan yerlerinde FPS; açık haritalarda bina hasarı.
 1. 27.7 kontrol: oyun içi bacaklar; takım arkadaşının tam gövdesi asker olacak.
 2. 27.3 kontrol: şarjör değiştirme, bıçak, yetenek animasyonlarında yeni eller.
 3. 28.1 devamı: Terk Edilmiş Koridor’da tüm modlar, helikopter/jet yetenekleri (kapalı alanda ne yapacak), gerçek FPS; beğenilirse parçaları öteki haritaların bina içlerine taşımak. Yeni bilgisayarda: paketi indir → `py:cb_import_derelict.py` → `py:cb_derelict_collision.py` → `py:cb_build_derelict.py` → `py:cb_map_thumbs.py`.
