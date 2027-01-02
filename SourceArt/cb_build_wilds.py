@@ -205,7 +205,7 @@ def ground(kind):
 BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (cb("concrete_wall_008"), 200, (0.50, 0.52, 0.47), 0), "concrete": (cb("concrete_wall_006"), 320, (1.45, 1.45, 1.42), 0),
          "steel": (cb("rust_coarse_01"), 160, (0.50, 0.74, 0.86), 0), "iron": (cb("corrugated_iron"), 200, (0.80, 0.82, 0.82), 0), "roof": (cb("rusty_corrugated_iron"), 220, (0.75, 0.75, 0.75), 0), "sack": (cb("hessian_230"), 90, (0.95, 0.84, 0.66), 0),
          "boxred": (cb("corrugated_iron"), 180, (0.62, 0.13, 0.08), 0), "boxblue": (cb("corrugated_iron"), 180, (0.10, 0.24, 0.46), 0), "boxgreen": (cb("corrugated_iron"), 180, (0.17, 0.30, 0.18), 0), "boxsand": (cb("corrugated_iron"), 180, (0.72, 0.60, 0.42), 0),
-         "hull": (cb("metal_plate"), 300, (0.10, 0.13, 0.18), 0), "white": (cb("metal_plate"), 300, (1.1, 1.1, 1.05), 0), "crane": (cb("metal_plate"), 200, (0.95, 0.42, 0.06), 0), "glass": (cb("metal_plate"), 900, (0.02, 0.03, 0.035), 0),
+         "hull": (cb("metal_plate"), 300, (0.10, 0.13, 0.18), 0), "white": (cb("corrugated_iron"), 1400, (1.05, 1.05, 1.02), 0), "crane": (cb("corrugated_iron"), 900, (0.95, 0.36, 0.05), 0), "glass": (cb("metal_plate"), 900, (0.02, 0.03, 0.035), 0),
          "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
 
 
@@ -568,7 +568,10 @@ try:
     for row in open(os.path.join(P, "Saved", "cb_wilds.txt")).read().strip().split("\n"):
         q = row.split()
         w("--- " + row)
-        if "ground" in q[1:]:
+        if "boxes" in q[1:]:
+            for b in BOXES:
+                boxmat(b)
+        elif "ground" in q[1:]:
             ground(q[0]), rock(q[0])
         elif "air" in q[1:]:                                          # materials and fog only
             ground(q[0]), rock(q[0])
