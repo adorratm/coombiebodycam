@@ -1,5 +1,5 @@
 """A43: new open-air maps in the place of the old generated ones: forest, canyon, volcano. Terrain tiles (glb) + what stands where (json).
-python3 SourceArt/make_wilds.py [forest canyon volcano desert river highway maze] [--png folder]  -> Saved/Wilds/<kind>/tile_*.glb, scatter.json   then the editor job cb_build_wilds.py
+python3 SourceArt/make_wilds.py [forest canyon volcano desert river highway maze military airport harbor] [--png folder]  -> Saved/Wilds/<kind>/tile_*.glb, scatter.json   then the editor job cb_build_wilds.py
 Units metres, x / y as in Unreal. Pieces are written with a wanted SIZE (metres): the builder reads the model's own bounds and scales it."""
 import json
 import os
@@ -12,7 +12,8 @@ args = [a for a in sys.argv[1:] if not a.startswith("--")]
 PNG = sys.argv[sys.argv.index("--png") + 1] if "--png" in sys.argv else None
 if PNG in args:
     args.remove(PNG)
-KINDS = args or ["forest", "canyon", "volcano", "desert", "river", "highway", "maze"]
+KINDS = args or ["forest", "canyon", "volcano", "desert", "river", "highway", "maze", "military", "airport", "harbor"]
+YARD = ("military", "airport", "harbor")
 M, PN = "/Game/Megascans/3D_Assets/", "/Game/ThirdParty/PN_interactiveSpruceForest/Meshes/"
 PL, MINE, PROP = "/Game/Megascans/3D_Plants/", "/Game/Scene_OldMine/Assets/Megascans/3D_Assets/", "/Game/CB/Env/Props/"
 
@@ -70,7 +71,7 @@ class Land:
             ws.append(np.full(len(t), self.rng.uniform(*width)))
         self.P, self.W = np.concatenate(ps), np.concatenate(ws)
         self.S, self.things, self.cache = {}, [], {}
-        self.stream, self.wide, self.level, self.bridges, self.mesas, self.walls, self.lights, self.road = None, 7.0, 0.0, [], [], None, [], None
+        self.stream, self.wide, self.level, self.bridges, self.mesas, self.walls, self.lights, self.road, self.paved, self.sea = None, 7.0, 0.0, [], [], None, [], None, None, None
 
     def way(self, x, y):
         """metres from the edge of the nearest path / clearing, negative inside"""
@@ -82,6 +83,14 @@ class Land:
                 best = np.minimum(best, np.min(np.hypot(np.maximum(np.maximum(q[:, 0] - x[..., None], x[..., None] - q[:, 2]), 0), np.maximum(np.maximum(q[:, 1] - y[..., None], y[..., None] - q[:, 3]), 0)), -1))
             out = np.maximum(np.abs(x), np.abs(y)) - self.maze
             return np.where(out > 0, out - 5.5, 0.55 - best)
+        if self.paved is not None:                                           # slabs of concrete: x0, y0, x1, y1
+            best = np.full(x.shape, 1e9)
+            for a, b, c, d in self.paved:
+                u, v = np.maximum(a - x, x - c), np.maximum(b - y, y - d)
+                best = np.minimum(best, np.hypot(np.maximum(u, 0), np.maximum(v, 0)) + np.minimum(np.maximum(u, v), 0))
+            for cx, cy, r in self.clear:
+                best = np.minimum(best, np.hypot(x - cx, y - cy) - r)
+            return best
         best = np.full(x.shape, 1e9)
         for i in range(0, len(self.P), 32):
             q, w = self.P[i:i + 32], self.W[i:i + 32]
@@ -134,6 +143,19 @@ class Land:
 
     def base(self, x, y):
         n, s = noise, self.seed
+        if self.kind in YARD:
+            r = self.rim(x, y) + 9 * n(x, y, 45, s + 4)
+            d = self.way(x, y)
+            amp = {"military": 1.0, "airport": 0.45, "harbor": 0.6}[self.kind]
+            h = 0.05 * n(x, y, 30, s + 9) * (d < 0) + step(1, 45, d) * amp * (2.0 + 5.0 * n(x, y, 70, s + 1) + 1.8 * n(x, y, 27, s + 2)) + step(0.3, 6, d) * 0.3 * n(x, y, 10, s + 3) - 0.12 * step(0.2, 1.2, d)
+            h = h + 46 * np.clip((r - self.play - 4) / 75, 0, 1) ** 1.3 * (1 + 0.25 * n(x, y, 28, s + 8))
+            if self.sea is not None:                                         # quay wall, two slipways
+                out = x - self.sea
+                ramp = np.max([step(6.0, 4.4, np.abs(y - q)) for q in (-118.0, 96.0)], 0)
+                low = self.level - 0.85 + 0.15 * n(x, y, 14, s + 12)
+                k = step(0.0, 0.5, out) * (1 - ramp) + np.clip((out + 10) / 16, 0, 1) * ramp
+                h = h * (1 - k) + low * k
+            return h
         if self.kind == "maze":
             r = self.rim(x, y) + 7 * n(x, y, 45, s + 4)
             out = np.maximum(np.abs(x), np.abs(y)) - self.maze
@@ -196,7 +218,7 @@ class Land:
             m = self.mesa(x, y)
             h = h + 3.0 * step(-4.0, 1.0, m) + 11 * step(0.6, 3.6, m) + 1.5 * step(3.6, 6, m) + 9 * step(6.0, 8.6, m) + 2 * step(9, 20, m) + 0.04 * noise(x, y, 1.9, self.seed + 7)
         else:
-            h = h + (self.wall(x, y) if self.kind in ("canyon", "volcano") else 0) + 0.02 * noise(x, y, 1.9, self.seed + 7) if self.kind in ("maze", "highway") else h + self.wall(x, y) + 0.07 * noise(x, y, 1.9, self.seed + 7)
+            h = h + (self.wall(x, y) if self.kind in ("canyon", "volcano") else 0) + 0.02 * noise(x, y, 1.9, self.seed + 7) if self.kind in ("maze", "highway") + YARD else h + self.wall(x, y) + 0.07 * noise(x, y, 1.9, self.seed + 7)
         p = self.pool(x, y)
         if self.pools:
             lev = np.zeros(x.shape)
@@ -234,11 +256,13 @@ class Land:
                 nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
                 d, p = self.way(X, Y), self.pool(X, Y)
                 wear = np.clip(1 - step(-1.5, 2.2, d + 1.2 * noise(X, Y, 2.6, self.seed + 9)), 0, 1)
+                if self.kind in YARD:
+                    wear = 1 - step(-0.35, 0.35, d + 0.5 * noise(X, Y, 2.2, self.seed + 9) * (self.kind != "harbor"))
                 if self.kind == "highway":
                     wear = 1 - step(7.9, 8.5, self.lane(X, Y) + 0.35 * noise(X, Y, 2.6, self.seed + 9))
                 if self.kind in ("forest", "river"):                          # trodden in the middle, green creeping in from the edge
                     wear *= np.clip(0.55 + 0.9 * noise(X, Y, 6.5, self.seed + 30) + 0.25 * noise(X, Y, 2.2, self.seed + 31), 0, 1)
-                rock = np.clip(((0.80 if self.kind in ("forest", "river", "highway", "maze") else 0.84) - nn[..., 2]) / 0.14, 0, 1)
+                rock = np.clip(((0.80 if self.kind in ("forest", "river", "highway", "maze") + YARD else 0.84) - nn[..., 2]) / 0.14, 0, 1)
                 if self.kind == "desert":
                     rock *= np.clip((self.mesa(X, Y) + 2.5) / 2, 0, 1)
                     wear *= np.clip(0.75 + 1.1 * noise(X, Y, 7, self.seed + 30) + 0.4 * noise(X, Y, 2.4, self.seed + 31), 0, 1)   # sand blown over the road
@@ -277,7 +301,7 @@ class Land:
                          round(float(np.degrees(np.arctan(sy[i])) * align + self.rng.uniform(-tilt, tilt)), 1), round(float(self.rng.uniform(*size)) * 100, 1)])
         self.S[fam] = {"models": models, "by": by, "sink": sink, "block": block, "cull": cull, "shadow": shadow, "trunk": trunk, "mat": mat, "rows": rows}
 
-    VEH = {"sf_mrap": 6.4, "sf_technical": 5.2, "sf_ambulance": 5.4, "sf_huey": 12.8, "sf_firetruck": 8.0, "sf_minibus": 5.0, "sf_bucket_truck": 9.3, "covered_car": 4.4}
+    VEH = {"sf_mrap": 6.4, "sf_technical": 5.2, "sf_ambulance": 5.4, "sf_huey": 12.8, "sf_firetruck": 8.0, "sf_minibus": 5.0, "sf_bucket_truck": 9.3, "covered_car": 4.4, "sf_f16": 15.0, "sf_apache": 15.0}
 
     def thing(self, name, x, y, yaw=0.0, size=None, dz=0.0, pitch=0.0, roll=0.0, block=True, part=None, flat=True):
         """one of our own props or a pack model, set on the ground; size in metres of the longest side (None = as it is)"""
@@ -317,6 +341,8 @@ def save(L, out, extra):
          "probe": [[round(float(x) * 100, 1), round(float(y) * 100, 1), round(float(L.height(x, y)[0]) * 100, 1)] for x, y in L.P[:: max(1, len(L.P) // 60)]], "nav": L.play + 8, "lights": L.lights}
     if L.kind == "forest":
         d["water"] = [[p[0] * 100, p[1] * 100, (float(L.base(np.array([float(p[0])]), np.array([float(p[1])]))[0]) - 1.57) * 100, p[2] * 290, p[3] * 290, float(np.degrees(p[4]))] for p in L.pools]
+    if L.sea is not None:
+        d["water"] = [[(L.sea + 1500) * 100, 0, L.level * 100, 300000, 400000, 0]]
     if L.stream is not None:
         d["water"] = [[0, 0, (L.level - 0.07) * 100, 2 * L.half * 100, 2 * L.half * 100, 0]]
     d.update(extra)
@@ -837,6 +863,299 @@ def maze(out):
         lamp(q[0] - 4, q[1] - 4, 0)
     L.P, L.W = np.array([at(i, j) for i in range(N) for j in range(0, N, 3)]), np.zeros(N * 7)
     save(L, out, {"dst": "/Game/CB/Maps/L_WildMaze", "ground": "maze", "fog": {"density": 0.035, "falloff": 0.12, "color": [0.45, 0.52, 0.55]}})
+
+
+def local(x, y, yaw):
+    c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+    return lambda u, v: (x + u * c - v * s, y + u * s + v * c)
+
+
+def arch(L, x, y, w, d, yaw, mat="iron"):
+    """round hangar, w across, d deep, open to the front (-v side) with half doors"""
+    f, r, n = local(x, y, yaw), w / 2, 12
+    rows = []
+    for k in range(n):
+        a0, a1 = np.pi * k / n, np.pi * (k + 1) / n
+        u0, z0, u1, z1 = -np.cos(a0) * r, np.sin(a0) * r * 0.82, -np.cos(a1) * r, np.sin(a1) * r * 0.82
+        rows.append((*f((u0 + u1) / 2, 0), (z0 + z1) / 2, np.hypot(u1 - u0, z1 - z0) + 0.06, d, 0.10, yaw, np.degrees(np.arctan2(z1 - z0, u1 - u0)), 0))
+    skin, ribs = rows, []
+    for v in np.linspace(-d / 2 + 0.15, d / 2 - 0.15, max(3, int(d / 5) + 1)):
+        for k in range(n):
+            a0, a1 = np.pi * k / n, np.pi * (k + 1) / n
+            q = r - 0.16
+            u0, z0, u1, z1 = -np.cos(a0) * q, np.sin(a0) * q * 0.82, -np.cos(a1) * q, np.sin(a1) * q * 0.82
+            ribs.append((*f((u0 + u1) / 2, v), (z0 + z1) / 2, np.hypot(u1 - u0, z1 - z0) + 0.05, 0.16, 0.20, yaw, np.degrees(np.arctan2(z1 - z0, u1 - u0)), 0))
+    for u in np.arange(-r + 0.5, r - 0.49, 1.0):
+        z = np.sqrt(max(0.0, r * r - (abs(u) + 0.5) ** 2)) * 0.82 + 0.25
+        if not 1.0 < u < 2.1 or z < 3:
+            skin.append((*f(u, d / 2 - 0.1), z / 2, 1.02, 0.1, z, yaw, 0, 0))
+        else:
+            skin.append((*f(u, d / 2 - 0.1), (z + 2.4) / 2, 1.02, 0.1, z - 2.4, yaw, 0, 0))             # a way out at the back
+        if abs(u) > r * 0.55:
+            skin.append((*f(u, -d / 2 + 0.1), z / 2, 1.02, 0.1, z, yaw, 0, 0))
+        elif z > r * 0.62:
+            skin.append((*f(u, -d / 2 + 0.1), (z + r * 0.62) / 2, 1.02, 0.1, z - r * 0.62, yaw, 0, 0))
+    box(L, mat, skin), box(L, "steel", ribs)
+    for v in (-d / 4, d / 4):
+        px, py = f(0, v)
+        L.lights.append([px * 100, py * 100, (r * 0.82 - 0.9) * 100, 26.0, 1900, [1.0, 0.86, 0.66]])
+        box(L, "steel", [(px, py, r * 0.82 - 0.55, 0.5, 0.5, 0.22, yaw, 0, 0)])
+
+
+def hut(L, x, y, w, d, yaw, mat="iron", h=2.7, beds=True):
+    """barrack / shed with a gable roof; doors in both short ends, windows along the sides"""
+    f, R = local(x, y, yaw), L.rng
+    rows, t = [], 0.14
+    for sg in (1, -1):
+        v = sg * d / 2
+        n = int(w / 3)
+        for k in range(n):                                                   # post, sill, lintel
+            u = -w / 2 + (k + 0.5) * w / n
+            g = w / n
+            rows += [(*f(u - g / 2 + 0.55, v), h / 2, 1.1, t, h, yaw, 0, 0), (*f(u + 0.55, v), 0.5, g - 1.1, t, 1.0, yaw, 0, 0), (*f(u + 0.55, v), (h + 2.05) / 2, g - 1.1, t, h - 2.05, yaw, 0, 0)]
+        u = sg * w / 2
+        side = (d - 1.3) / 2
+        rows += [(*f(u, 0.65 + side / 2), h / 2, t, side, h, yaw, 0, 0), (*f(u, -0.65 - side / 2), h / 2, t, side, h, yaw, 0, 0), (*f(u, 0), (h + 2.2) / 2, t, 1.3, h - 2.2, yaw, 0, 0)]
+        for q in range(4):                                                   # the gable in steps under the roof
+            rows.append((*f(u, 0), h + (q + 0.5) * 0.3, t, d * (1 - (q + 0.8) / 4.6), 0.3, yaw, 0, 0))
+    box(L, mat, rows)
+    lean = np.degrees(np.arctan2(1.45, d / 2))
+    sl = np.hypot(1.45, d / 2) + 0.5
+    box(L, "roof", [(*f(0, -sg * (d / 4 + 0.16)), h + 0.66, w + 0.7, sl, 0.10, yaw, 0, sg * lean) for sg in (1, -1)])
+    box(L, "stone", [(x, y, 0.03, w, d, 0.10, yaw, 0, 0)])
+    if beds:
+        for k in range(int(w / 2.6)):
+            for sg in (1, -1):
+                if R.uniform() < 0.7:
+                    L.thing("old_bed_frame", *f(-w / 2 + 1.5 + k * 2.5, sg * (d / 2 - 1.2)), yaw + 90 + R.uniform(-9, 9), dz=0.08)
+    px, py = f(0, 0)
+    L.lights.append([px * 100, py * 100, 255, 7.0, 950, [1.0, 0.80, 0.55]])
+
+
+def container(L, x, y, yaw, z=0.0, col=None):
+    col = col or ["red", "blue", "green", "sand"][int(L.rng.integers(4))]
+    box(L, "box" + col, [(x, y, z + 1.30, 6.06, 2.44, 2.50, yaw, 0, 0)])
+    f = local(x, y, yaw)
+    box(L, "steel", [(*f(a * 2.99, b * 1.18), z + 1.30, 0.14, 0.14, 2.6, yaw, 0, 0) for a in (1, -1) for b in (1, -1)] + [(*f(0, b * 1.2), z + q, 6.1, 0.09, 0.14, yaw, 0, 0) for b in (1, -1) for q in (0.08, 2.53)])
+
+
+def tower(L, x, y, yaw=0):
+    """guard post on legs"""
+    f = local(x, y, yaw)
+    box(L, "steel", [(*f(a * 1.3, b * 1.3), 3.9, 0.16, 0.16, 7.8, yaw, 0, 0) for a in (1, -1) for b in (1, -1)] + [(*f(0, b * 1.3), z, 3.2, 0.08, 0.1, yaw, q, 0) for b in (1, -1) for z, q in ((2.4, 48), (2.4, -48))])
+    box(L, "iron", [(*f(0, 0), 5.0, 3.2, 3.2, 0.14, yaw, 0, 0)] + [(*f(a * 1.55, 0), 5.6, 0.08, 3.2, 1.1, yaw, 0, 0) for a in (1, -1)] + [(*f(0, b * 1.55), 5.6, 3.2, 0.08, 1.1, yaw, 0, 0) for b in (1, -1)] + [(*f(0, 0), 7.85, 3.9, 3.9, 0.12, yaw, 4, 0)])
+    L.lights.append([x * 100, y * 100, 735, 20.0, 2200, [1.0, 0.92, 0.78]])
+
+
+def fence(L, x0, y0, x1, y1, gaps=()):
+    """chain link along a straight line; gaps = (from, to) in metres along it"""
+    D = np.hypot(x1 - x0, y1 - y0)
+    n, yaw = int(D / 1.92), np.degrees(np.arctan2(y1 - y0, x1 - x0))
+    rows, posts = [], []
+    for k in range(n + 1):
+        t = k * D / n
+        px, py = x0 + (x1 - x0) * t / D, y0 + (y1 - y0) * t / D
+        if not any(a < t < b for a, b in gaps):
+            posts.append((0, px, py, float(L.height(px, py)[0]) - 0.03, 0, yaw, 0, 2.52))
+        m = t + D / n / 2
+        if k < n and not any(a < m < b for a, b in gaps) and L.rng.uniform() > 0.03:
+            px, py = x0 + (x1 - x0) * m / D, y0 + (y1 - y0) * m / D
+            rows.append((0, px, py, float(L.height(px, py)[0]) + 0.04, 0, yaw, L.rng.uniform(-1.5, 1.5), 2.37))
+    put(L, "fence", ["PROP:modular_chainlink_fence:modular_chainlink_fence_double"], rows)
+    put(L, "fencepost", ["PROP:modular_chainlink_fence:modular_chainlink_fence_post"], posts)
+
+
+def hesco(L, x, y, n, yaw, high=1):
+    f = local(x, y, yaw)
+    R = L.rng
+    box(L, "sack", [(*f((k - (n - 1) / 2) * 1.16, 0), 0.66 + 1.32 * q, 1.13, 1.1, 1.36, yaw + R.uniform(-2, 2), R.uniform(-1, 1), R.uniform(-1, 1)) for k in range(n) for q in range(high if 0 < k < n - 1 else 1)])
+
+
+def dashes(L, x0, y0, x1, y1, wide=0.15, long=3.0, gap=3.0, keep=0.8):
+    D, yaw = np.hypot(x1 - x0, y1 - y0), np.degrees(np.arctan2(y1 - y0, x1 - x0))
+    rows = []
+    for t in np.arange(long / 2, D, long + gap):
+        if L.rng.uniform() < keep:
+            px, py = x0 + (x1 - x0) * t / D, y0 + (y1 - y0) * t / D
+            rows.append((px, py, float(L.height(px, py)[0]) + 0.012, long, wide, 0.02, yaw, 0, 0))
+    box(L, "paint", rows, False)
+
+
+def weeds(L, free, dry=False):
+    n, s = noise, L.seed
+    L.drop("cracks", GRASS + ([] if dry else HERBS), 60000, 170, lambda x, y, d, p, q: (d < 0.3) * free(x, y, 0) * np.clip(-0.30 + 0.9 * n(x, y, 6, s + 26) + 0.45 * step(-3, 0, d), 0, 1), (0.18, 0.5), "max", 0.02, 5, align=1, cull=4200, shadow=False)
+    L.drop("grass", GRASS, 110000, 178, lambda x, y, d, p, q: (d > 0.2) * free(x, y, 0) * np.clip(0.25 + 0.7 * n(x, y, 8, s + 25), 0, 1) * (0.5 if dry else 1), (0.3, 0.85), "max", 0.02, 5, align=0.9, cull=5000, shadow=False)
+
+
+def spots(L):
+    """where tests and the builder probe the ground"""
+    L.P = np.array([(a + (c - a) * u, b + (d - b) * v) for a, b, c, d in L.paved for u in (0.12, 0.37, 0.63, 0.88) for v in (0.12, 0.37, 0.63, 0.88)])
+    L.P = L.P[(np.abs(L.P).max(1) < 165)]
+    L.W = np.zeros(len(L.P))
+
+
+def crates(L, x, y, n=5, spread=2.0):
+    R = L.rng
+    for k in range(n):
+        L.thing(["old_military_crate", "wooden_military_crate", "ammo_box", "metal_jerrycan_green", "wooden_crate_02", "barrel_03", "plastic_crate_02"][int(R.integers(7))], x + R.uniform(-spread, spread), y + R.uniform(-spread, spread), R.uniform(0, 360))
+
+
+def military(out):
+    clear = [(0, 0, 12), (-46, 40, 9), (48, 42, 9), (-46, -42, 9), (46, -40, 9), (0, -92, 12), (110, 20, 12), (-112, 30, 12), (10, 112, 12)]
+    L = Land("military", 2310, clear, [(0, 1)], [], 290.0, 168.0, 1.0, (1.5, 2.0), 0.1)
+    L.paved = [(-74, -60, 74, 62), (-5, -170, 5, -58)]
+    R, n, s = L.rng, noise, L.seed
+    free = lambda x, y, m: (L.way(x, y) > m + 1)
+    L.drop("bushes", [PL + "DeadBroomBush/SM_DeadBroomBush_V%d" % k for k in range(1, 10)], 12000, 182, lambda x, y, d, p, q: (q < 34) * (d > 1) * np.clip(0.1 + 0.8 * n(x, y, 15, s + 27), 0.02, 1) * 0.5, (0.5, 1.5), "max", 0.02, 6, gap=1.5, align=0.8, cull=11000)
+    weeds(L, lambda x, y, m: 1.0, True)
+    big = [M + k for k in ("GraniteRockAssembly/SM_GraniteRockAssembly", "IcelandicBoulder/SM_IcelandicBoulder", "HovsBeachRock/SM_HovsBeachRock")]
+    L.drop("rocks", big, 3600, 250, lambda x, y, d, p, q: (d > 7) * np.clip(0.1 + 0.7 * n(x, y, 24, s + 24) + 0.4 * (q > 25), 0, 1), (0.8, 5.5), "max", 0.25, 14, gap=6, align=0.5, block=True, mat="rock")
+    L.drop("spruce", [PN + "half/high/spruce_half_0%d" % k for k in (1, 2, 3, 4)], 5000, 240, lambda x, y, d, p, q: (d > 9) * (q < 36) * np.clip(-0.25 + 0.9 * n(x, y, 30, s + 21) + 0.35 * step(120, 190, L.rim(x, y)), 0, 1), (7, 17), "z", 0.012, 2, gap=7, trunk=0.18)
+    X0, Y0, X1, Y1 = -76, -62, 76, 64
+    fence(L, X0, Y0, X1, Y0, [(69, 83)]), fence(L, X1, Y0, X1, Y1, [(78, 84)]), fence(L, X1, Y1, X0, Y1, [(62, 68)]), fence(L, X0, Y1, X0, Y0, [(30, 36)])
+    for x, y in ((-71, -57), (71, -57), (71, 59), (-71, 59)):
+        tower(L, x, y)
+    arch(L, -50, 8, 19, 26, 90), arch(L, 52, 6, 19, 26, -90)
+    for k, x in enumerate((-44, -24, 4, 24)):
+        hut(L, x, 48, 15, 7.2, 0, "iron" if k % 2 else "boxsand")
+    hut(L, -38, -44, 15, 7.2, 0, "boxgreen", beds=False), hut(L, 38, -46, 18, 7.6, 0, "iron")
+    hut(L, 62, -38, 12, 7, 90, "boxsand", beds=False)
+    for x, y, k, yaw, hi in ((-12, -64, 9, 0, 2), (13, -64, 9, 0, 2), (-9, -52, 5, 90, 1), (9, -46, 5, 90, 1), (-4, -36, 6, 0, 1), (22, 24, 8, 90, 2), (-24, 20, 8, 90, 2), (0, 30, 9, 0, 1), (-20, -18, 7, 0, 1), (20, -18, 7, 0, 1)):
+        hesco(L, x, y, k, yaw, hi)
+    for x, y, yaw, z, col in ((-66, -28, 0, 0, "green"), (-66, -31, 0, 0, "sand"), (-66, -28.2, 0, 2.6, "sand"), (-58, -50, 90, 0, "green"), (28, 2, 90, 0, "sand"), (31, 2, 90, 0, "green"), (31, 2.3, 90, 2.6, "green"), (-28, -2, 90, 0, "sand"), (64, 40, 0, 0, "green"), (64, 43, 0, 0, "sand"), (57, 41.5, 0, 0, "green")):
+        container(L, x, y, yaw, z, col)
+    L.thing("sf_huey", -2, 4, 35)                                            # landing pad in the middle
+    for a in range(4):
+        u, v = 9 * np.cos(a * np.pi / 2), 9 * np.sin(a * np.pi / 2)
+        dashes(L, u - 9 * np.sin(a * np.pi / 2), v + 9 * np.cos(a * np.pi / 2), u + 9 * np.sin(a * np.pi / 2), v - 9 * np.cos(a * np.pi / 2), 0.3, 1.5, 0.3, 0.85)
+    L.thing("sf_apache", -50, 8, 180, 15.0), L.thing("sf_mrap", 52, 2, 0), L.thing("sf_technical", 50, 10, 10)
+    for k, (v, x, y, yaw) in enumerate((("sf_mrap", -14, -28, 95), ("sf_mrap", -8, -27, 86), ("sf_technical", 12, -30, 88), ("sf_ambulance", 30, -32, 15), ("sf_firetruck", 44, -18, 92), ("sf_minibus", -40, -22, 5), ("sf_mrap", 3, -72, 70), ("covered_car", -4, -96, 100), ("covered_car", 3, -112, 80), ("sf_technical", 1, -134, 95))):
+        L.thing(v, x, y, yaw + R.uniform(-4, 4))
+    for x, y in ((-55, -20), (45, 20), (-14, 38), (14, 40), (-36, -36), (60, -24), (25, -8), (-30, 8)):
+        crates(L, x, y)
+    for x, y, yaw in ((-16, -12, 40), (18, 14, 220), (-60, 30, 0), (58, -14, 140)):
+        L.thing("flood_lights", x, y, yaw, part="flood_lights_standing_single_stand"), L.thing("portable_generator", x + 1.8, y + 1, yaw)
+        L.lights.append([x * 100, y * 100, 260, 20.0, 1800, [1.0, 0.95, 0.85]])
+    for k in range(4):
+        L.thing("concrete_road_barrier", -4.5 + k * 3.1, -79 + (k % 2) * 3.4, 4 * k - 6)
+    camp(L, clear[6], R), L.thing("sf_huey", *clear[7][:2], 120, dz=-0.35, pitch=7, roll=11), crates(L, clear[7][0] + 6, clear[7][1] - 6), camp(L, clear[8], R)
+    spots(L)
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildMilitary", "ground": "military", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.70, 0.64, 0.52]}})
+
+
+def airport(out):
+    clear = [(0, 0, 10), (-60, 30, 8), (60, 30, 8), (-60, -30, 8), (60, -30, 8), (0, 62, 8), (-110, 96, 12), (116, 100, 12), (0, -118, 12)]
+    L = Land("airport", 3411, clear, [(0, 1)], [], 300.0, 172.0, 1.0, (1.5, 2.0), 0.1)
+    L.paved = [(-290, -62, 290, -34), (-92, -2, 92, 74), (-76, -35, -62, 0), (62, -35, 76, 0), (-7, -35, 7, 0), (-5, 72, 5, 200)]
+    R, n, s = L.rng, noise, L.seed
+    strip = lambda x, y: (np.abs(y + 48) < 46) * (np.abs(x) < 300)
+    free = lambda x, y, m: (L.way(x, y) > 9 + m) * (1 - strip(x, y))
+    spruces(L, free, 3.0, 0.35)
+    weeds(L, lambda x, y, m: 1.0)
+    dashes(L, -240, -48, 240, -48, 0.9, 18, 14, 0.95)
+    for y in (-61, -35):
+        dashes(L, -240, y, 240, y, 0.45, 7.9, 0.1, 0.9)
+    for sx in (-1, 1):                                                       # threshold bars, aiming points
+        for k in range(8):
+            y = -48 + (k - 3.5) * 2.9 + (0.9 if k > 3 else -0.9)
+            dashes(L, sx * 150, y, sx * 150 + 22, y, 1.5, 21, 9, 1.0)
+        for q in (-5.5, 5.5):
+            dashes(L, sx * 95 - 11, -48 + q, sx * 95 + 11, -48 + q, 3.2, 21, 9, 1.0)
+    dashes(L, -84, 12, 84, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, 69, -34, 69, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, -69, -34, -69, 12, 0.18, 5.9, 0.1, 0.85), dashes(L, 0, -34, 0, 12, 0.18, 5.9, 0.1, 0.85)
+    arch(L, -62, 54, 27, 32, 0), arch(L, -30, 54, 27, 32, 0, "boxsand"), arch(L, 62, 54, 27, 32, 0)
+    # control tower
+    cx, cy = 22, 62
+    box(L, "concrete", [(cx, cy, 9, 4.6, 4.6, 18, 0, 0, 0), (cx, cy, 18.2, 7.6, 7.6, 0.5, 0, 0, 0), (cx, cy, 21.9, 7.8, 7.8, 0.4, 0, 0, 0), (cx - 6.2, cy, 2.0, 8, 9, 4.0, 0, 0, 0), (cx - 6.2, cy, 4.15, 8.5, 9.5, 0.3, 0, 0, 0)])
+    box(L, "glass", [(cx, cy, 20.4, 6.6, 6.6, 2.6, 0, 0, 0)])
+    box(L, "steel", [(cx + a * 3.35, cy + b * 3.35, 20.1, 0.16, 0.16, 3.4, 0, 0, 0) for a in (1, -1) for b in (1, -1)] + [(cx, cy, 25, 0.12, 0.12, 6, 0, 0, 0)])
+    L.lights.append([cx * 100, cy * 100, 2400, 30.0, 2600, [1.0, 0.18, 0.10]])
+    hut(L, 3, 62, 15, 7.2, 90, "iron"), hut(L, 40, 66, 12, 7, 0, "boxsand", beds=False)
+    for v, x, y, yaw in (("sf_f16", -62, 54, 270), ("sf_f16", -34, 24, 255), ("sf_f16", -14, 22, 275), ("sf_f16", 8, 24, 262), ("sf_huey", 62, 52, 250), ("sf_huey", 50, 18, 40), ("sf_apache", 76, 20, 290), ("sf_firetruck", 30, 12, 200), ("sf_firetruck", -8, -40, 20), ("sf_ambulance", 4, -52, 130), ("sf_minibus", 28, 44, 90), ("sf_bucket_truck", -46, 30, 5), ("sf_mrap", -82, 12, 80), ("sf_technical", 84, 42, 95), ("covered_car", 36, 52, 92), ("covered_car", 40, 52.4, 88), ("covered_car", 2, 96, 84), ("covered_car", -2, 118, 95)):
+        L.thing(v, x, y, yaw + R.uniform(-3, 3))
+    L.thing("sf_f16", 52, -50, 205, dz=-1.1, pitch=-7, roll=17)               # the one that did not make it
+    for x, y, yaw, z in ((-86, 62, 90, 0), (-83, 62, 90, 0), (-86, 62.3, 90, 2.6), (86, 62, 90, 0), (83, 64, 90, 0), (-12, 44, 0, 0), (-12, 47, 0, 0), (-12, 44.2, 0, 2.6)):
+        container(L, x, y, yaw, z)
+    for x, y, k, yaw in ((-70, -6, 8, 0), (70, -6, 8, 0), (0, 2, 8, 0), (20, 30, 6, 90)):
+        hesco(L, x, y, k, yaw)
+    for x, y in ((-62, 64), (-30, 62), (-26, 50), (66, 62), (14, 50), (-50, 20), (44, 34), (-20, -46)):
+        crates(L, x, y)
+    for x, y, yaw in ((-46, 36, 200), (46, 36, 220), (-4, 34, 0), (78, 8, 100)):
+        L.thing("flood_lights", x, y, yaw, part="flood_lights_standing_single_stand"), L.thing("portable_generator", x + 1.8, y + 1, yaw)
+        L.lights.append([x * 100, y * 100, 260, 20.0, 1800, [1.0, 0.95, 0.85]])
+    fence(L, -94, 76, 94, 76, [(88, 100)]), fence(L, -94, -4, -94, 76, [(30, 36)]), fence(L, 94, 76, 94, -4, [(40, 46)])
+    camp(L, clear[6], R), L.thing("sf_huey", *clear[7][:2], 30, dz=-0.35, pitch=6, roll=-12), crates(L, clear[7][0] - 6, clear[7][1] + 5), camp(L, clear[8], R)
+    spots(L)
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildAirport", "ground": "airport", "fog": {"density": 0.012, "falloff": 0.06, "color": [0.60, 0.65, 0.70]}})
+
+
+def harbor(out):
+    clear = [(0, 0, 10), (-50, 50, 8), (20, 60, 8), (-50, -50, 8), (20, -60, 8), (-104, 84, 12), (-108, -80, 12), (-120, 0, 12)]
+    L = Land("harbor", 4512, clear, [(0, 1)], [], 300.0, 172.0, 1.0, (1.5, 2.0), 0.1)
+    L.paved, L.sea, L.level = [(-82, -130, 46, 118), (-200, -5, -80, 5)], 46.0, -1.45
+    R, n, s = L.rng, noise, L.seed
+    free = lambda x, y, m: (L.way(x, y) > 6 + m) * (x < 20)
+    spruces(L, free, 3.0, 0.35)
+    weeds(L, lambda x, y, m: (x < 44))
+    L.drop("shore", [M + k for k in ("IcelandicBoulder/SM_IcelandicBoulder", "GraniteRockAssembly/SM_GraniteRockAssembly", "HovsBeachRock/SM_HovsBeachRock")], 9000, 290, lambda x, y, d, p, q: (np.abs(x - 46) < 7) * ((y > 124) | (y < -136)) * 1.0, (1.2, 4.5), "max", 0.25, 18, gap=1.9, block=True, mat="rock")
+    # stacks in lanes, sometimes three high; the lanes between stay open
+    for bx in (-60, -32, 4):
+        for by in range(-118, 110, 16):
+            if abs(by) < 12 or (bx == -60 and 20 < by < 62) or (bx == 4 and by > 84):
+                continue
+            for k in range(3):
+                for q in range(3):
+                    hi = int(R.choice([0, 1, 2, 3], p=[0.16, 0.42, 0.28, 0.14]))
+                    for z in range(hi):
+                        container(L, bx + k * 6.5 + R.uniform(-0.12, 0.12), by + q * 2.56, R.uniform(-0.8, 0.8), z * 2.6)
+    for y in np.arange(-129, 117, 4.0):                                       # quay edge
+        if min(abs(y - q) for q in (-118, 96)) < 8:
+            continue
+        box(L, "concrete", [(45.55, y + 2, 0.12, 0.9, 3.98, 0.34, 0, 0, 0)])
+        box(L, "steel", [(45.3, y + 2, 0.98, 0.05, 4.0, 0.07, 0, 0, 0), (45.3, y + 2, 0.62, 0.04, 4.0, 0.05, 0, 0, 0), (45.3, y, 0.66, 0.07, 0.07, 0.8, 0, 0, 0)])
+        if int(y) % 12 == 3:
+            box(L, "steel", [(46.1, y + 2, -0.7, 0.5, 1.1, 1.3, 0, 0, 0)])
+    def crane(y):
+        st = []
+        for a in (28, 42):
+            for b in (-7, 7):
+                st += [(a, y + b, 11, 0.9, 0.9, 22, 0, 0, 0), (a, y + b, 0.5, 1.6, 2.6, 1.0, 0, 0, 0)]
+            st.append((a, y, 12, 0.7, 14.4, 0.8, 0, 0, 0))
+        for b in (-7, 7):
+            st += [(35, y + b, 12, 14, 0.6, 0.8, 0, 0, 0), (35, y + b, 6.2, 17.6, 0.35, 0.35, 0, 38, 0)]
+        for b in (-2.2, 2.2):
+            st += [(48, y + b, 22.4, 62, 0.8, 1.3, 0, 0, 0), (58, y + b, 28, 30.5, 0.2, 0.2, 0, -21, 0), (30, y + b, 28.2, 22, 0.2, 0.2, 0, 31, 0)]
+        st += [(a, y, 22.4, 0.5, 4.6, 0.5, 0, 0, 0) for a in range(20, 79, 6)] + [(40, y + b, 28, 0.6, 0.6, 11, 0, 0, 0) for b in (-2.2, 2.2)]
+        box(L, "crane", st)
+        box(L, "iron", [(24, y, 25, 7, 5, 3.6, 0, 0, 0), (58, y, 20.4, 2.6, 2.4, 2.4, 0, 0, 0)])
+        box(L, "steel", [(62, y + b, 17, 0.06, 0.06, 10, 0, 0, 0) for b in (-0.9, 0.9)])
+        container(L, 62, y, 90, 9.4)
+        L.lights.append([35 * 100, y * 100, 1100, 40.0, 2800, [1.0, 0.88, 0.66]])
+    crane(-40), crane(48)
+    # the freighter alongside
+    sx, y0, y1 = 58.0, -74.0, 60.0
+    hull = [(sx - 9, (y0 + y1) / 2, 1.9, 0.5, y1 - y0, 7.6, 0, 0, 0), (sx + 9, (y0 + y1) / 2, 1.9, 0.5, y1 - y0, 7.6, 0, 0, 0), (sx, y0, 1.9, 18.5, 0.5, 7.6, 0, 0, 0)]
+    bow = np.hypot(9, 17)
+    hull += [(sx - 4.5, y1 + 8.5, 2.3, bow + 0.3, 0.5, 8.4, np.degrees(np.arctan2(17, 9)), 0, 0), (sx + 4.5, y1 + 8.5, 2.3, bow + 0.3, 0.5, 8.4, np.degrees(np.arctan2(17, -9)), 0, 0)]
+    box(L, "hull", hull), box(L, "boxred", [(a, b, -1.35, c + 0.06, d + 0.06, 0.9, e, 0, 0) for a, b, _, c, d, _, e, _, _ in hull])
+    box(L, "iron", [(sx, (y0 + y1) / 2, 5.0, 17.6, y1 - y0, 0.3, 0, 0, 0)])
+    box(L, "white", [(sx, y0 + 9, 10.5, 15, 11, 11, 0, 0, 0), (sx, y0 + 10, 17.4, 18.5, 8, 2.8, 0, 0, 0), (sx, y0 + 5, 18.5, 4, 4, 6, 0, 0, 0)])
+    box(L, "glass", [(sx, y0 + 14.02, 17.6, 17.6, 0.12, 1.3, 0, 0, 0)] + [(sx + a, y0 + 14.55, z, 0.9, 0.1, 0.9, 0, 0, 0) for a in range(-6, 7, 3) for z in (7.6, 10.4, 13.2)])
+    for y in range(int(y0) + 22, int(y1) - 4, 7):
+        for q in range(6):
+            for z in range(int(R.choice([0, 1, 2, 3], p=[0.1, 0.3, 0.35, 0.25]))):
+                container(L, sx - 6.4 + q * 2.56, y, 90, 5.15 + z * 2.6)
+    arch(L, -70, 40, 24, 30, 90), hut(L, -74, -14, 12, 7, 90, "boxsand", beds=False), hut(L, -74, 14, 12, 7, 90, "iron")
+    for v, x, y, yaw in (("sf_bucket_truck", -16, 0, 5), ("sf_firetruck", 30, 8, 92), ("sf_mrap", -46, 2, 178), ("sf_technical", -66, 42, 185), ("sf_minibus", -88, 1.5, 4), ("covered_car", -112, -2, 183), ("covered_car", -138, 2, 2), ("sf_ambulance", 26, -84, 80), ("covered_car", 32, 30, 100), ("sf_huey", 30, 74, 30), ("covered_car", -41, -66, 91), ("sf_technical", -9, 70, 85)):
+        L.thing(v, x, y, yaw + R.uniform(-5, 5))
+    for x, y in ((-74, 46), (-68, 34), (-18, -8), (32, -20), (30, 52), (-42, 60), (-42, -28), (22, -104), (-10, 40), (34, 100)):
+        crates(L, x, y)
+    for x, y in ((-40, -6), (22, 6), (24, -70), (-40, 84), (24, 88), (-40, -96), (-78, 0)):
+        L.thing("street_lamp_02", x, y, 0)
+        L.lights.append([x * 100, y * 100, 420, 30.0, 2200, [1.0, 0.74, 0.42]])
+    fence(L, -84, -132, -84, 120, [(125, 139), (40, 46), (205, 211)]), fence(L, -84, 120, 44, 120, [(60, 66)]), fence(L, 44, -132, -84, -132, [(60, 66)])
+    camp(L, clear[5], R), camp(L, clear[6], R)
+    spots(L)
+    save(L, out, {"dst": "/Game/CB/Maps/L_WildHarbor", "ground": "harbor", "fog": {"density": 0.016, "falloff": 0.05, "color": [0.55, 0.62, 0.68]}})
 
 
 def rocky(L, dark):

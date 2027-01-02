@@ -42,9 +42,12 @@ MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMu
 LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
         "desert": [(SAND, 1.0, (0.92, 0.74, 0.52)), (SAND, 0.45, (1.02, 0.84, 0.60)), (ASPHALT, 0.75, (0.62, 0.56, 0.50)), (ROCK, 420, (1.20, 0.90, 0.66))],
-        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GRAVEL, 1.2, (0.48, 0.44, 0.38)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (MUD, 1.2, (0.36, 0.34, 0.30)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "highway": [(FOREST, 1.4, (0.55, 0.55, 0.50)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (cb("asphalt_02"), 0.9, (0.62, 0.63, 0.64)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (GRAVEL, 1.3, (0.50, 0.48, 0.44)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), ((MS + "Cobblestone/T_Cobblestone_A", MS + "Cobblestone/T_Cobblestone_N", MS + "Cobblestone/T_Cobblestone_R", "R"), 1.3, (0.52, 0.52, 0.50)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "military": [(cb("dry_ground_rocks"), 0.9, (0.62, 0.58, 0.50)), (SAND, 0.8, (0.66, 0.58, 0.46)), (cb("cracked_concrete"), 0.7, (0.78, 0.75, 0.69)), (ROCK, 420, (0.95, 0.88, 0.78))],
+        "airport": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (cb("asphalt_02"), 0.9, (0.60, 0.61, 0.62)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "harbor": [(MOSS, 1.3, (0.46, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (cb("cracked_concrete"), 0.7, (0.66, 0.67, 0.66)), (cb("concrete_wall_006"), 400, (0.80, 0.80, 0.77))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -200,7 +203,10 @@ def ground(kind):
 
 # what the plain boxes are made of: texture set, size in cm, tint, metal
 BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (cb("concrete_wall_008"), 200, (0.50, 0.52, 0.47), 0), "concrete": (cb("concrete_wall_006"), 320, (1.45, 1.45, 1.42), 0),
-         "steel": (cb("rust_coarse_01"), 160, (0.50, 0.74, 0.86), 0), "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
+         "steel": (cb("rust_coarse_01"), 160, (0.50, 0.74, 0.86), 0), "iron": (cb("corrugated_iron"), 200, (0.80, 0.82, 0.82), 0), "roof": (cb("rusty_corrugated_iron"), 220, (0.75, 0.75, 0.75), 0), "sack": (cb("hessian_230"), 90, (0.95, 0.84, 0.66), 0),
+         "boxred": (cb("corrugated_iron"), 180, (0.62, 0.13, 0.08), 0), "boxblue": (cb("corrugated_iron"), 180, (0.10, 0.24, 0.46), 0), "boxgreen": (cb("corrugated_iron"), 180, (0.17, 0.30, 0.18), 0), "boxsand": (cb("corrugated_iron"), 180, (0.72, 0.60, 0.42), 0),
+         "hull": (cb("metal_plate"), 300, (0.10, 0.13, 0.18), 0), "white": (cb("metal_plate"), 300, (1.1, 1.1, 1.05), 0), "crane": (cb("metal_plate"), 200, (0.95, 0.42, 0.06), 0), "glass": (cb("metal_plate"), 900, (0.02, 0.03, 0.035), 0),
+         "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
 
 
 def boxmat(name):
@@ -227,6 +233,8 @@ def boxmat(name):
         col = n.lerp(col, n.mul(col, (0.42, 0.56, 0.26)), g)
     n.m.set_editor_property("used_with_instanced_static_meshes", True)
     n.m.set_editor_property("used_with_nanite", True)
+    if name == "glass":
+        return n.done(n.c((0.012, 0.016, 0.018)), n.c((0.0, 0.0, 1.0)), n.c(0.06), None, 0.6)
     return n.done(col, pick(1), pick(2, tset[3]))
 
 
@@ -269,7 +277,7 @@ def waters(J):
     for k, (x, y, z, sx, sy, yaw) in enumerate(J.get("water", [])):
         a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, z), R(0, 0, yaw))
         a.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
-        a.static_mesh_component.set_material(0, water(J["kind"] == "river"))
+        a.static_mesh_component.set_material(0, water(J["kind"] in ("river", "harbor")))
         a.static_mesh_component.set_collision_profile_name("NoCollision")
         a.static_mesh_component.set_editor_property("cast_shadow", False)
         a.set_actor_scale3d(V(sx / 100.0, sy / 100.0, 1))
@@ -439,10 +447,10 @@ def build(kind):
             continue
         ms = []
         for q in S["models"]:
-            m = (parts(q[5:]) or [None])[0] if q.startswith("PROP:") else unreal.load_asset(q)
+            m = (parts(*q[5:].split(":")) or [None])[0] if q.startswith("PROP:") else unreal.load_asset(q)
             if isinstance(m, unreal.StaticMesh):
                 b = m.get_bounding_box()
-                ms.append((m, b.max - b.min, b.min))
+                ms.append((m, b.max - b.min, b.min, (b.max + b.min) * 0.5 if q.count(":") > 1 else None))
                 if S["block"]:
                     solid(m)
             else:
@@ -450,13 +458,16 @@ def build(kind):
         if not ms:
             continue
         if fam in ("spruce", "rocks", "cliff", "ferns", "fallen"):
-            w("%s %s" % (fam, [(m.get_name(), int(e.x), int(e.y), int(e.z), m.get_num_triangles(0), m.get_num_lods(), sme.get_nanite_settings(m).enabled) for m, e, _ in ms]))
+            w("%s %s" % (fam, [(m.get_name(), int(e.x), int(e.y), int(e.z), m.get_num_triangles(0), m.get_num_lods(), sme.get_nanite_settings(m).enabled) for m, e, _, _ in ms]))
         cell = 4000 if S["cull"] and S["cull"] < 5000 else (7000 if S["cull"] else 14000)
         groups, trunks = {}, {}
         for pick, x, y, z, pi, ya, ro, size in S["rows"]:
-            m, e, lo = ms[pick % len(ms)]
+            m, e, lo, mid = ms[pick % len(ms)]
             s = size / max(1.0, e.z if S["by"] == "z" else max(e.x, e.y, e.z))
             zz = z - lo.z * s - S["sink"] * e.z * s
+            if mid:                                                   # a part that lies beside its own zero
+                off = unreal.MathLibrary.greater_greater_vector_rotator(V(mid.x * s, mid.y * s, 0), R(0, 0, ya))
+                x, y = x - off.x, y - off.y
             groups.setdefault((pick % len(ms), int(x // cell), int(y // cell)), []).append(T(V(x, y, zz), R(ro, pi, ya), V(s, s, s)))
             if S["trunk"]:
                 d = S["trunk"] * 2 * size / 2000.0

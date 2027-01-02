@@ -147,10 +147,11 @@ namespace CBData
 		if (Id.IsEmpty()) Id = TEXT("city");
 		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
 		if (Id == TEXT("village") && FPackageName::DoesPackageExist(TEXT("/Game/Maps/MedievalVillage_P_WP"))) return TEXT("/Game/Maps/MedievalVillage_P_WP");
-		static const TCHAR* WildLevels[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
+		static const TCHAR* WildLevelTable[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
 			{ TEXT("forest"), TEXT("WildForest") }, { TEXT("canyon"), TEXT("WildCanyon") }, { TEXT("volcano"), TEXT("WildVolcano") }, { TEXT("mall"), TEXT("DerelictMall") },
-			{ TEXT("desert"), TEXT("WildDesert") }, { TEXT("river"), TEXT("WildRiver") }, { TEXT("highway"), TEXT("WildHighway") }, { TEXT("maze"), TEXT("WildMaze") } }; // A43
-		for (const auto& B : WildLevels)
+			{ TEXT("desert"), TEXT("WildDesert") }, { TEXT("river"), TEXT("WildRiver") }, { TEXT("highway"), TEXT("WildHighway") }, { TEXT("maze"), TEXT("WildMaze") },
+			{ TEXT("military"), TEXT("WildMilitary") }, { TEXT("airport"), TEXT("WildAirport") }, { TEXT("harbor"), TEXT("WildHarbor") } }; // A43
+		for (const auto& B : WildLevelTable)
 		{
 			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
 			if (Id == B[0] && FPackageName::DoesPackageExist(Path)) return Path;
@@ -368,8 +369,8 @@ namespace CBData
 			if (FPackageName::DoesPackageExist(MapPath(TEXT("derelict")))) Add(TEXT("derelict"), TEXT("Terk Edilmi\u015F Koridor"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Foto-ger\u00E7ek\u00E7i"));
 			if (FPackageName::DoesPackageExist(MapPath(TEXT("mine")))) Add(TEXT("mine"), TEXT("Eski Maden"), TEXT("Yer alt\u0131 \u00B7 K\u00FCt\u00FCk t\u00FCneller"));
 			Add(TEXT("hospital"), TEXT("Karantina Hastanesi"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Ko\u011Fu\u015Flar"));
-			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Gece \u00B7 Projekt\u00F6rler"));
-			Add(TEXT("harbor"), TEXT("Liman"), TEXT("Ya\u011Fmur \u00B7 Konteynerler"));
+			Add(TEXT("military"), TEXT("Askeri \u00DCs"), TEXT("Hangarlar \u00B7 Barakalar"));
+			Add(TEXT("harbor"), TEXT("Liman"), TEXT("R\u0131ht\u0131m \u00B7 Konteynerler"));
 			Add(TEXT("forest"), TEXT("Orman"), TEXT("350 m \u00B7 Ladin orman\u0131"));
 			Add(TEXT("highway"), TEXT("Otoyol"), TEXT("350 m \u00B7 Terk edilmi\u015F trafik"));
 			Add(TEXT("industrial"), TEXT("Sanayi"), TEXT("Fabrikalar \u00B7 Borular"));
