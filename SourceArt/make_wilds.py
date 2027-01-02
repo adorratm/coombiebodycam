@@ -800,12 +800,12 @@ def maze(out):
         lng = max(sx, sy)
         for sg in (1, -1):
             for u in np.arange(0.5, lng - 0.3, 0.72):
-                dens = 0.60 + 0.9 * float(n(np.array([x + (u if sx > sy else 0)]), np.array([y + (0 if sx > sy else u)]), 11, s + 40)[0])
+                dens = 0.80 + 0.9 * float(n(np.array([x + (u if sx > sy else 0)]), np.array([y + (0 if sx > sy else u)]), 11, s + 40)[0])
                 for z in (0.05, 0.95, 1.85):
                     if R.uniform() < dens + 0.12 * (z > 1.5):
                         uu, off = -lng / 2 + u + R.uniform(-0.25, 0.25), sg * (W / 2 + 0.03)
                         px, py, yaw = (x + uu, y + off, 0 if sg > 0 else 180) if sx > sy else (x + off, y + uu, -90 if sg > 0 else 90)
-                        ivy.append((int(R.integers(5)), px, py, z + R.uniform(-0.15, 0.25), 0, yaw + R.uniform(-5, 5), 0, R.uniform(1.15, 1.7)))
+                        ivy.append((int(R.integers(5)), px, py, z + R.uniform(-0.15, 0.25), 0, yaw + R.uniform(-5, 5), 0, R.uniform(1.25, 2.1)))
     box(L, "brick", body), box(L, "stone", cap)
     put(L, "ivy", [PL + "EnglishIvy/SM_EnglishIvy_%s" % k for k in ("01", "02", "04", "06", "08")], ivy, block=False)
     L.S["ivy"]["cull"] = 9000

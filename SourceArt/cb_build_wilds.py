@@ -33,7 +33,7 @@ def cb(n):
     return (q + "diff_2k", q + "nor_gl_2k", q + "arm_2k", "G")
 
 
-SAND, ASPHALT, DRY, GROAD = cb("coast_sand_01"), cb("road_damaged"), cb("dry_ground_rocks"), cb("gravel_road")
+SAND, ASPHALT = cb("coast_sand_01"), cb("road_damaged")
 GRAVEL, COAL, STONES, ROCK = mine("Desert_Western_Ground_Gravel_Slate_01"), mine("Floor_Mine_Coal_01"), mine("Ground_Stone_Coal_01"), mine("Wall_Mine_Rock_01")
 FOREST = (MS + "ForestGround/T_ForestGround_A", MS + "ForestGround/T_ForestGround_N", MS + "ForestGround/T_ForestGround_R", "R")
 MOSS = (MS + "MossyGround/T_MossyGround_A", MS + "MossyGround/T_MossyGround_N", None, 0.92)
@@ -42,9 +42,9 @@ MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMu
 LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
         "desert": [(SAND, 1.0, (0.92, 0.74, 0.52)), (SAND, 0.45, (1.02, 0.84, 0.60)), (ASPHALT, 0.75, (0.62, 0.56, 0.50)), (ROCK, 420, (1.20, 0.90, 0.66))],
-        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GROAD, 1.0, (0.27, 0.35, 0.40)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "highway": [(FOREST, 1.4, (0.55, 0.55, 0.50)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (ASPHALT, 0.75, (0.62, 0.64, 0.66)), (ROCK, 300, (0.62, 0.66, 0.60))],
-        "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (GROAD, 1.0, (0.30, 0.34, 0.36)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GRAVEL, 1.2, (0.48, 0.44, 0.38)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "highway": [(FOREST, 1.4, (0.55, 0.55, 0.50)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (cb("asphalt_02"), 0.9, (0.62, 0.63, 0.64)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "maze": [(MOSS, 1.3, (0.44, 0.52, 0.36)), (FOREST, 1.4, (0.50, 0.50, 0.44)), (GRAVEL, 1.3, (0.50, 0.48, 0.44)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -199,8 +199,8 @@ def ground(kind):
 
 
 # what the plain boxes are made of: texture set, size in cm, tint, metal
-BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (cb("concrete_wall_008"), 200, (0.50, 0.52, 0.47), 0), "concrete": (cb("concrete_wall_006"), 320, (0.72, 0.71, 0.68), 0),
-         "steel": (cb("rust_coarse_01"), 160, (0.62, 0.62, 0.62), 0), "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
+BOXES = {"brick": (cb("brick_wall_10"), 220, (0.62, 0.62, 0.58), 0), "stone": (cb("concrete_wall_008"), 200, (0.50, 0.52, 0.47), 0), "concrete": (cb("concrete_wall_006"), 320, (1.45, 1.45, 1.42), 0),
+         "steel": (cb("rust_coarse_01"), 160, (0.50, 0.74, 0.86), 0), "paint": (cb("concrete_floor_worn_001"), 130, (1.05, 1.05, 1.0), 0)}
 
 
 def boxmat(name):
@@ -220,7 +220,7 @@ def boxmat(name):
         q.append((n.tex(tset[0], uv), n.tex(tset[1], uv), n.tex(tset[2], uv)))
     pick = lambda i, o=None: n.lerp(n.lerp((q[1][i], o) if o else q[1][i], (q[0][i], o) if o else q[0][i], k), (q[2][i], o) if o else q[2][i], top)
     dirt = n.e("Noise", scale=0.006, levels=4, output_min=0.0, output_max=1.0, quality=1)
-    col = n.mul(n.mul(pick(0), tint), n.lerp(0.55, 1.15, dirt))
+    col = n.mul(n.mul(pick(0), tint), n.lerp(0.80 if name == "concrete" else 0.55, 1.10, dirt))
     if name in ("brick", "stone"):                                    # green where it stays wet
         low = n.sat(n.sub(1.0, n.mul(n.mask(wp, "b"), 1.0 / 150.0)))
         g = n.sat(n.mul(n.sub(n.add(dirt, n.mul(low, 0.45)), 0.62), 3.5))
