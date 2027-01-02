@@ -1,0 +1,426 @@
+"""A43: builds L_WildForest / L_WildCanyon / L_WildVolcano from Saved/Wilds/<kind> (make_wilds.py). Sun, sky, cloud and exposure come from L_FrostForest.
+Saved/cb_wilds.txt = kinds, one per line ("forest ground" = only the materials). Editor job: py:cb_build_wilds.py -> Saved/cb_build_wilds.txt"""
+import json
+import os
+import time
+import traceback
+import unreal
+
+P = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+LIKE, OURS = "/Game/CB/Maps/L_FrostForest", "/Game/CB/Env/Wilds"
+les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+EAL, MEL = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+V, R, T = unreal.Vector, unreal.Rotator, unreal.Transform
+T0, out = time.time(), []
+MS, MI = "/Game/Megascans/Surfaces/", "/Game/Scene_OldMine/Assets/Megascans/Surfaces/"
+
+
+def w(m):
+    out.append("%.0f %s" % (time.time() - T0, m))
+    open(os.path.join(P, "Saved", "cb_build_wilds.txt"), "w", encoding="utf-8").write("\n".join(out))
+
+
+def mine(n):
+    return (MI + "%s/T_%s_D" % (n, n), MI + "%s/T_%s_N" % (n, n), MI + "%s/T_%s_ORDp" % (n, n), "G")
+
+
+GRAVEL, COAL, STONES, ROCK = mine("Desert_Western_Ground_Gravel_Slate_01"), mine("Floor_Mine_Coal_01"), mine("Ground_Stone_Coal_01"), mine("Wall_Mine_Rock_01")
+FOREST = (MS + "ForestGround/T_ForestGround_A", MS + "ForestGround/T_ForestGround_N", MS + "ForestGround/T_ForestGround_R", "R")
+MOSS = (MS + "MossyGround/T_MossyGround_A", MS + "MossyGround/T_MossyGround_N", None, 0.92)
+MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMud/T_HeavyMud_R", "R")
+# base, second ground in patches, trodden way, rock: texture set, tiling (1 = 3 m), tint
+LOOK = {"forest": [(FOREST, 1.4, (1, 1, 1)), (MOSS, 1.3, (0.9, 0.95, 0.8)), (MUD, 1.2, (1.0, 0.92, 0.84)), (ROCK, 300, (0.62, 0.66, 0.60))],
+        "canyon": [(GRAVEL, 1.2, (1.20, 0.80, 0.56)), (GRAVEL, 0.55, (1.38, 0.96, 0.68)), (GRAVEL, 1.6, (1.42, 1.02, 0.74)), (ROCK, 420, (2.10, 1.10, 0.66))],
+        "volcano": [(STONES, 1.1, (0.62, 0.58, 0.56)), (COAL, 1.0, (0.70, 0.64, 0.60)), (GRAVEL, 1.4, (0.40, 0.36, 0.34)), (ROCK, 380, (0.42, 0.38, 0.37))]}
+
+
+class Nodes:
+    def __init__(self, name):
+        path = OURS + "/" + name
+        if EAL.does_asset_exist(path):
+            self.m = unreal.load_asset(path)
+            MEL.delete_all_material_expressions(self.m)
+        else:
+            self.m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, OURS, unreal.Material, unreal.MaterialFactoryNew())
+
+    def e(self, cls, **k):
+        x = MEL.create_material_expression(self.m, getattr(unreal, "MaterialExpression" + cls), -800, 0)
+        for n, v in k.items():
+            x.set_editor_property(n, v)
+        return x
+
+    def link(self, a, b, pin):
+        a, o = a if isinstance(a, tuple) else (a, "")
+        if not MEL.connect_material_expressions(a, o, b, pin):
+            w("not connected %s.%s -> %s.%s" % (a.get_name(), o, b.get_name(), pin))
+
+    def c(self, v):
+        if isinstance(v, (int, float)):
+            return self.e("Constant", r=float(v))
+        return self.e("Constant3Vector", constant=unreal.LinearColor(v[0], v[1], v[2], 1))
+
+    def op(self, cls, a, b=None):
+        x = self.e(cls)
+        pins = ("A", "B") if b is not None else ("",)
+        for pin, v in zip(pins, (a, b)):
+            self.link(self.c(v) if isinstance(v, (int, float)) or isinstance(v, tuple) and isinstance(v[0], (int, float)) else v, x, pin)
+        return x
+
+    def mul(self, a, b):
+        return self.op("Multiply", a, b)
+
+    def add(self, a, b):
+        return self.op("Add", a, b)
+
+    def sub(self, a, b):
+        return self.op("Subtract", a, b)
+
+    def sat(self, a):
+        return self.op("Saturate", a)
+
+    def lerp(self, a, b, t):
+        x = self.e("LinearInterpolate")
+        for pin, v in (("A", a), ("B", b), ("Alpha", t)):
+            self.link(self.c(v) if isinstance(v, (int, float)) or isinstance(v, tuple) and isinstance(v[0], (int, float)) else v, x, pin)
+        return x
+
+    def mask(self, a, chans):
+        x = self.e("ComponentMask", r="r" in chans, g="g" in chans, b="b" in chans, a=False)
+        self.link(a, x, "")
+        return x
+
+    def tex(self, path, uv):
+        t = unreal.load_asset(path)
+        if not t:
+            raise RuntimeError("no texture " + path)
+        vt, cs = t.get_editor_property("virtual_texture_streaming"), t.get_editor_property("compression_settings")
+        TC = unreal.TextureCompressionSettings
+        kind = "NORMAL" if cs == TC.TC_NORMALMAP else ("MASKS" if cs == TC.TC_MASKS else ("GRAYSCALE" if cs == TC.TC_GRAYSCALE and t.get_editor_property("srgb") else ("LINEAR_GRAYSCALE" if cs == TC.TC_GRAYSCALE else ("ALPHA" if cs == TC.TC_ALPHA else ("COLOR" if t.get_editor_property("srgb") else "LINEAR_COLOR")))))
+        x = self.e("TextureSample", texture=t, sampler_type=getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_" + ("VIRTUAL_" if vt else "") + kind))
+        try:
+            x.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+        except Exception:  # noqa
+            pass
+        self.link(uv, x, "UVs")
+        return x
+
+    def done(self, col, nor, rough, emi=None, spec=0.35):
+        MP = unreal.MaterialProperty
+        for a, prop in ((col, MP.MP_BASE_COLOR), (nor, MP.MP_NORMAL), (rough, MP.MP_ROUGHNESS), (self.c(spec), MP.MP_SPECULAR), (emi, MP.MP_EMISSIVE_COLOR)):
+            if a is not None:
+                a, o = a if isinstance(a, tuple) else (a, "")
+                MEL.connect_material_property(a, o, prop)
+        MEL.layout_material_expressions(self.m)
+        MEL.recompile_material(self.m)
+        EAL.save_loaded_asset(self.m, False)
+        return self.m
+
+
+def tri(n, tset, size, tint):
+    """rock from the two sides, by the direction the surface faces"""
+    wp, nv = n.e("WorldPosition"), n.op("Abs", n.e("VertexNormalWS"))
+    k = n.sat(n.add(n.mul(n.sub(n.mask(nv, "r"), n.mask(nv, "g")), 3.0), 0.5))
+    s = []
+    for pin in ("gb", "rb"):
+        uv = n.mul(n.mask(wp, pin), 1.0 / size)
+        s.append((n.tex(tset[0], uv), n.tex(tset[1], uv), n.tex(tset[2], uv)))
+    col = n.mul(n.lerp(s[1][0], s[0][0], k), tint)
+    return col, n.lerp(s[1][1], s[0][1], k), n.lerp((s[1][2], tset[3]), (s[0][2], tset[3]), k), wp
+
+
+def bands(n, col, wp, kind):
+    if kind != "canyon":
+        return col
+    z = n.mask(wp, "b")                                              # layers of red stone
+    wob = n.e("Noise", scale=0.0011, levels=2, output_min=0.0, output_max=1.0, quality=1)
+    x = n.add(n.mul(z, 1.0 / 190.0), n.mul(wob, 1.4))
+    a = n.e("Sine", period=1.0)
+    n.link(x, a, "")
+    b = n.e("Sine", period=0.37)
+    n.link(x, b, "")
+    k = n.sat(n.add(n.add(n.mul(a, 0.32), n.mul(b, 0.18)), 0.5))
+    return n.mul(col, n.lerp((0.62, 0.55, 0.52), (1.22, 1.16, 1.06), k))
+
+
+def ground(kind):
+    n = Nodes("M_CBWild_" + kind)
+    L = LOOK[kind]
+    vc = n.e("VertexColor")
+    fine = n.e("Noise", scale=0.012, levels=3, output_min=0.0, output_max=1.0, quality=1)
+    lay = []
+    for tset, til, tint in L[:3]:
+        uv = n.e("TextureCoordinate", u_tiling=til, v_tiling=til)
+        far = n.e("TextureCoordinate", u_tiling=til * 0.19, v_tiling=til * 0.19)
+        a = n.tex(tset[0], uv)
+        col = n.mul(n.lerp(a, n.tex(tset[0], far), 0.38), tint)
+        lay.append((col, n.tex(tset[1], uv), (n.tex(tset[2], uv), tset[3]) if tset[2] else n.c(tset[3]), (a, "G")))
+    mixk = lambda v, h, sharp: n.sat(n.mul(n.sub(n.add(v, n.mul(fine, 0.5)), n.add(n.mul(h, 0.5), 0.62)), sharp))
+    k1 = mixk((vc, "A"), lay[0][3], 3.0)
+    k2 = mixk(n.mul((vc, "R"), 1.15), lay[0][3], 2.6)
+    col, nor, rou = lay[0][:3]
+    for q, k in ((lay[1], k1), (lay[2], k2)):
+        col, nor, rou = n.lerp(col, q[0], k), n.lerp(nor, q[1], k), n.lerp(rou, q[2], k)
+    rc, rn, rr, wp = tri(n, *L[3])
+    rc = bands(n, rc, wp, kind)
+    kr = n.sat(n.mul((vc, "G"), n.add(0.75, n.mul(fine, 0.5))))
+    col, nor, rou = n.lerp(col, rc, kr), n.lerp(nor, rn, kr), n.lerp(rou, rr, kr)
+    col = n.mul(col, n.lerp(0.82, 1.14, (vc, "A")))
+    emi, sp = None, (vc, "B")
+    if kind == "forest":                                              # still dark water
+        col, nor, rou = n.lerp(col, (0.012, 0.016, 0.011), sp), n.lerp(nor, (0.0, 0.0, 1.0), sp), n.lerp(rou, 0.05, sp)
+    elif kind == "volcano":                                           # black crust with glowing cracks
+        uv = n.e("TextureCoordinate", u_tiling=0.34, v_tiling=0.34)
+        pan = n.e("Panner", speed_x=0.0022, speed_y=0.0009)
+        n.link(uv, pan, "Coordinate")
+        vor = n.tex("/Game/Frostscape/Textures/T_VariationVoronoi", pan)
+        slow = n.e("Noise", scale=0.0045, levels=3, output_min=0.0, output_max=1.0, quality=1)
+        hot = n.sat(n.mul(n.sub(n.add(n.mul((vor, "R"), 0.55), n.mul(slow, 1.0)), 0.52), 3.2))
+        glow = n.mul(n.lerp((0.55, 0.030, 0.002), (3.0, 0.62, 0.06), hot), n.add(n.mul(hot, hot), 0.05))
+        emi = n.mul(n.mul(glow, sp), 7.0)
+        col, rou = n.lerp(col, (0.015, 0.013, 0.012), sp), n.lerp(rou, 0.8, sp)
+    return n.done(col, nor, rou, emi)
+
+
+def rock(kind):
+    n = Nodes("M_CBWildRock_" + kind)
+    rc, rn, rr, wp = tri(n, *LOOK[kind][3])
+    rc = bands(n, rc, wp, kind)
+    tset, til, tint = LOOK[kind][0]                                   # dust on top
+    uv = n.mul(n.mask(wp, "rg"), til / 300.0)
+    up = n.sat(n.mul(n.sub(n.mask(n.e("VertexNormalWS"), "b"), 0.72), 3.5))
+    top = n.mul(n.tex(tset[0], uv), tint)
+    for flag in ("used_with_instanced_static_meshes", "used_with_nanite"):
+        try:
+            n.m.set_editor_property(flag, True)
+        except Exception:  # noqa
+            pass
+    return n.done(n.lerp(rc, top, n.mul(up, 0.75)), rn, rr)
+
+
+def tiles(kind, F, J, mat):
+    ts, res = [], {}
+    names = ["tile_%d_%d" % (a, b) for a, b, _, _ in J["tiles"]]
+    for f in names:
+        t = unreal.AssetImportTask()
+        for k, v in (("filename", os.path.join(F, f + ".glb")), ("destination_path", "%s/%s/%s" % (OURS, kind, f)), ("automated", True), ("save", False), ("replace_existing", True)):
+            t.set_editor_property(k, v)
+        ts.append(t)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(ts)
+    for f in names:
+        for a in EAL.list_assets("%s/%s/%s" % (OURS, kind, f), True, False):
+            m = unreal.load_asset(a)
+            if isinstance(m, unreal.StaticMesh):
+                m.set_material(0, mat)
+                m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+                if kind != "forest":
+                    ns = sme.get_nanite_settings(m)
+                    ns.enabled = True
+                    sme.set_nanite_settings(m, ns, True)
+                res[f] = m
+                EAL.save_loaded_asset(m, False)
+    return res
+
+
+HOLD, PROPS = {}, {}
+
+
+def ism(folder, mesh, ts, block, shadow=True, cull=0, mats=None, hidden=False):
+    key = folder
+    if key not in HOLD or HOLD[key][1] > 120:
+        a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(0, 0, 0), R(0, 0, 0))
+        a.set_actor_label("Wild_" + folder)
+        a.set_mobility(unreal.ComponentMobility.STATIC)
+        HOLD[key] = [a, 0]
+    HOLD[key][1] += 1
+    root = sds.k2_gather_subobject_data_for_instance(HOLD[key][0])[0]
+    h, _ = sds.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=unreal.InstancedStaticMeshComponent, blueprint_context=None))
+    c = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(sds.k2_find_subobject_data_from_handle(h))
+    c.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
+    c.set_editor_property("static_mesh", mesh)
+    for i, q in enumerate(mats or []):
+        c.set_material(i, q)
+    c.set_editor_property("cast_shadow", shadow and not hidden)
+    c.set_collision_profile_name("BlockAll" if block else "NoCollision")
+    if hidden:
+        c.set_editor_property("visible", False)
+        c.set_editor_property("hidden_in_game", True)
+    for k, v in (("world_position_offset_disable_distance", 2500), ("shadow_cache_invalidation_behavior", unreal.ShadowCacheInvalidationBehavior.STATIC)):
+        try:
+            c.set_editor_property(k, v)
+        except Exception:  # noqa
+            pass
+    if cull:
+        c.set_cull_distances(int(cull * 0.75), int(cull))
+    c.add_instances(ts, False, True, False)
+
+
+def parts(name, only=None):
+    """our own prop: every part (they share one origin); a path: that mesh"""
+    if name.startswith("/"):
+        m = unreal.load_asset(name)
+        return [m] if m else []
+    if not PROPS:
+        for a in EAL.list_assets("/Game/CB/Env/Props", True, False):
+            if "/StaticMeshes/" in a:
+                PROPS.setdefault(a.split("/")[5], []).append(a.split(".")[0])
+    ms = [unreal.load_asset(a) for a in PROPS.get(name, []) if not only or a.split("/")[-1].startswith(only)]
+    return [m for m in ms if isinstance(m, unreal.StaticMesh)]
+
+
+def solid(m):
+    if sme.get_simple_collision_count(m) == 0:
+        b = m.get_editor_property("body_setup")
+        if b and b.get_editor_property("collision_trace_flag") != unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE:
+            b.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            EAL.save_loaded_asset(m, False)
+
+
+KEEP = (unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere, unreal.ExponentialHeightFog, unreal.VolumetricCloud, unreal.PostProcessVolume, unreal.WorldSettings)
+
+
+def build(kind):
+    F = os.path.join(P, "Saved", "Wilds", kind)
+    J = json.load(open(os.path.join(F, "scatter.json")))
+    HOLD.clear()
+    mat, rk = ground(kind), rock(kind)
+    w("materials")
+    tm = tiles(kind, F, J, mat)
+    w("tiles %d of %d" % (len(tm), len(J["tiles"])))
+    les.load_level(LIKE)
+    if not unreal.EditorLoadingAndSavingUtils.save_map(ues.get_editor_world(), J["dst"]):
+        raise RuntimeError("could not save " + J["dst"])
+    les.load_level(J["dst"])
+    if J["dst"].split("/")[-1] not in ues.get_editor_world().get_name():
+        raise RuntimeError("wrong level open")
+    eas.destroy_actors([a for a in eas.get_all_level_actors() if not isinstance(a, KEEP) and a.get_class().get_name() != "Brush"])
+    w("left %s" % sorted({a.get_class().get_name() for a in eas.get_all_level_actors()}))
+    for a in eas.get_all_level_actors():
+        if isinstance(a, unreal.ExponentialHeightFog):
+            c = a.get_component_by_class(unreal.ExponentialHeightFogComponent)
+            w("fog was %.4f %.4f" % (c.get_editor_property("fog_density"), c.get_editor_property("fog_height_falloff")))
+            c.set_editor_property("fog_density", J["fog"]["density"])
+            c.set_editor_property("fog_height_falloff", J["fog"]["falloff"])
+            a.set_actor_location(V(0, 0, 0), False, True)
+    acts = []
+    for a, b, cx, cy in J["tiles"]:
+        g = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(cx, cy, 0), R(0, 0, 0))
+        g.static_mesh_component.set_static_mesh(tm["tile_%d_%d" % (a, b)])
+        g.static_mesh_component.set_collision_profile_name("BlockAll")
+        g.set_actor_label("Ground_%d_%d" % (a, b))
+        g.set_folder_path("Ground")
+        acts.append(g)
+    world, best = ues.get_editor_world(), None
+    for yaw in (0, 90, 180, 270):
+        for sy in (1, -1):
+            for g in acts:
+                g.set_actor_rotation(R(0, 0, yaw), False)
+                g.set_actor_scale3d(V(1, sy, 1))
+            err = []
+            for x, y, z in J["probe"]:
+                h = unreal.SystemLibrary.line_trace_single(world, V(x, y, 12000), V(x, y, -8000), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True)
+                t = h.to_tuple() if h else None
+                err.append(abs(t[5].z - z) if t and t[0] else 9999)
+            err.sort()
+            if best is None or err[len(err) // 2] < best[0]:
+                best = (err[len(err) // 2], yaw, sy)
+    w("ground fits within %.0f cm, yaw %d sy %d" % best)
+    for g in acts:
+        g.set_actor_rotation(R(0, 0, best[1]), False)
+        g.set_actor_scale3d(V(1, best[2], 1))
+    if best[0] > 40:
+        raise RuntimeError("ground does not fit")
+    cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
+    for fam, S in J["scatter"].items():
+        ms = []
+        for q in S["models"]:
+            m = (parts(q[5:]) or [None])[0] if q.startswith("PROP:") else unreal.load_asset(q)
+            if isinstance(m, unreal.StaticMesh):
+                b = m.get_bounding_box()
+                ms.append((m, b.max - b.min, b.min))
+                if S["block"]:
+                    solid(m)
+            else:
+                w("missing " + q)
+        if not ms:
+            continue
+        if fam in ("spruce", "rocks", "cliff", "ferns", "fallen"):
+            w("%s %s" % (fam, [(m.get_name(), int(e.x), int(e.y), int(e.z), m.get_num_triangles(0), m.get_num_lods(), sme.get_nanite_settings(m).enabled) for m, e, _ in ms]))
+        cell = 4000 if S["cull"] and S["cull"] < 5000 else (7000 if S["cull"] else 14000)
+        groups, trunks = {}, {}
+        for pick, x, y, z, pi, ya, ro, size in S["rows"]:
+            m, e, lo = ms[pick % len(ms)]
+            s = size / max(1.0, e.z if S["by"] == "z" else max(e.x, e.y, e.z))
+            zz = z - lo.z * s - S["sink"] * e.z * s
+            groups.setdefault((pick % len(ms), int(x // cell), int(y // cell)), []).append(T(V(x, y, zz), R(ro, pi, ya), V(s, s, s)))
+            if S["trunk"]:
+                d = S["trunk"] * 2 * size / 2000.0
+                trunks.setdefault((int(x // 14000), int(y // 14000)), []).append(T(V(x, y, z + 190), R(0, 0, 0), V(d, d, 4.6)))
+        for (i, _, _), ts in groups.items():
+            m = ms[i][0]
+            ism(fam, m, ts, S["block"], S["shadow"], S["cull"], [rk] * max(1, m.get_num_sections(0)) if S["mat"] else None)
+        for ts in trunks.values():
+            ism("trunks", cyl, ts, True, False, 0, None, True)
+    w("scatter %d" % sum(len(S["rows"]) for S in J["scatter"].values()))
+    bad = []
+    for name, x, y, z, pi, ya, ro, size, block, part in J["things"]:
+        ms = parts(name, part)
+        if not ms:
+            bad.append(name)
+            continue
+        bs = [m.get_bounding_box() for m in ms]
+        lo = [min(getattr(b.min, k) for b in bs) for k in "xyz"]
+        hi = [max(getattr(b.max, k) for b in bs) for k in "xyz"]
+        s = size * 100.0 / max(h - l for h, l in zip(hi, lo)) if size else 1.0
+        rot = R(ro, pi, ya)
+        mid = unreal.MathLibrary.greater_greater_vector_rotator(V((lo[0] + hi[0]) / 2 * s, (lo[1] + hi[1]) / 2 * s, 0), rot)
+        for k, m in enumerate(ms):
+            a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x - mid.x, y - mid.y, z - lo[2] * s), rot)
+            a.static_mesh_component.set_static_mesh(m)
+            a.set_actor_scale3d(V(s, s, s))
+            if block:
+                solid(m)
+            a.static_mesh_component.set_collision_profile_name("BlockAll" if block else "NoCollision")
+            a.set_actor_label("%s_%d" % (name.split("/")[-1], k))
+            a.set_folder_path("Things")
+    w("things %d, missing %s" % (len(J["things"]), bad))
+    if kind == "volcano":
+        for x, y, z, rx, ry, yaw in J["pools"]:
+            a = eas.spawn_actor_from_class(unreal.PointLight, V(x, y, z + 230), R(0, 0, 0))
+            a.set_actor_label("LavaGlow")
+            a.set_folder_path("Lights")
+            c = a.get_component_by_class(unreal.PointLightComponent)
+            for k, v in (("mobility", unreal.ComponentMobility.MOVABLE), ("intensity_units", unreal.LightUnits.CANDELAS), ("intensity", 30.0), ("attenuation_radius", 2600.0), ("source_radius", 250.0), ("cast_shadows", False), ("specular_scale", 0.2), ("max_draw_distance", 12000.0), ("max_distance_fade_range", 2500.0)):
+                c.set_editor_property(k, v)
+            c.set_light_color(unreal.LinearColor(1.0, 0.30, 0.06, 1.0))
+            v = eas.spawn_actor_from_object(unreal.PainCausingVolume.static_class(), V(x, y, z + 20), R(0, 0, yaw))
+            v.set_actor_scale3d(V(rx * 1.5 / 200, ry * 1.5 / 200, 0.9))
+            v.set_editor_property("pain_causing", True)
+            v.set_editor_property("damage_per_sec", 45.0)
+            v.set_actor_label("LavaBurn")
+    s = J["start"]
+    eas.spawn_actor_from_class(unreal.PlayerStart, V(s[0], s[1], s[2] + 110), R(0, 0, 30)).set_actor_label("CB_PlayerStart")
+    nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), V(0, 0, 1500), R(0, 0, 0))
+    nav.set_actor_scale3d(V(J["nav"], J["nav"], 40))
+    nav.set_actor_label("CB_NavBounds")
+    les.save_current_level()
+    EAL.save_directory(OURS, True, True)
+    w("saved %s, actors %d" % (J["dst"], len(eas.get_all_level_actors())))
+
+
+try:
+    if les.is_in_play_in_editor():
+        raise RuntimeError("the game is running - stop Play first")
+    for row in open(os.path.join(P, "Saved", "cb_wilds.txt")).read().strip().split("\n"):
+        q = row.split()
+        w("--- " + row)
+        if "ground" in q[1:]:
+            ground(q[0]), rock(q[0])
+        else:
+            build(q[0])
+    w("DONE")
+except Exception:  # noqa
+    w("FAILED " + traceback.format_exc())
