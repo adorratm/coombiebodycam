@@ -169,7 +169,8 @@ def ground(kind):
     kr = n.sat(n.mul((vc, "G"), n.add(0.75, n.mul(fine, 0.5))))
     col, nor, rou = n.lerp(col, rc, kr), n.lerp(nor, rn, kr), n.lerp(rou, rr, kr)
     col = n.mul(col, n.lerp(0.82, 1.14, (vc, "A")))
-    emi, sp = None, (vc, "B")
+    flat = n.sat(n.mul(n.sub(n.mask(n.e("VertexNormalWS"), "b"), 0.93), 16.0))      # not up the long triangles of a cliff
+    emi, sp = None, n.mul((vc, "B"), flat)
     if kind == "forest":                                              # still dark water
         col, nor, rou = n.lerp(col, (0.012, 0.016, 0.011), sp), n.lerp(nor, (0.0, 0.0, 1.0), sp), n.lerp(rou, 0.05, sp)
     elif kind == "volcano":                                           # black crust with glowing cracks
@@ -180,7 +181,7 @@ def ground(kind):
         slow = n.e("Noise", scale=0.0045, levels=3, output_min=0.0, output_max=1.0, quality=1)
         hot = n.sat(n.mul(n.sub(n.add(n.mul((vor, "R"), 0.55), n.mul(slow, 1.0)), 0.66), 3.4))
         glow = n.mul(n.lerp((0.55, 0.030, 0.002), (3.0, 0.62, 0.06), hot), n.add(n.mul(hot, hot), 0.05))
-        emi = n.mul(n.mul(glow, sp), 2.6)
+        emi = n.mul(n.mul(glow, sp), 1.7)
         col, rou = n.lerp(col, (0.015, 0.013, 0.012), sp), n.lerp(rou, 0.8, sp)
     return n.done(col, nor, rou, emi)
 
