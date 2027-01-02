@@ -28,6 +28,12 @@ def mine(n):
     return (MI + "%s/T_%s_D" % (n, n), MI + "%s/T_%s_N" % (n, n), MI + "%s/T_%s_ORDp" % (n, n), "G")
 
 
+def cb(n):
+    q = "/Game/CB/Env/Textures/%s/%s_" % (n, n)
+    return (q + "diff_2k", q + "nor_gl_2k", q + "arm_2k", "G")
+
+
+SAND, ASPHALT, DRY, GROAD = cb("coast_sand_01"), cb("road_damaged"), cb("dry_ground_rocks"), cb("gravel_road")
 GRAVEL, COAL, STONES, ROCK = mine("Desert_Western_Ground_Gravel_Slate_01"), mine("Floor_Mine_Coal_01"), mine("Ground_Stone_Coal_01"), mine("Wall_Mine_Rock_01")
 FOREST = (MS + "ForestGround/T_ForestGround_A", MS + "ForestGround/T_ForestGround_N", MS + "ForestGround/T_ForestGround_R", "R")
 MOSS = (MS + "MossyGround/T_MossyGround_A", MS + "MossyGround/T_MossyGround_N", None, 0.92)
@@ -35,6 +41,8 @@ MUD = (MS + "HeavyMud/T_HeavyMud_A", MS + "HeavyMud/T_HeavyMud_N", MS + "HeavyMu
 # base, second ground in patches, trodden way, rock: texture set, tiling (1 = 3 m), tint
 LOOK = {"forest": [(FOREST, 1.4, (0.55, 0.55, 0.52)), (MOSS, 1.3, (0.46, 0.54, 0.38)), (MUD, 1.2, (0.24, 0.225, 0.205)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "canyon": [(GRAVEL, 1.2, (0.84, 0.72, 0.60)), (GRAVEL, 0.55, (0.98, 0.86, 0.72)), (GRAVEL, 1.6, (1.00, 0.90, 0.78)), (ROCK, 420, (1.45, 0.98, 0.72))],
+        "desert": [(SAND, 1.0, (0.92, 0.74, 0.52)), (SAND, 0.45, (1.02, 0.84, 0.60)), (ASPHALT, 0.75, (0.62, 0.56, 0.50)), (ROCK, 420, (1.20, 0.90, 0.66))],
+        "river": [(MOSS, 1.3, (0.52, 0.60, 0.38)), (FOREST, 1.4, (0.55, 0.54, 0.48)), (GROAD, 1.0, (0.50, 0.46, 0.41)), (ROCK, 300, (0.62, 0.66, 0.60))],
         "volcano": [(STONES, 1.1, (0.24, 0.235, 0.235)), (COAL, 1.0, (0.42, 0.40, 0.40)), (COAL, 1.5, (0.26, 0.25, 0.25)), (ROCK, 380, (0.26, 0.245, 0.245))]}
 
 
@@ -171,8 +179,9 @@ def ground(kind):
     col = n.mul(col, n.lerp(0.82, 1.14, (vc, "A")))
     flat = n.sat(n.mul(n.sub(n.mask(n.e("VertexNormalWS"), "b"), 0.93), 16.0))      # not up the long triangles of a cliff
     emi, sp = None, n.mul((vc, "B"), flat)
-    if kind == "forest":                                              # still dark water
-        col, nor, rou = n.lerp(col, (0.012, 0.016, 0.011), sp), n.lerp(nor, (0.0, 0.0, 1.0), sp), n.lerp(rou, 0.05, sp)
+    if kind in ("forest", "river"):                                   # wet bed; the water itself is its own surface
+        sp = n.sat((vc, "B"))
+        col, rou = n.mul(col, n.lerp(1.0, (0.42, 0.38, 0.32), sp)), n.lerp(rou, 0.45, sp)
     elif kind == "volcano":                                           # black crust with glowing cracks
         uv = n.e("TextureCoordinate", u_tiling=0.34, v_tiling=0.34)
         pan = n.e("Panner", speed_x=0.0022, speed_y=0.0009)
@@ -184,6 +193,53 @@ def ground(kind):
         emi = n.mul(n.mul(glow, sp), 1.7)
         col, rou = n.lerp(col, (0.015, 0.013, 0.012), sp), n.lerp(rou, 0.8, sp)
     return n.done(col, nor, rou, emi)
+
+
+def water(flow):
+    """single layer water: bed seen through it, two sets of ripples sliding over each other"""
+    name = "M_CBWild_Water" + ("Flow" if flow else "Still")
+    src = OURS + "/T_CBRipples_N"
+    if not EAL.does_asset_exist(src):
+        t = unreal.AssetImportTask()
+        for k, v in (("filename", os.path.join(P, "SourceArt", "water_ripples_n.png")), ("destination_path", OURS), ("destination_name", "T_CBRipples_N"), ("automated", True), ("save", True), ("replace_existing", True)):
+            t.set_editor_property(k, v)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+        x = unreal.load_asset(src)
+        x.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        x.set_editor_property("srgb", False)
+        EAL.save_loaded_asset(x, False)
+    n = Nodes(name)
+    n.m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    wp = n.mask(n.e("WorldPosition"), "rg")
+    fast = 1.0 if flow else 0.18
+    nn = []
+    for size, sx, sy in ((520, 0.012, 0.085), (230, -0.02, 0.15), (1700, 0.004, 0.02)):
+        pan = n.e("Panner", speed_x=sx * fast, speed_y=-sy * fast)
+        n.link(n.mul(wp, 1.0 / size), pan, "Coordinate")
+        nn.append(n.tex(src, pan))
+    s = n.add(n.add(n.mask(nn[0], "rg"), n.mask(nn[1], "rg")), n.mask(nn[2], "rg"))
+    app = n.e("AppendVector")
+    n.link(n.mul(s, 0.22 if flow else 0.07), app, "A")
+    n.link(n.c(1.0), app, "B")
+    o = n.e("SingleLayerWaterMaterialOutput")
+    for v, pin in (((0.00035, 0.00048, 0.00036), "ScatteringCoefficients"), ((0.0125, 0.0066, 0.0082), "AbsorptionCoefficients"), (0.1, "PhaseG")):
+        n.link(n.c(v), o, pin)
+    return n.done(n.c((0.0, 0.0, 0.0)), n.op("Normalize", app), n.c(0.07 if flow else 0.04), None, 0.255)
+
+
+def waters(J):
+    for a in eas.get_all_level_actors():
+        if a.get_actor_label().startswith("Water_"):
+            eas.destroy_actor(a)
+    for k, (x, y, z, sx, sy, yaw) in enumerate(J.get("water", [])):
+        a = eas.spawn_actor_from_class(unreal.StaticMeshActor, V(x, y, z), R(0, 0, yaw))
+        a.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
+        a.static_mesh_component.set_material(0, water(J["kind"] == "river"))
+        a.static_mesh_component.set_collision_profile_name("NoCollision")
+        a.static_mesh_component.set_editor_property("cast_shadow", False)
+        a.set_actor_scale3d(V(sx / 100.0, sy / 100.0, 1))
+        a.set_actor_label("Water_%d" % k)
+        a.tags = ["CBWater"]
 
 
 def rock(kind):
@@ -217,7 +273,7 @@ def tiles(kind, F, J, mat):
             if isinstance(m, unreal.StaticMesh):
                 m.set_material(0, mat)
                 m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
-                if kind != "forest":
+                if kind not in ("forest", "river"):
                     ns = sme.get_nanite_settings(m)
                     ns.enabled = True
                     sme.set_nanite_settings(m, ns, True)
@@ -407,6 +463,7 @@ def build(kind):
             v.set_editor_property("pain_causing", True)
             v.set_editor_property("damage_per_sec", 45.0)
             v.set_actor_label("LavaBurn")
+    waters(J)
     s = J["start"]
     eas.spawn_actor_from_class(unreal.PlayerStart, V(s[0], s[1], s[2] + 110), R(0, 0, 30)).set_actor_label("CB_PlayerStart")
     nav = eas.spawn_actor_from_object(unreal.NavMeshBoundsVolume.static_class(), V(0, 0, 1500), R(0, 0, 0))

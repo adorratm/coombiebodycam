@@ -147,9 +147,10 @@ namespace CBData
 		if (Id.IsEmpty()) Id = TEXT("city");
 		// A29: the hand-made level takes the place of the generated one as soon as it is on the disk
 		if (Id == TEXT("village") && FPackageName::DoesPackageExist(TEXT("/Game/Maps/MedievalVillage_P_WP"))) return TEXT("/Game/Maps/MedievalVillage_P_WP");
-		static const TCHAR* BetterMaps[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
-			{ TEXT("forest"), TEXT("WildForest") }, { TEXT("canyon"), TEXT("WildCanyon") }, { TEXT("volcano"), TEXT("WildVolcano") }, { TEXT("mall"), TEXT("DerelictMall") } }; // A43
-		for (const auto& B : BetterMaps)
+		static const TCHAR* WildMaps[][2] = { { TEXT("fortress"), TEXT("Castle") }, { TEXT("snow"), TEXT("FrostForest") }, { TEXT("lab"), TEXT("DerelictLab") }, { TEXT("hospital"), TEXT("DerelictHospital") },
+			{ TEXT("forest"), TEXT("WildForest") }, { TEXT("canyon"), TEXT("WildCanyon") }, { TEXT("volcano"), TEXT("WildVolcano") }, { TEXT("mall"), TEXT("DerelictMall") },
+			{ TEXT("desert"), TEXT("WildDesert") }, { TEXT("river"), TEXT("WildRiver") } }; // A43
+		for (const auto& B : WildMaps)
 		{
 			const FString Path = FString::Printf(TEXT("/Game/CB/Maps/L_%s"), B[1]);
 			if (Id == B[0] && FPackageName::DoesPackageExist(Path)) return Path;
@@ -373,13 +374,13 @@ namespace CBData
 			Add(TEXT("highway"), TEXT("Otoyol"), TEXT("Terk edilmi\u015F trafik"));
 			Add(TEXT("industrial"), TEXT("Sanayi"), TEXT("Fabrikalar \u00B7 Borular"));
 			Add(TEXT("snow"), TEXT("Karl\u0131 Orman"), TEXT("400 m \u00B7 Donmu\u015F g\u00F6l"));
-			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("Toz \u00B7 S\u0131cak"));
+			Add(TEXT("desert"), TEXT("\u00C7\u00F6l"), TEXT("350 m \u00B7 Kumullar"));
 			Add(TEXT("lab"), TEXT("Laboratuvar"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Deney salonlar\u0131"));
 			Add(TEXT("village"), TEXT("K\u00F6y"), TEXT("Orta\u00E7a\u011F k\u00F6y\u00FC"));
 			Add(TEXT("mall"), TEXT("AVM"), TEXT("Kapal\u0131 mek\u00E2n \u00B7 Ma\u011Fazalar"));
 			Add(TEXT("airport"), TEXT("Havaliman\u0131"), TEXT("Pist \u00B7 Hangarlar"));
 			Add(TEXT("campus"), TEXT("Kamp\u00FCs"), TEXT("\u00DCniversite"));
-			Add(TEXT("river"), TEXT("Nehir"), TEXT("K\u00F6pr\u00FCler"));
+			Add(TEXT("river"), TEXT("Nehir"), TEXT("350 m \u00B7 \u00DC\u00E7 k\u00F6pr\u00FC"));
 			Add(TEXT("canyon"), TEXT("Kanyon"), TEXT("350 m \u00B7 K\u0131z\u0131l kaya"));
 			Add(TEXT("fortress"), TEXT("Kale"), TEXT("Orta\u00E7a\u011F surlar\u0131"));
 			Add(TEXT("volcano"), TEXT("Volkan"), TEXT("Lav \u00B7 K\u00FCl"));

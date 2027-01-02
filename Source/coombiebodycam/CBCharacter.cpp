@@ -346,6 +346,30 @@ ACBCharacter::ACBCharacter()
 	ApplyBodycamPostProcess();
 }
 
+/** A43: feet under one of the water surfaces (actors tagged CBWater) of the new open maps */
+static bool CBWading(const ACharacter* C)
+{
+	static TWeakObjectPtr<UWorld> In;
+	static TArray<TWeakObjectPtr<AActor>> Waters;
+	if (!C || !C->GetWorld()) return false;
+	if (In.Get() != C->GetWorld())
+	{
+		In = C->GetWorld();
+		Waters.Reset();
+		TArray<AActor*> Found;
+		UGameplayStatics::GetAllActorsWithTag(C, TEXT("CBWater"), Found);
+		for (AActor* A : Found) Waters.Add(A);
+	}
+	const FVector Feet = C->GetActorLocation() - FVector(0.f, 0.f, C->GetSimpleCollisionHalfHeight());
+	for (const TWeakObjectPtr<AActor>& W : Waters)
+	{
+		if (!W.IsValid() || Feet.Z > W->GetActorLocation().Z - 10.f) continue;
+		const FVector L = W->GetActorTransform().InverseTransformPosition(Feet); // the engine plane is 100 x 100
+		if (FMath::Abs(L.X) < 50.f && FMath::Abs(L.Y) < 50.f) return true;
+	}
+	return false;
+}
+
 void ACBCharacter::ApplyBodycamPostProcess()
 {
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
@@ -1741,6 +1765,7 @@ void ACBCharacter::UpdateMovementSpeed()
 		Speed *= FMath::Lerp(1.f, 0.68f, LimpAlpha);
 		if (bSprintHeld) Speed *= FMath::Lerp(1.f, 0.88f, LimpAlpha);
 	}
+	if (CBWading(this)) Speed *= 0.72f; // A43: knee-deep
 	GetCharacterMovement()->MaxWalkSpeed = Speed;
 }
 
@@ -2771,7 +2796,7 @@ static const TCHAR* CBStepGround(const UWorld* World, const FString& Surface, co
 	if (Has({ TEXT("Gravel"), TEXT("Rubble"), TEXT("Dirt"), TEXT("Sand"), TEXT("Soil"), TEXT("Rock"), TEXT("Ash") }) && !N.Contains(TEXT("Asphalt"))) return TEXT("rubble");
 	if (Has({ TEXT("Asphalt"), TEXT("Concrete"), TEXT("Tile"), TEXT("Brick"), TEXT("Paving"), TEXT("Road"), TEXT("Step") })) return TEXT("concrete");
 	if (Map.Contains(TEXT("Snow"))) return TEXT("snow");
-	if (Map.Contains(TEXT("Forest")) || Map.Contains(TEXT("Maze"))) return TEXT("grass");
+	if (Map.Contains(TEXT("Forest")) || Map.Contains(TEXT("Maze")) || Map.Contains(TEXT("WildRiver"))) return TEXT("grass");
 	if (Map.Contains(TEXT("Desert")) || Map.Contains(TEXT("Canyon")) || Map.Contains(TEXT("Volcano"))) return TEXT("rubble");
 	return TEXT("concrete");
 }
@@ -2820,7 +2845,7 @@ void ACBCharacter::UpdateFootsteps(float Dt)
 		}
 
 		// A28: recorded boots per ground, walk and run apart (was one generic "hit" sample)
-		const TCHAR* Ground = CBStepGround(GetWorld(), SurfaceType.ToString(), FloorHit.GetComponent());
+		const TCHAR* Ground = CBWading(this) ? TEXT("water") : CBStepGround(GetWorld(), SurfaceType.ToString(), FloorHit.GetComponent());
 		static TMap<TWeakObjectPtr<const ACBCharacter>, int32> LastStep;
 		int32& Last = LastStep.FindOrAdd(this, 0);
 		Last = (Last + FMath::RandRange(1, 5)) % 6; // never the same take twice in a row
